@@ -1,0 +1,136 @@
+warning: unused import: `PathBuf`
+  --> crates/store/src/migrate.rs:15:23
+   |
+15 | use std::path::{Path, PathBuf};
+   |                       ^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `digger-store` (lib) generated 1 warning (run `cargo fix --lib -p digger-store` to apply 1 suggestion)
+   Compiling digger-desktop v0.1.7 (/Users/chrischiang/Projects/CoralProjects/byteboy/digger/crates/desktop)
+warning: function `git_snapshot` is never used
+   --> crates/desktop/src/adapters/project.rs:979:4
+    |
+979 | fn git_snapshot(repo_path: &Path) -> (Option<String>, bool, Vec<String>) {
+    |    ^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `opened` is never used
+   --> crates/desktop/src/apps/mod.rs:938:19
+    |
+137 | impl AppsState {
+    | -------------- method in this implementation
+...
+938 |     pub(crate) fn opened(&self) -> bool {
+    |                   ^^^^^^
+
+warning: `digger-desktop` (lib test) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.28s
+warning: the following packages contain code that will be rejected by a future version of Rust: block v0.1.6
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running unittests src/lib.rs (/private/var/folders/9q/8pyxcmxn3_l8r62v4w_gzsnh0000gn/T/writing-workbench.d0thZs/target/aarch64-apple-darwin/debug/deps/digger_desktop-3fe57ae612b92982)
+
+running 99 tests
+test adapters::conversations::tests::conversations_pane_styles_match_the_agent_list_and_review_regions ... ok
+test adapters::conversations::tests::no_summary_button_in_the_review_header ... ok
+test adapters::conversations::tests::review_widgets_preserve_header_and_notice_clearance_at_supported_scales ... ok
+test adapters::files::tests::only_the_preview_tab_menu_capability_is_on ... ok
+test adapters::files::tests::the_preview_tab_menu_has_close_and_reload_but_no_history ... ok
+test adapters::preview::tests::png_and_svg_open_in_a_webview_in_the_preview_hub ... ok
+test adapters::preview::tests::switching_projects_keeps_the_persisted_preview_state ... ok
+test adapters::preview::tests::theme_reload_updates_both_preview_panes_and_inactive_file_tabs ... ok
+test adapters::preview_bridge::tests::a_failing_daemon_does_not_panic_and_a_later_push_still_works ... ok
+test adapters::preview_bridge::tests::a_push_for_another_project_does_not_supersede_the_first_project ... ok
+test adapters::preview_bridge::tests::an_immediate_push_supersedes_a_queued_debounced_one ... ok
+test adapters::preview_bridge::tests::closing_the_last_text_tab_pushes_none_immediately ... ok
+test adapters::preview_bridge::tests::push_debounces_so_only_the_last_context_is_sent ... ok
+test adapters::preview_bridge::tests::the_poller_backs_off_while_the_daemon_is_unreachable_and_recovers ... ok
+test adapters::preview_bridge::tests::the_poller_is_idempotent ... ok
+test adapters::preview_display::tests::hover_messages_carry_the_panel_the_slot_and_the_direction ... ok
+test adapters::preview_display::tests::hover_progress_and_tooltip_follow_the_tracked_slot ... ok
+test adapters::preview_display::tests::nothing_hovered_means_no_highlight_and_no_tooltip ... ok
+test adapters::preview_display::tests::the_product_is_named_digger_and_the_error_text_falls_back_to_english ... ok
+test adapters::preview_display::tests::the_tab_bar_width_is_the_one_the_shell_gave ... ok
+test adapters::preview_display::tests::wrap_carries_the_project_that_owns_the_pane ... ok
+test adapters::preview_display::tests::wrap_routes_each_panel_to_its_own_message ... ok
+test adapters::preview_native::plan::tests::destroy_all_lists_every_live_id ... ok
+test adapters::preview_native::plan::tests::empty_to_empty_is_no_ops ... ok
+test adapters::preview_native::plan::tests::hiding_a_ready_host_updates_visibility ... ok
+test adapters::preview_native::plan::tests::new_spec_creates ... ok
+test adapters::preview_native::plan::tests::parked_host_stays_visible_when_not_shown ... ok
+test adapters::preview_native::plan::tests::rect_only_change_updates_rect_without_url ... ok
+test adapters::preview_native::plan::tests::removed_spec_destroys ... ok
+test adapters::preview_native::plan::tests::url_change_updates_only_url ... ok
+test adapters::preview_native::tests::a_destroyed_id_is_created_again_not_updated ... ok
+test adapters::preview_native::tests::a_forged_proj_in_the_request_url_does_not_switch_the_project ... ok
+test adapters::preview_native::tests::a_page_of_project_a_cannot_read_a_file_allowed_only_for_project_b ... ok
+test adapters::preview_native::tests::a_protocol_request_without_a_project_gets_no_file_access ... ok
+test adapters::preview_native::tests::desired_appends_host_binding_for_rendered_hosts ... ok
+test adapters::preview_native::tests::host_event_only_matches_host_variant ... ok
+test adapters::preview_native::tests::library_assets_have_the_three_first_batch_dirs ... ok
+test adapters::preview_native::tests::navigation_policy_allows_the_protocol_and_srcdoc_but_nothing_external ... ok
+test adapters::review_geometry::tests::review_bounds_follows_the_scale ... ok
+test adapters::review_geometry::tests::review_bounds_is_never_negative_for_tiny_blocks ... ok
+test adapters::review_geometry::tests::review_bounds_matches_dozers_numbers_for_a_known_window ... ok
+test adapters::review_native::tests::actual_probe_is_scheduled_after_destroy_and_stale_results_are_rejected ... ok
+test adapters::review_native::tests::built_and_protocol_failures_are_generation_guarded_and_visible ... ok
+test adapters::review_native::tests::closing_an_unrelated_project_preserves_the_live_owner ... ok
+test adapters::review_native::tests::late_document_errors_from_a_previous_url_do_not_poison_the_current_document ... ok
+test adapters::review_native::tests::late_loaded_from_an_older_generation_is_ignored ... ok
+test adapters::review_native::tests::loaded_matches_rejects_overlong_page_urls ... ok
+test adapters::review_native::tests::loaded_matches_requires_the_current_nonce_and_rejects_garbage_urls ... ok
+test adapters::review_native::tests::navigation_handler_allows_only_the_review_trace_origin ... ok
+test adapters::review_native::tests::navigation_resets_readiness_and_rebuild_requires_a_fresh_load ... ok
+test adapters::review_native::tests::new_window_and_download_requests_are_denied ... ok
+test adapters::review_native::tests::plan_creates_once_then_navigates_only_when_the_url_changes ... ok
+test adapters::review_native::tests::plan_destroys_then_creates_when_the_project_changes ... ok
+test adapters::review_native::tests::plan_destroys_without_a_spec_or_when_not_visible_and_does_nothing_if_nothing_exists ... ok
+test adapters::review_native::tests::plan_hides_when_any_overlay_is_open_or_the_window_is_closing ... ok
+test adapters::review_native::tests::plan_parks_offscreen_until_loaded_then_shows_at_the_rect ... ok
+test adapters::review_native::tests::plan_sets_bounds_only_when_the_rect_changed ... ok
+test adapters::review_native::tests::project_replacement_unlinks_old_protocol_closures_and_preserves_cached_snapshots ... ok
+test adapters::review_native::tests::protocol_serves_404_for_data_json_when_the_snapshot_is_none_and_the_json_when_set ... ok
+test adapters::review_native::tests::review_page_fetches_its_snapshot_from_the_digger_document_origin ... ok
+test adapters::review_native::tests::same_nonce_from_another_url_and_closed_owner_are_ignored ... ok
+test adapters::review_native::tests::shared_sync_failures_stop_before_show_and_reach_the_review_notice_channel ... ok
+test adapters::review_native::tests::shown_document_failure_schedules_park_preserves_error_and_allows_valid_loaded_recovery ... ok
+test adapters::review_native::tests::switching_the_project_clears_the_served_data_before_swapping ... ok
+test preview_assets::tests::dev_roots_have_every_required_dir ... ok
+test preview_assets::tests::missing_in_names_every_absent_dir_and_entry_file ... ok
+test preview_assets::tests::missing_in_reports_each_absent_required_dir ... ok
+test preview_assets::tests::roots_in_dev_resolve_to_the_pinned_checkout ... ok
+test product::tests::an_open_overlay_hides_every_preview_webview_and_closing_it_restores_them ... ok
+test product::tests::boot_attaches_the_runtime_handle_before_touching_the_preview_hub ... ok
+test product::tests::closing_the_last_project_tab_destroys_every_preview_webview ... ok
+test product::tests::preview_display_is_not_leaked_every_frame ... ok
+test product::tests::preview_rect_is_the_second_block_below_the_chrome ... ok
+test product::tests::quitting_destroys_every_preview_webview ... ok
+test product::tests::review_lifecycle::actual_search_focus_feedback_blocks_agent_then_panel_switch_restores_input_eligibility ... ok
+test product::tests::review_lifecycle::animation_focus_is_scoped_to_the_main_window ... ok
+test product::tests::review_lifecycle::cached_review_remains_visible_when_daemon_is_unavailable_but_not_for_another_owner ... ok
+test product::tests::review_lifecycle::closing_the_review_owner_discards_its_native_document ... ok
+test product::tests::review_lifecycle::collapsing_the_right_zone_or_maximizing_the_left_one_destroys_it ... ok
+test product::tests::review_lifecycle::confirmed_minimize_preserves_normal_geometry_until_the_restore_sample ... ok
+test product::tests::review_lifecycle::dragging_the_divider_moves_the_webview_with_the_block ... ok
+test product::tests::review_lifecycle::fullscreen_resize_keeps_native_bounds_current_and_invalidates_an_older_size_sample ... ok
+test product::tests::review_lifecycle::invalid_ready_and_unknown_minimized_sample_dimensions_preserve_usable_size ... ok
+test product::tests::review_lifecycle::list_collapse_expands_the_review_to_the_full_width ... ok
+test product::tests::review_lifecycle::mapped_zero_resize_before_minimize_response_preserves_layout_and_close_json ... ok
+test product::tests::review_lifecycle::minimize_and_restore_use_os_results_and_recreate_a_parked_child ... ok
+test product::tests::review_lifecycle::moving_conversations_to_the_left_mirrors_the_block_and_native_header_geometry ... ok
+test product::tests::review_lifecycle::native_menu_focus_loss_and_os_rescale_query_without_directly_hiding_review ... ok
+test product::tests::review_lifecycle::opening_project_delete_confirmation_hides_review_without_deleting_anything ... ok
+test product::tests::review_lifecycle::opening_the_agent_picker_or_overflow_menu_or_confirm_hides_it_too ... ok
+test product::tests::review_lifecycle::opening_the_native_agent_filter_menu_keeps_the_review_webview_visible ... ok
+test product::tests::review_lifecycle::switching_to_another_right_panel_destroys_it ... ok
+test product::tests::review_lifecycle::the_first_frame_after_becoming_visible_is_parked_not_shown_until_loaded ... ok
+test product::tests::review_lifecycle::tick_queries_the_real_window_minimized_state ... ok
+test product::tests::review_lifecycle::window_closing_destroys_it_before_shutdown ... ok
+test product::tests::review_lifecycle::window_queries_ignore_stale_replies_old_windows_and_closing_owners ... ok
+test product::tests::sync_native_asks_preview_project_before_desiring_anything ... ok
+test product::tests::the_preview_overflow_toggle_is_intercepted_into_a_native_menu_on_macos ... ok
+test shell::tests::the_left_pair_puts_the_list_first_and_the_preview_second ... ok
+
+test result: ok. 99 passed; 0 failed; 0 ignored; 0 measured; 712 filtered out; finished in 6.07s
+

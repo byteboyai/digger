@@ -1,0 +1,18 @@
+diggerd 连接失败,尝试拉起: socket 文件不存在
+PASS settings: created hidden
+PASS settings: attached/resized while fully transparent
+INFO settings: redraw Size { width: 1024.0, height: 674.0 }, expected Size { width: 1024.0, height: 674.0 }
+PASS settings: revealed bound window after its correctly sized frame
+PASS settings: first screenshot has correct scrim/card and viewport (cycle 1)
+PASS settings: created hidden
+PASS settings: attached/resized while fully transparent
+INFO settings: redraw Size { width: 1024.0, height: 674.0 }, expected Size { width: 1024.0, height: 674.0 }
+PASS settings: revealed bound window after its correctly sized frame
+PASS settings: first screenshot has correct scrim/card and viewport (cycle 2)
+PASS settings: created hidden
+PASS settings: attached/resized while fully transparent
+INFO settings: redraw Size { width: 1024.0, height: 674.0 }, expected Size { width: 1024.0, height: 674.0 }
+PASS settings: revealed bound window after its correctly sized frame
+PASS settings: first screenshot has correct scrim/card and viewport (cycle 3)
+SUMMARY settings presentation: 3 cycles passed, 0 failed
+editor selftest: ok

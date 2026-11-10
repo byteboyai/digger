@@ -289,6 +289,7 @@ pub(crate) fn hide_for_overlay(
 
 pub(crate) fn top_bar_slots<'a>(
     projects: &'a crate::projects::ProjectsState,
+    settings_hovered: bool,
 ) -> TopBarSlots<'a, Msg> {
     let tokens = color::current();
     let dim = tokens.dim;
@@ -299,26 +300,19 @@ pub(crate) fn top_bar_slots<'a>(
     .spacing(6)
     .align_y(iced::Alignment::Center);
     let tabs = projects.tabs_view().map(Msg::Projects);
-    let settings = iced::widget::button(icons::view(IconKind::Settings, icon_size::row(), dim))
-        .padding(4)
-        .on_press(Msg::Settings(crate::settings::Message::Open(None)))
-        .style(|_t: &iced::Theme, status: iced::widget::button::Status| {
-            let colors = color::current();
-            iced::widget::button::Style {
-                background: match status {
-                    iced::widget::button::Status::Hovered
-                    | iced::widget::button::Status::Pressed => Some(
-                        iced::Color {
-                            a: 0.15,
-                            ..colors.gold
-                        }
-                        .into(),
-                    ),
-                    _ => None,
-                },
-                ..Default::default()
-            }
-        });
+    let settings = icons::icon_button_entry(
+        IconKind::Settings,
+        icon_size::row(),
+        false,
+        false,
+        if settings_hovered { 1.0 } else { 0.0 },
+        false, // No card background: hover highlights only the gear.
+        icon_size::row() + 8.0,
+        true,
+        Msg::Settings(crate::settings::Message::Open(None)),
+        Msg::SettingsButtonHover,
+        "",
+    );
     TopBarSlots {
         title: title.into(),
         tabs,

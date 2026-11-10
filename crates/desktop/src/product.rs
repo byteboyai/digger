@@ -47,6 +47,7 @@ pub enum Msg {
     /// Iced has no minimized event. Query the owning OS window, never infer it from focus.
     WindowStateRefresh(window::Id),
     WindowAnimationFocus(window::Id, bool),
+    SettingsButtonHover(bool),
     WindowStateSample {
         id: window::Id,
         request: u64,
@@ -237,6 +238,7 @@ pub struct ProductShell {
     apps: crate::apps::AppsState,
     /// 设置窗口(共享导航状态 + 主题偏好显示状态)。
     settings: crate::settings::State,
+    settings_button_hovered: bool,
     /// 「用量」面板适配(共享 `dozer-panel-usage` 库 + 注入的真实用量服务)。
     usage: crate::adapters::usage::UsagePanel,
     /// 「待办」面板适配(S3b-1):按项目状态 + `diggerd` 的 TodoService。
@@ -429,6 +431,7 @@ impl ProductShell {
             project_shell_blocked: None,
             apps,
             settings: crate::settings::State::new(),
+            settings_button_hovered: false,
             usage,
             todo,
             markdown,
@@ -3066,7 +3069,7 @@ impl ShellHost<Msg> for ProductShell {
     }
 
     fn top_bar<'a>(&'a self) -> TopBarSlots<'a, Msg> {
-        top_bar_slots(&self.projects)
+        top_bar_slots(&self.projects, self.settings_button_hovered)
     }
 
     fn footbar<'a>(&'a self) -> El<'a, Msg> {
@@ -3204,9 +3207,16 @@ impl Product<Msg> for ProductShell {
                 };
                 Task::batch([resized, guard, query, settings_test])
             }
+            Msg::SettingsButtonHover(hovered) => {
+                self.settings_button_hovered = hovered;
+                Task::none()
+            }
             Msg::WindowAnimationFocus(id, focused) => {
                 if self.window == Some(id) && !self.closing {
                     self.animation_focused = focused;
+                    if !focused {
+                        self.settings_button_hovered = false;
+                    }
                     Task::batch([self.restyle_window(), self.query_window_state()])
                 } else {
                     Task::none()

@@ -1,0 +1,9 @@
+{
+  "candidate_sha": "642a7bb5980ee7972dfec0461b6d61cf6a28eea0",
+  "workspace_head": "849d4b9426d0f959b135aadd796203865bd3f5b0",
+  "sha256": {
+    "crates/desktop/src/adapters/review_native.rs": "2dd81ae72ad11f2c3ae0c0b7680b3b817addac008411980e95c8693c0011a99c",
+    "crates/desktop/src/adapters/review_native_tests.rs": "f7344815cc6b04367c27f56e263fd7dcb9c4d1098e02666af239eb102916e8a6",
+    ".github/workflows/consumer-check.yml": "2da27b139626eb8c2b95dd5d701b9a8adef6b2d363269c3a2fb1e48f5f4919cc"
+  }
+}

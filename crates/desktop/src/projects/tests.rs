@@ -310,3 +310,30 @@ fn production_registry_path_is_the_daemons_db_path() {
         "the registry lives in the state dir, the same place diggerd opens it"
     );
 }
+
+#[test]
+fn compressed_tab_drag_uses_the_pressed_cell_width_instead_of_title_length() {
+    let d = dir();
+    let mut state = ProjectsState::open_in(d.path());
+    state.registry = vec![info(1, d.path(), "很长的项目名称"), info(2, d.path(), "B")];
+    state.tabs.open_tab(1);
+    state.tabs.open_tab(2);
+    let _ = state.update(Message::DragStart(1, 60.));
+    let _ = state.update(Message::DragMove(iced::Point::new(110., 10.)));
+    assert_eq!(state.tabs.open(), &[2, 1]);
+    let _ = state.update(Message::DragEnd);
+    assert!(!state.is_dragging());
+}
+
+#[test]
+fn tab_hover_survives_the_parent_row_enter_and_clears_after_leaving() {
+    let d = dir();
+    let mut state = ProjectsState::open_in(d.path());
+    let _ = state.update(Message::HoverEnter(1));
+    let _ = state.update(Message::HoverEnter(ROW_HOVER));
+    assert_eq!(state.hovered_tab, Some(1));
+    let _ = state.update(Message::HoverLeave(1));
+    assert_eq!(state.hovered_tab, None);
+    let _ = state.update(Message::HoverLeave(ROW_HOVER));
+    assert!(!state.topbar_control_hovered());
+}

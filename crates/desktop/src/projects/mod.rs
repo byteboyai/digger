@@ -4,6 +4,7 @@
 //! `dozer-store-project`,由 `digger-store` 装配;这里只管 Digger 壳自己的事——哪些项目页签开着、哪个是当前、
 //! 顶栏页签行怎么画、"＋"怎么弹文件夹选择器。页签状态**不进**共享骨架(Dozer 迁到共享顶栏时再一起上提)。
 
+mod tab_view;
 mod tabs;
 
 use std::collections::HashSet;
@@ -35,8 +36,9 @@ pub enum Message {
     HoverEnter(i64),
     /// 鼠标离开它。
     HoverLeave(i64),
+    CloseHover(i64, bool),
     /// 页签被按住(拖拽排序的起点)。
-    DragStart(i64),
+    DragStart(i64, f32),
     /// 拖拽中光标的窗口坐标:算落点。
     DragMove(iced::Point),
     /// 松开:拖拽结束,取消页签标记。
@@ -81,10 +83,9 @@ enum NoticeKind {
 /// 顶栏上提示文字的最大字数;全文放在悬停提示里。
 const NOTICE_MAX_CHARS: usize = 48;
 
-/// "＋"不是页签:`hovered` 用这个 id 记它。
-pub const TAB_SPACING: f32 = 6.0;
-/// 页签行自己(不是某张页签)的悬停标记:只用来区分"鼠标在行上",不参与拖窗让路。
+/// 整行的悬停标记;离开整行时释放顶栏拖窗保护。
 const ROW_HOVER: i64 = -2;
+/// "＋"不是页签:`hovered` 用这个 id 记它。
 const ADD_TAB_HOVER: i64 = -1;
 
 fn shorten(s: &str, max: usize) -> String {
@@ -114,10 +115,11 @@ pub struct ProjectsState {
     missing: HashSet<i64>,
     /// 此刻悬停在顶栏可交互控件上的页签("＋"记为 [`ADD_TAB_HOVER`])。
     hovered: Option<i64>,
+    hovered_tab: Option<i64>,
+    close_hovered: Option<i64>,
     /// 正被按住拖动的页签(拖拽排序)。
     dragging: Option<i64>,
-    /// 拖拽开始时各页签宽度(按标签字数估):落点用它们的中点换算。精确的像素级命中
-    /// 要等 iced 暴露 `operate` 之外的消息,眼下不值得为它引入一层自绘。
+    /// 拖拽按下时布局提供的各页签宽度,落点用它们的中点换算。
     drag_row: Option<(f32, Vec<f32>)>,
     notice: Option<(NoticeKind, String)>,
 }
@@ -161,6 +163,8 @@ impl ProjectsState {
             registry: Vec::new(),
             missing: HashSet::new(),
             hovered: None,
+            hovered_tab: None,
+            close_hovered: None,
             dragging: None,
             drag_row: None,
             notice,
@@ -265,7 +269,7 @@ impl ProjectsState {
     }
 
     pub fn update(&mut self, msg: Message) -> Task<Message> {
-        if let Message::DragStart(id) = msg {
+        if let Message::DragStart(id, width) = msg {
             self.dragging = Some(id);
             // 页签行从左栏面板区左端开始;这里只用来把光标换算成"跨过几张页签",
             // 不参与布局。
@@ -273,8 +277,8 @@ impl ProjectsState {
                 .tabs
                 .open()
                 .iter()
-                .filter_map(|id| self.registry.iter().find(|p| p.id == *id))
-                .map(|p| Self::tab_width(&p.name))
+                .filter(|id| self.registry.iter().any(|p| p.id == **id))
+                .map(|_| width)
                 .collect();
             self.drag_row = Some((ROW_LEFT, widths));
             return Task::none();
@@ -303,23 +307,33 @@ impl ProjectsState {
                 && self.tabs.move_tab(from, to)
             {
                 self.save_tabs();
-                // 顺序变了,宽度表跟着换(名字与顺序都取自当前页签)。
-                let widths = self
-                    .tabs
-                    .open()
-                    .iter()
-                    .filter_map(|id| self.registry.iter().find(|p| p.id == *id))
-                    .map(|p| Self::tab_width(&p.name))
-                    .collect();
-                self.drag_row = Some((ROW_LEFT, widths));
+                // All cells share the width sampled by the press event; a
+                // reorder must not replace it with a title-width estimate.
+            }
+            return Task::none();
+        }
+        if let Message::CloseHover(id, entered) = msg {
+            if entered {
+                self.close_hovered = Some(id);
+            } else if self.close_hovered == Some(id) {
+                self.close_hovered = None;
             }
             return Task::none();
         }
         if let Message::HoverEnter(id) = msg {
+            if id >= 0 {
+                self.hovered_tab = Some(id);
+            }
             self.set_hovered(Some(id));
             return Task::none();
         }
         if let Message::HoverLeave(id) = msg {
+            if self.hovered_tab == Some(id) {
+                self.hovered_tab = None;
+            }
+            if self.close_hovered == Some(id) {
+                self.close_hovered = None;
+            }
             // 从一个页签的关闭按钮移到它的名字上时,两边的 enter/exit 顺序不保证:
             // 只在离开的正是当前悬停目标时才清,免得"离开关闭按钮"把刚进入的页签也清掉。
             if self.hovered == Some(id) {
@@ -389,7 +403,8 @@ impl ProjectsState {
             // 已在函数开头处理(不落盘、不碰注册表):这里只是让穷尽匹配完整。
             Message::HoverEnter(_)
             | Message::HoverLeave(_)
-            | Message::DragStart(_)
+            | Message::CloseHover(_, _)
+            | Message::DragStart(_, _)
             | Message::DragMove(_)
             | Message::DragEnd => Task::none(),
             Message::Activate(id) => {
@@ -417,7 +432,7 @@ impl ProjectsState {
             if x > edge + width * 0.5 {
                 index += 1;
             }
-            edge += width + TAB_SPACING;
+            edge += width + byteui::theme::geometry::project_tab_gap();
         }
         Some(
             index
@@ -426,9 +441,9 @@ impl ProjectsState {
         )
     }
 
-    /// 页签宽度估值(字号 × 字数 + 关闭按钮 + 内边距),只用来分"拖过了几张"。
-    fn tab_width(name: &str) -> f32 {
-        font::body() as f32 * 0.6 * name.chars().count() as f32 + 28.0
+    /// Fallback before a press has supplied the actual responsive cell width.
+    fn tab_width(_name: &str) -> f32 {
+        byteui::theme::geometry::project_tab_max_width()
     }
 
     fn save_tabs(&mut self) {
@@ -463,58 +478,56 @@ impl ProjectsState {
 
     /// 顶栏页签行:已开项目的页签 + "＋"。
     pub fn tabs_view(&self) -> Element<'_, Message> {
+        iced::widget::responsive(move |size| self.tabs_view_at(size.width)).into()
+    }
+
+    fn tabs_view_at(&self, available: f32) -> Element<'_, Message> {
+        let count = self
+            .tabs
+            .open()
+            .iter()
+            .filter(|id| self.registry.iter().any(|p| p.id == **id))
+            .count();
+        let gap = byteui::theme::geometry::project_tab_gap();
+        let reserved =
+            byteui::theme::geometry::project_tab_add_button_width() + (count as f32 + 1.0) * gap;
+        let tab_width = if count == 0 {
+            byteui::theme::geometry::project_tab_max_width()
+        } else {
+            ((available - reserved).max(0.0) / count as f32)
+                .min(byteui::theme::geometry::project_tab_max_width())
+        };
         let tokens = color::current();
         let dim = tokens.dim;
-        let mut tabs = row![].spacing(6).align_y(Alignment::Center);
+        let mut tabs = row![]
+            .spacing(byteui::theme::geometry::project_tab_gap())
+            .height(iced::Length::Fill)
+            .align_y(Alignment::Center);
         for id in self.tabs.open() {
             // 注册表里没有的 id(尚未读回来)先不画。
             let Some(project) = self.registry.iter().find(|p| p.id == *id) else {
                 continue;
             };
-            let label_color = if self.missing.contains(id) || self.tabs.active() != Some(*id) {
-                dim
-            } else {
-                tokens.body
-            };
-            let name = if self.missing.contains(id) {
+            let missing = self.missing.contains(id);
+            let name = if missing {
                 format!("{}(目录已不存在)", project.name)
             } else {
                 project.name.clone()
             };
-            // 整张页签(名字 + 关闭按钮)算一个顶栏可交互控件:悬停期间原生拖窗让路,
-            // 否则落在原生拖窗带里的按下会变成拖窗,点不动页签。离开时清掉(见 `update`)。
-            let tab = row![
-                button(text(name).size(font::body()).color(label_color))
-                    .style(button::text)
-                    .on_press(Message::Activate(*id)),
-                button(text("×").size(font::body()).color(dim))
-                    .style(button::text)
-                    .on_press(Message::Close(*id)),
-            ]
-            .align_y(Alignment::Center);
-            let tab: Element<'_, Message> = if self.dragging == Some(*id) {
-                use iced_widget::core::Border;
-                // 被拖动的页签画成"抬起"的样子,让拖拽有反馈。
-                container(tab)
-                    .padding([1, 2])
-                    .style(move |_t| iced::widget::container::Style {
-                        background: Some(tokens.panel.into()),
-                        border: Border {
-                            radius: 4.0.into(),
-                            width: 1.0,
-                            color: tokens.gold,
-                        },
-                        ..Default::default()
-                    })
-                    .into()
-            } else {
-                tab.into()
-            };
+            let tab = tab_view::view(
+                *id,
+                name,
+                self.tabs.active() == Some(*id),
+                self.hovered_tab == Some(*id),
+                self.close_hovered == Some(*id),
+                missing,
+                tab_width,
+            );
             tabs = tabs.push(
                 mouse_area(tab)
                     .on_enter(Message::HoverEnter(*id))
                     .on_exit(Message::HoverLeave(*id))
-                    .on_press(Message::DragStart(*id)),
+                    .on_press(Message::DragStart(*id, tab_width)),
             );
         }
         if self.tabs.open().is_empty() {
@@ -531,13 +544,17 @@ impl ProjectsState {
         } else {
             "项目功能不可用"
         };
-        tabs = tabs.push(tooltip(
-            plus,
-            iced::widget::container(text(hint).size(font::body()))
-                .padding(6)
-                .style(iced::widget::container::rounded_box),
-            tooltip::Position::Bottom,
-        ));
+        tabs = tabs.push(
+            iced::widget::container(tooltip(
+                plus,
+                iced::widget::container(text(hint).size(font::body()))
+                    .padding(6)
+                    .style(iced::widget::container::rounded_box),
+                tooltip::Position::Bottom,
+            ))
+            .height(iced::Length::Fill)
+            .align_y(Alignment::Center),
+        );
         if let Some((_, full)) = &self.notice {
             // 顶栏只放截短的一行,全文在悬停提示里,免得长错误把"＋"和页签挤出顶栏。
             let short = text(shorten(full, NOTICE_MAX_CHARS))
@@ -552,7 +569,9 @@ impl ProjectsState {
         // (单个页签的 `on_move` 一离开自己就断,坐标系也与整行不同,所以页签自己不挂 `on_move`);
         // 松手结束拖拽(行外松手由产品的全局鼠标释放订阅兜底)。页签被拖出顺序之外时
         // 由 `landing_index` 按"跨过几张页签"换算。
-        let row = mouse_area(tabs).on_enter(Message::HoverEnter(ROW_HOVER));
+        let row = mouse_area(tabs)
+            .on_enter(Message::HoverEnter(ROW_HOVER))
+            .on_exit(Message::HoverLeave(ROW_HOVER));
         if self.dragging.is_some() {
             row.on_move(Message::DragMove)
                 .on_release(Message::DragEnd)
