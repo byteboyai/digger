@@ -1,0 +1,666 @@
+slow	Set up job	﻿2026-11-07T09:24:49.9593460Z Current runner version: '2.338.2'
+slow	Set up job	2026-11-07T09:24:49.9616500Z ##[group]Runner Image Provisioner
+slow	Set up job	2026-11-07T09:24:49.9617150Z Hosted Compute Agent
+slow	Set up job	2026-11-07T09:24:49.9617520Z Version: 20261028.624
+slow	Set up job	2026-11-07T09:24:49.9617900Z Commit: 54898b74c23fde5556c9b3c3a2290865feef0dfe
+slow	Set up job	2026-11-07T09:24:49.9618370Z Build Date: 2026-10-28T21:51:42Z
+slow	Set up job	2026-11-07T09:24:49.9618800Z Worker ID: {cecbf35c-b5c2-464a-a67a-8b952fdd63db}
+slow	Set up job	2026-11-07T09:24:49.9619250Z Region: westus
+slow	Set up job	2026-11-07T09:24:49.9619730Z Cloud: MacCloud
+slow	Set up job	2026-11-07T09:24:49.9620080Z ##[endgroup]
+slow	Set up job	2026-11-07T09:24:49.9620990Z ##[group]Operating System
+slow	Set up job	2026-11-07T09:24:49.9621370Z macOS
+slow	Set up job	2026-11-07T09:24:49.9621750Z 26.7.2
+slow	Set up job	2026-11-07T09:24:49.9622130Z 25G332
+slow	Set up job	2026-11-07T09:24:49.9622500Z ##[endgroup]
+slow	Set up job	2026-11-07T09:24:49.9622910Z ##[group]Runner Image
+slow	Set up job	2026-11-07T09:24:49.9623270Z Image: macos-26-arm64
+slow	Set up job	2026-11-07T09:24:49.9623630Z Version: 20261102.0473.1
+slow	Set up job	2026-11-07T09:24:49.9624370Z Included Software: https://github.com/actions/runner-images/blob/macos-26-arm64/20261102.0473/images/macos/macos-26-arm64-Readme.md
+slow	Set up job	2026-11-07T09:24:49.9625540Z Image Release: https://github.com/actions/runner-images/releases/tag/macos-26-arm64%2F20261102.0473
+slow	Set up job	2026-11-07T09:24:49.9626350Z ##[endgroup]
+slow	Set up job	2026-11-07T09:24:49.9627280Z ##[group]GITHUB_TOKEN Permissions
+slow	Set up job	2026-11-07T09:24:49.9629250Z Contents: read
+slow	Set up job	2026-11-07T09:24:49.9629620Z Metadata: read
+slow	Set up job	2026-11-07T09:24:49.9629970Z Packages: read
+slow	Set up job	2026-11-07T09:24:49.9630320Z ##[endgroup]
+slow	Set up job	2026-11-07T09:24:49.9631950Z Secret source: Actions
+slow	Set up job	2026-11-07T09:24:49.9632540Z Cache mode: write
+slow	Set up job	2026-11-07T09:24:49.9633010Z Prepare workflow directory
+slow	Set up job	2026-11-07T09:24:50.0114320Z Prepare all required actions
+slow	Set up job	2026-11-07T09:24:50.0152920Z Getting action download info
+slow	Set up job	2026-11-07T09:24:50.5120960Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+slow	Set up job	2026-11-07T09:24:50.8638280Z Download action repository 'actions/cache@v4' (SHA:0057852bfaa89a56745cba8c7296529d2fc39830)
+slow	Set up job	2026-11-07T09:24:51.0058770Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+slow	Set up job	2026-11-07T09:24:51.2480440Z Complete job name: slow
+slow	Checkout digger	﻿2026-11-07T09:24:51.3054190Z ##[group]Run actions/checkout@v4
+slow	Checkout digger	2026-11-07T09:24:51.3054890Z with:
+slow	Checkout digger	2026-11-07T09:24:51.3055210Z   fetch-depth: 0
+slow	Checkout digger	2026-11-07T09:24:51.3055540Z   repository: byteboyai/digger
+slow	Checkout digger	2026-11-07T09:24:51.3058190Z   token: ***
+slow	Checkout digger	2026-11-07T09:24:51.3058500Z   ssh-strict: true
+slow	Checkout digger	2026-11-07T09:24:51.3058860Z   ssh-user: git
+slow	Checkout digger	2026-11-07T09:24:51.3059220Z   persist-credentials: true
+slow	Checkout digger	2026-11-07T09:24:51.3059560Z   clean: true
+slow	Checkout digger	2026-11-07T09:24:51.3059880Z   sparse-checkout-cone-mode: true
+slow	Checkout digger	2026-11-07T09:24:51.3060250Z   fetch-tags: false
+slow	Checkout digger	2026-11-07T09:24:51.3060570Z   show-progress: true
+slow	Checkout digger	2026-11-07T09:24:51.3060890Z   lfs: false
+slow	Checkout digger	2026-11-07T09:24:51.3061190Z   submodules: false
+slow	Checkout digger	2026-11-07T09:24:51.3061510Z   set-safe-directory: true
+slow	Checkout digger	2026-11-07T09:24:51.3061870Z   allow-unsafe-pr-checkout: false
+slow	Checkout digger	2026-11-07T09:24:51.3062350Z ##[endgroup]
+slow	Checkout digger	2026-11-07T09:24:51.9356560Z Syncing repository: byteboyai/digger
+slow	Checkout digger	2026-11-07T09:24:51.9358570Z ##[group]Getting Git version info
+slow	Checkout digger	2026-11-07T09:24:51.9359140Z Working directory is '/Users/runner/work/digger/digger'
+slow	Checkout digger	2026-11-07T09:24:51.9360090Z [command]/opt/homebrew/bin/git version
+slow	Checkout digger	2026-11-07T09:24:51.9974480Z git version 2.56.0
+slow	Checkout digger	2026-11-07T09:24:51.9996640Z ##[endgroup]
+slow	Checkout digger	2026-11-07T09:24:52.0016320Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/571f5311-35f2-4ab0-b576-f90f9fa8b252/.gitconfig'
+slow	Checkout digger	2026-11-07T09:24:52.0020550Z Temporarily overriding HOME='/Users/runner/work/_temp/571f5311-35f2-4ab0-b576-f90f9fa8b252' before making global git config changes
+slow	Checkout digger	2026-11-07T09:24:52.0023400Z Adding repository directory to the temporary git global config as a safe directory
+slow	Checkout digger	2026-11-07T09:24:52.0026550Z [command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/digger/digger
+slow	Checkout digger	2026-11-07T09:24:52.0153970Z Deleting the contents of '/Users/runner/work/digger/digger'
+slow	Checkout digger	2026-11-07T09:24:52.0188810Z ##[group]Initializing the repository
+slow	Checkout digger	2026-11-07T09:24:52.0196770Z [command]/opt/homebrew/bin/git init /Users/runner/work/digger/digger
+slow	Checkout digger	2026-11-07T09:24:52.0561220Z hint: Using 'master' as the name for the initial branch. This default branch name
+slow	Checkout digger	2026-11-07T09:24:52.0562600Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+slow	Checkout digger	2026-11-07T09:24:52.0563410Z hint: to use in all of your new repositories, which will suppress this warning,
+slow	Checkout digger	2026-11-07T09:24:52.0564020Z hint: call:
+slow	Checkout digger	2026-11-07T09:24:52.0564390Z hint:
+slow	Checkout digger	2026-11-07T09:24:52.0564900Z hint: 	git config --global init.defaultBranch <name>
+slow	Checkout digger	2026-11-07T09:24:52.0565420Z hint:
+slow	Checkout digger	2026-11-07T09:24:52.0565900Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+slow	Checkout digger	2026-11-07T09:24:52.0566680Z hint: 'development'. The just-created branch can be renamed via this command:
+slow	Checkout digger	2026-11-07T09:24:52.0567310Z hint:
+slow	Checkout digger	2026-11-07T09:24:52.0567690Z hint: 	git branch -m <name>
+slow	Checkout digger	2026-11-07T09:24:52.0568100Z hint:
+slow	Checkout digger	2026-11-07T09:24:52.0568610Z hint: Disable this message with "git config set advice.defaultBranchName false"
+slow	Checkout digger	2026-11-07T09:24:52.0586120Z Initialized empty Git repository in /Users/runner/work/digger/digger/.git/
+slow	Checkout digger	2026-11-07T09:24:52.0601980Z [command]/opt/homebrew/bin/git remote add origin https://github.com/byteboyai/digger
+slow	Checkout digger	2026-11-07T09:24:52.0786470Z ##[endgroup]
+slow	Checkout digger	2026-11-07T09:24:52.0788710Z ##[group]Disabling automatic garbage collection
+slow	Checkout digger	2026-11-07T09:24:52.0789830Z [command]/opt/homebrew/bin/git config --local gc.auto 0
+slow	Checkout digger	2026-11-07T09:24:52.0898460Z ##[endgroup]
+slow	Checkout digger	2026-11-07T09:24:52.0900750Z ##[group]Setting up auth
+slow	Checkout digger	2026-11-07T09:24:52.0903500Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+slow	Checkout digger	2026-11-07T09:24:52.0964160Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+slow	Checkout digger	2026-11-07T09:24:52.2432260Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+slow	Checkout digger	2026-11-07T09:24:52.2512890Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+slow	Checkout digger	2026-11-07T09:24:52.4338920Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+slow	Checkout digger	2026-11-07T09:24:52.4382440Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+slow	Checkout digger	2026-11-07T09:24:52.5412910Z [command]/opt/homebrew/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+slow	Checkout digger	2026-11-07T09:24:52.5687220Z ##[endgroup]
+slow	Checkout digger	2026-11-07T09:24:52.5737290Z ##[group]Fetching the repository
+slow	Checkout digger	2026-11-07T09:24:52.5738860Z [command]/opt/homebrew/bin/git -c protocol.version=2 fetch --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*
+slow	Checkout digger	2026-11-07T09:24:53.8305160Z From https://github.com/byteboyai/digger
+slow	Checkout digger	2026-11-07T09:24:53.8307020Z  * [new branch]      main       -> origin/main
+slow	Checkout digger	2026-11-07T09:24:53.8308660Z  * [new branch]      review/writing-workbench-20261106 -> origin/review/writing-workbench-20261106
+slow	Checkout digger	2026-11-07T09:24:53.8316780Z [command]/opt/homebrew/bin/git branch --list --remote origin/review/writing-workbench-20261106
+slow	Checkout digger	2026-11-07T09:24:53.8418270Z   origin/review/writing-workbench-20261106
+slow	Checkout digger	2026-11-07T09:24:53.8429080Z [command]/opt/homebrew/bin/git rev-parse refs/remotes/origin/review/writing-workbench-20261106
+slow	Checkout digger	2026-11-07T09:24:53.8491210Z 97c880f835658a4dea90656bf8ae90d23401554a
+slow	Checkout digger	2026-11-07T09:24:53.8495100Z ##[endgroup]
+slow	Checkout digger	2026-11-07T09:24:53.8496410Z ##[group]Determining the checkout info
+slow	Checkout digger	2026-11-07T09:24:53.8497590Z ##[endgroup]
+slow	Checkout digger	2026-11-07T09:24:53.8506100Z [command]/opt/homebrew/bin/git sparse-checkout disable
+slow	Checkout digger	2026-11-07T09:24:53.8623830Z [command]/opt/homebrew/bin/git config --local --unset-all extensions.worktreeConfig
+slow	Checkout digger	2026-11-07T09:24:53.8720970Z ##[group]Checking out the ref
+slow	Checkout digger	2026-11-07T09:24:53.8724200Z [command]/opt/homebrew/bin/git checkout --progress --force -B review/writing-workbench-20261106 refs/remotes/origin/review/writing-workbench-20261106
+slow	Checkout digger	2026-11-07T09:24:54.0494010Z Switched to a new branch 'review/writing-workbench-20261106'
+slow	Checkout digger	2026-11-07T09:24:54.0512220Z branch 'review/writing-workbench-20261106' set up to track 'origin/review/writing-workbench-20261106'.
+slow	Checkout digger	2026-11-07T09:24:54.0520300Z ##[endgroup]
+slow	Checkout digger	2026-11-07T09:24:54.0640000Z [command]/opt/homebrew/bin/git log -1 --format=%H
+slow	Checkout digger	2026-11-07T09:24:54.0740820Z 97c880f835658a4dea90656bf8ae90d23401554a
+slow	Install stable Rust	﻿2026-11-07T09:24:54.1108970Z ##[group]Run rustup toolchain install stable --profile minimal
+slow	Install stable Rust	2026-11-07T09:24:54.1110510Z ^[[36;1mrustup toolchain install stable --profile minimal^[[0m
+slow	Install stable Rust	2026-11-07T09:24:54.1166060Z shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+slow	Install stable Rust	2026-11-07T09:24:54.1167300Z ##[endgroup]
+slow	Install stable Rust	2026-11-07T09:24:54.7009020Z info: syncing channel updates for stable-aarch64-apple-darwin
+slow	Install stable Rust	2026-11-07T09:24:54.8379670Z 
+slow	Install stable Rust	2026-11-07T09:24:54.8581690Z   stable-aarch64-apple-darwin unchanged - rustc 1.99.1 (58cf8f9c3 2026-10-13)
+slow	Install stable Rust	2026-11-07T09:24:54.8582550Z info: self-update is disabled for this build of rustup
+slow	Install stable Rust	2026-11-07T09:24:54.8582760Z 
+slow	Install stable Rust	2026-11-07T09:24:54.8583070Z info: any updates to rustup will need to be fetched with your system package manager
+slow	Cache cargo	﻿2026-11-07T09:24:55.0609270Z ##[group]Run actions/cache@v4
+slow	Cache cargo	2026-11-07T09:24:55.0609620Z with:
+slow	Cache cargo	2026-11-07T09:24:55.0609850Z   path: ~/.cargo/registry
+slow	Cache cargo	~/.cargo/git
+slow	Cache cargo	target
+slow	Cache cargo	
+slow	Cache cargo	2026-11-07T09:24:55.0610420Z   key: macOS-cargo-slow-0fdbbe2c02346f404fc834da1d303c7c8f47aadbe0048712b51d57b1b8dee265
+slow	Cache cargo	2026-11-07T09:24:55.0610950Z   enableCrossOsArchive: false
+slow	Cache cargo	2026-11-07T09:24:55.0611370Z   fail-on-cache-miss: false
+slow	Cache cargo	2026-11-07T09:24:55.0611750Z   lookup-only: false
+slow	Cache cargo	2026-11-07T09:24:55.0611970Z   save-always: false
+slow	Cache cargo	2026-11-07T09:24:55.0612190Z ##[endgroup]
+slow	Cache cargo	2026-11-07T09:24:55.1832200Z (node:1793) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+slow	Cache cargo	2026-11-07T09:24:55.1833190Z (Use `node --trace-deprecation ...` to show where the warning was created)
+slow	Cache cargo	2026-11-07T09:24:55.3522510Z Cache hit for: macOS-cargo-slow-0fdbbe2c02346f404fc834da1d303c7c8f47aadbe0048712b51d57b1b8dee265
+slow	Cache cargo	2026-11-07T09:24:55.3613430Z (node:1793) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+slow	Cache cargo	2026-11-07T09:24:56.5357650Z Received 46137344 of 1360683730 (3.4%), 43.8 MBs/sec
+slow	Cache cargo	2026-11-07T09:24:57.5461570Z Received 130023424 of 1360683730 (9.6%), 61.7 MBs/sec
+slow	Cache cargo	2026-11-07T09:24:58.5415920Z Received 192937984 of 1360683730 (14.2%), 61.1 MBs/sec
+slow	Cache cargo	2026-11-07T09:24:59.5610210Z Received 268435456 of 1360683730 (19.7%), 63.5 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:00.5618300Z Received 360710144 of 1360683730 (26.5%), 68.4 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:01.5613810Z Received 436207616 of 1360683730 (32.1%), 69.0 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:02.5627010Z Received 536870912 of 1360683730 (39.5%), 72.8 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:03.5630920Z Received 650117120 of 1360683730 (47.8%), 77.2 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:04.5694120Z Received 696254464 of 1360683730 (51.2%), 73.5 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:05.5722540Z Received 796917760 of 1360683730 (58.6%), 75.7 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:06.5690580Z Received 851443712 of 1360683730 (62.6%), 73.6 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:07.5694900Z Received 931135488 of 1360683730 (68.4%), 73.8 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:08.5701450Z Received 956301312 of 1360683730 (70.3%), 69.9 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:09.5724240Z Received 1023410176 of 1360683730 (75.2%), 69.5 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:10.5735570Z Received 1069547520 of 1360683730 (78.6%), 67.8 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:11.6980180Z Received 1115684864 of 1360683730 (82.0%), 66.2 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:12.6338170Z Received 1186988032 of 1360683730 (87.2%), 66.2 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:13.6276190Z Received 1216348160 of 1360683730 (89.4%), 64.1 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:14.6272550Z Received 1300234240 of 1360683730 (95.6%), 64.9 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:15.6576910Z Received 1342177280 of 1360683730 (98.6%), 63.6 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:16.4892800Z Received 1360683730 of 1360683730 (100.0%), 61.9 MBs/sec
+slow	Cache cargo	2026-11-07T09:25:16.5015020Z Cache Size: ~1298 MB (1360683730 B)
+slow	Cache cargo	2026-11-07T09:25:16.5142240Z [command]/opt/homebrew/bin/gtar -xf /Users/runner/work/_temp/2c6684f2-a104-47e1-a78a-b7f40ba744ff/cache.tzst -P -C /Users/runner/work/digger/digger --delay-directory-restore --use-compress-program unzstd
+slow	Cache cargo	2026-11-07T09:25:38.3570800Z Cache restored successfully
+slow	Cache cargo	2026-11-07T09:25:38.4694590Z Cache restored from key: macOS-cargo-slow-0fdbbe2c02346f404fc834da1d303c7c8f47aadbe0048712b51d57b1b8dee265
+slow	完整属性集(Release)	﻿2026-11-07T09:25:38.4991500Z ##[group]Run mkdir -p artifacts
+slow	完整属性集(Release)	2026-11-07T09:25:38.4992560Z ^[[36;1mmkdir -p artifacts^[[0m
+slow	完整属性集(Release)	2026-11-07T09:25:38.4994230Z ^[[36;1mcargo test --locked --release -p digger-editor --lib 2>&1 | tee artifacts/editor-lib.log^[[0m
+slow	完整属性集(Release)	2026-11-07T09:25:38.4996110Z ^[[36;1mcargo test --locked --release -p digger-editor --test properties -- --nocapture 2>&1 | tee artifacts/properties.log^[[0m
+slow	完整属性集(Release)	2026-11-07T09:25:38.5279150Z shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+slow	完整属性集(Release)	2026-11-07T09:25:38.5279670Z ##[endgroup]
+slow	完整属性集(Release)	2026-11-07T09:25:40.1236080Z    Compiling digger-editor v0.0.0 (/Users/runner/work/digger/digger/crates/editor)
+slow	完整属性集(Release)	2026-11-07T09:25:51.1359840Z     Finished `release` profile [optimized] target(s) in 12.39s
+slow	完整属性集(Release)	2026-11-07T09:25:51.1473890Z      Running unittests src/lib.rs (target/release/deps/digger_editor-6b16d2be74b513eb)
+slow	完整属性集(Release)	2026-11-07T09:25:51.1510860Z 
+slow	完整属性集(Release)	2026-11-07T09:25:51.1611700Z running 47 tests
+slow	完整属性集(Release)	2026-11-07T09:25:51.1720030Z test blocks::parse::tests::splits_a_chapter_into_top_level_blocks_with_exact_ranges ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.1821970Z test blocks::parse::tests::setext_heading_and_reference_definitions ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.1922930Z test blocks::reconcile::tests::a_short_block_survives_a_small_edit ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.2023870Z test blocks::reconcile::tests::an_edited_block_next_to_an_unrelated_new_block_is_not_a_split ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.2134670Z test blocks::reconcile::tests::half_untouched_sentences_keep_the_id_even_when_the_rest_is_rewritten ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.2242570Z test blocks::reconcile::tests::identical_blocks_are_assigned_by_their_surroundings ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.2357100Z test blocks::reconcile::tests::moved_and_deleted_blocks ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.2465200Z test blocks::reconcile::tests::a_small_edit_keeps_the_id_and_a_large_insertion_before_it_does_not_matter ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.2566380Z test blocks::reconcile::tests::short_blocks_do_not_match_by_chance ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.2674340Z test blocks::reconcile::tests::split_and_merge_follow_the_policy ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.2739650Z test blocks::reconcile::tests::typing_a_heading_marker_keeps_the_id ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.2847670Z test blocks::reconcile::tests::unchanged_text_keeps_every_id ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.2949410Z test blocks::reconcile::tests::unrelated_new_text_never_steals_an_id ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.3057630Z test bridge::tests::a_message_without_or_with_the_wrong_nonce_is_refused ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.3159910Z test bridge::tests::a_read_only_snapshot_is_allowed_in_normal_mode_and_does_not_change_the_document ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.3261820Z test bridge::tests::a_stale_base_is_refused_with_the_current_version ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.3363070Z test bridge::tests::an_edit_is_applied_and_answered_with_blocks ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.3464300Z test bridge::tests::an_incompatible_protocol_stops_the_handshake ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.3565710Z test bridge::tests::an_older_request_id_is_refused_without_guessing ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.3677930Z test bridge::tests::nothing_is_dropped_silently ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.3778920Z test bridge::tests::ready_is_answered_with_the_whole_document ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.3880030Z test bridge::tests::request_ids_are_applied_once_and_duplicates_are_answered_from_cache ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.3986420Z test bridge::tests::selftest_mode_accepts_the_agent_hook_and_reports ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.4087500Z test bridge::tests::the_agent_hook_and_the_harness_reports_are_refused_in_normal_operation ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.4188810Z test bridge::tests::the_host_can_drive_the_agent_stand_in_in_normal_operation ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.4290010Z test bridge::tests::the_same_request_id_with_different_content_is_a_protocol_error ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.4390990Z test bridge::tests::wire_format_is_the_one_the_spike_validated ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.4492570Z test doc::tests::a_batch_of_utf16_endpoints_converts_in_one_pass ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.4594040Z test doc::tests::a_block_the_author_changed_is_not_overwritten ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.4696540Z test doc::tests::a_deleted_block_is_a_normal_outcome ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.4798240Z test doc::tests::a_failed_step_rolls_the_whole_plan_back ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.4919740Z test doc::tests::a_second_step_may_name_a_block_the_first_step_rewrote ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.5020890Z test doc::tests::a_small_document_full_edit_result_does_not_scan_the_text_for_fnv ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.5123090Z test doc::tests::agent_operations_address_blocks_by_id_and_report_their_patch ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.5228720Z test doc::tests::an_incremental_block_result_equals_the_full_block_list ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.5329800Z test doc::tests::block_ranges_are_in_utf16_units ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.5469410Z test blocks::reconcile::tests::a_long_character_diff_is_bounded_and_still_keeps_ids_unique ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.5570380Z test doc::tests::edits_keep_ids_and_reject_stale_bases ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.5691160Z test doc::tests::forwarding_from_an_earlier_run_does_not_bypass_the_precondition ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.5792320Z test blocks::reconcile::tests::repeated_tokens_beyond_u16_do_not_overflow ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.5893600Z test doc::tests::cached_lengths_always_match_a_full_recount ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.5994590Z test doc::tests::multi_span_patches_also_agree ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.6111710Z test doc::tests::the_author_and_the_agent_race_for_many_documents_and_nothing_is_overwritten ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.6672870Z test doc::tests::random_incremental_replies_match_every_field_of_full_results ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:51.6774760Z test doc::tests::utf16_positions_and_surrogate_pairs ... ok
+slow	完整属性集(Release)	2026-11-07T09:25:54.2866800Z test doc::tests::incremental_reparse_equals_full_reparse_under_adversarial_edits ... ok
+slow	完整属性集(Release)	2026-11-07T09:26:07.8864490Z test doc::tests::typing_in_a_book_parses_a_few_blocks_not_the_book ... ok
+slow	完整属性集(Release)	2026-11-07T09:26:07.8966220Z 
+slow	完整属性集(Release)	2026-11-07T09:26:07.9070050Z test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.73s
+slow	完整属性集(Release)	2026-11-07T09:26:07.9130530Z 
+slow	完整属性集(Release)	2026-11-07T09:26:08.4474940Z    Compiling digger-editor v0.0.0 (/Users/runner/work/digger/digger/crates/editor)
+slow	完整属性集(Release)	2026-11-07T09:26:16.2582000Z     Finished `release` profile [optimized] target(s) in 8.31s
+slow	完整属性集(Release)	2026-11-07T09:26:16.3045230Z      Running tests/properties.rs (target/release/deps/properties-012d588a6561cf9f)
+slow	完整属性集(Release)	2026-11-07T09:26:16.3206910Z 
+slow	完整属性集(Release)	2026-11-07T09:26:16.3309270Z running 11 tests
+slow	完整属性集(Release)	2026-11-07T09:26:18.3431910Z test a_block_rewritten_wholesale_is_a_new_block_and_never_takes_another_blocks_id ... ok
+slow	完整属性集(Release)	2026-11-07T09:26:52.7878300Z test authoring_sessions_keep_the_ids_of_almost_every_block ... ok
+slow	完整属性集(Release)	2026-11-07T09:26:52.8282320Z test reconciling_a_large_chapter_with_a_few_edits_is_fast ... ok
+slow	完整属性集(Release)	2026-11-07T09:26:53.2668480Z test reformatting_the_whole_document_keeps_every_id ... ok
+slow	完整属性集(Release)	2026-11-07T09:26:56.1627350Z test results_are_deterministic ... ok
+slow	完整属性集(Release)	2026-11-07T09:26:58.1366740Z test invariants_hold_in_every_scenario ... ok
+slow	完整属性集(Release)	2026-11-07T09:26:58.5818050Z test thousands_of_characters_inserted_earlier_do_not_disturb_any_id ... ok
+slow	完整属性集(Release)	2026-11-07T09:26:58.7770110Z test split_and_merge_follow_the_configured_policy ... ok
+slow	完整属性集(Release)	2026-11-07T09:26:59.4711430Z test typing_a_heading_marker_or_removing_it_keeps_the_id ... ok
+slow	完整属性集(Release)	2026-11-07T09:27:00.6563920Z test typing_keeps_every_id_at_every_commit_granularity_up_to_five_edits ... ok
+slow	完整属性集(Release)	2026-11-07T09:27:18.3612340Z test real_misses_and_misattributions_stay_negligible_outside_copy_and_edit_cases has been running for over 60 seconds
+slow	完整属性集(Release)	2026-11-07T09:27:35.5371120Z test real_misses_and_misattributions_stay_negligible_outside_copy_and_edit_cases ... ok
+slow	完整属性集(Release)	2026-11-07T09:27:35.5371690Z 
+slow	完整属性集(Release)	2026-11-07T09:27:35.5372020Z test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 79.22s
+slow	完整属性集(Release)	2026-11-07T09:27:35.5372410Z 
+slow	准备 Node 同步基线	﻿2026-11-07T09:27:35.5985120Z ##[group]Run npm ci --no-audit --no-fund
+slow	准备 Node 同步基线	2026-11-07T09:27:35.5985620Z ^[[36;1mnpm ci --no-audit --no-fund^[[0m
+slow	准备 Node 同步基线	2026-11-07T09:27:35.5985830Z ^[[36;1mnpm test^[[0m
+slow	准备 Node 同步基线	2026-11-07T09:27:35.6302690Z shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+slow	准备 Node 同步基线	2026-11-07T09:27:35.6303010Z ##[endgroup]
+slow	准备 Node 同步基线	2026-11-07T09:27:40.7376600Z 
+slow	准备 Node 同步基线	2026-11-07T09:27:40.7377450Z added 44 packages in 5s
+slow	准备 Node 同步基线	2026-11-07T09:27:40.7383130Z npm warn install-scripts 2 packages have install scripts not yet covered by allowScripts:
+slow	准备 Node 同步基线	2026-11-07T09:27:40.7383910Z npm warn install-scripts   esbuild@0.25.12 (postinstall: node install.js)
+slow	准备 Node 同步基线	2026-11-07T09:27:40.7384530Z npm warn install-scripts   fsevents@2.3.3 (install: (install scripts present))
+slow	准备 Node 同步基线	2026-11-07T09:27:40.7385180Z npm warn install-scripts
+slow	准备 Node 同步基线	2026-11-07T09:27:40.7385830Z npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+slow	准备 Node 同步基线	2026-11-07T09:27:40.9411830Z 
+slow	准备 Node 同步基线	2026-11-07T09:27:40.9412100Z > digger-editor-web@0.0.0 test
+slow	准备 Node 同步基线	2026-11-07T09:27:40.9412510Z > tsc -p tsconfig.test.json && node --test tests/*.test.mjs
+slow	准备 Node 同步基线	2026-11-07T09:27:40.9412970Z 
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5436990Z ✔ the fixture protocol version matches the page (0.499459ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5439170Z ✔ every error code in the fixture is a snake_case wire value (0.167625ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5439890Z ✔ the shared reject fixture drives the same state machine branch as Rust (1.113875ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5440640Z ✔ every shared outbound fixture passes the production decoder (0.093833ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5441260Z ✔ the shared incremental contract replaces the specified old interval (0.740042ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5476480Z ✔ a non-stale rejection keeps sent and queued and asks for a snapshot (2.850458ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5479410Z ✔ a stale base without a received transform asks for a snapshot instead of replaying (0.165666ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5480230Z ✔ a stale base replays once when an Agent update transformed the patch (0.433917ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5480990Z ✔ a second stale rejection after one replay stops automatic retries (0.229791ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5481790Z ✔ an ack advances the version, clears sent and flushes the queued patch (0.180125ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5482580Z ✔ an out-of-order or duplicate ack never corrupts the confirmed version (0.137167ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5483930Z ✔ a timeout is bounded and starts recovery without losing the draft (0.231625ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5484470Z ✔ closing settles every waiter with a typed error (0.180167ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5485670Z ✔ resolving a conflict with the snapshot adopts Rust's text through onOpen (0.16025ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5486620Z ✔ committing the draft after a conflict sends one whole-document edit (1.762208ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5487330Z ✔ continuous snapshot timeouts end in a typed terminal state with the draft kept (0.274709ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5488010Z ✔ a late full acknowledgement while idle cannot move the version backwards (0.160417ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5488660Z ✔ a protocol mismatch fails closed and never sends edits (0.119625ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5491830Z ✔ a snapshot reply is read-only and does not apply remote changes (0.089292ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5494100Z ✔ the first conflict notification already carries the snapshot and draft (0.127375ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5512120Z ✔ an incremental result replaces the announced block range and maps preserved blocks (0.20425ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5513170Z ✔ an inconsistent incremental result stops and recovers instead of corrupting ranges (0.068542ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5519190Z ✔ old edit rejections cannot consume the current snapshot recovery budget (0.133167ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5520040Z ✔ duplicate incremental acknowledgements are ignored while idle and while sending (0.097458ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5520670Z ✔ the normal ready handshake times out and rejects all waiters (0.142417ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5521230Z ✔ normal handshake rejections fail visibly even without an edit in flight (0.114625ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5521880Z ✔ a successful normal handshake cancels its timeout and late opens preserve edits (0.084167ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5523200Z ✔ replayed old replies preserve recovering, conflict, failed and closed states (0.219209ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5523940Z ✔ invalid wire fields and JSON preserve drafts and converge through bounded recovery (0.690875ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5524430Z ✔ Agent version gaps recover without applying remote text (0.156917ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5525020Z ✔ a flush barrier reports the confirmed version once sent and queued are empty (0.189084ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5525630Z ✔ a flush barrier reports an error instead of a save watermark during conflict (0.08675ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5526340Z ✔ a transition flush waits for IME to finish before freezing the input (0.1035ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5527580Z ✔ cancelling a transition flush cannot freeze the page after a late IME end (0.055917ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5528280Z ✔ unsolicited wire rejections do not mutate an idle ready session (0.078959ms)
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5550380Z ℹ tests 35
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5550800Z ℹ suites 0
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5551030Z ℹ pass 35
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5551300Z ℹ fail 0
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5551590Z ℹ cancelled 0
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5551760Z ℹ skipped 0
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5552020Z ℹ todo 0
+slow	准备 Node 同步基线	2026-11-07T09:27:41.5552290Z ℹ duration_ms 82.638416
+slow	写字台进程故障与恢复(Release)	﻿2026-11-07T09:27:41.5653170Z ##[group]Run cargo test --locked --release -p digger-store writing:: -- --test-threads=1 2>&1 | tee artifacts/writing-faults.log
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:41.5654010Z ^[[36;1mcargo test --locked --release -p digger-store writing:: -- --test-threads=1 2>&1 | tee artifacts/writing-faults.log^[[0m
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:41.5692040Z shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:41.5692370Z ##[endgroup]
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:41.9601430Z    Compiling digger-editor v0.0.0 (/Users/runner/work/digger/digger/crates/editor)
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:45.9976260Z    Compiling digger-store v0.1.0 (/Users/runner/work/digger/digger/crates/store)
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.7285020Z     Finished `release` profile [optimized] target(s) in 10.10s
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.7368430Z      Running unittests src/lib.rs (target/release/deps/digger_store-02704e81a410c818)
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.7422400Z 
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.7422740Z running 36 tests
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.7431400Z test writing::tests::a_hardlink_alias_cannot_be_used_to_overwrite_a_mirror ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.7434490Z test writing::tests::a_path_that_is_not_a_directory_is_unavailable ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8083340Z test writing::tests::backup_restore_preserves_wal_data_recovery_external_files_and_forks_identity ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8153490Z test writing::tests::blocked_mirror_prevents_future_passes_from_overwriting_external_content ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8158380Z test writing::tests::corrupt_recovery_is_preserved_and_reported ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8184950Z test writing::tests::create_load_and_reopen_preserve_identity_and_snapshot ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8215130Z test writing::tests::cross_connection_cas_allows_exactly_one_writer ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8243350Z test writing::tests::delayed_recovery_write_cannot_replace_a_newer_buffer ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8524670Z test writing::tests::disk_full_and_readonly_failures_do_not_advance_any_durable_fact ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8550250Z test writing::tests::duplicate_path_returns_existing_without_creating_a_copy ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8625240Z test writing::tests::exhausted_retry_stops_the_document_until_an_explicit_retry ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8703130Z test writing::tests::external_review_copy_keeps_official_identity_and_expired_confirmation_refuses_overwrite ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8736260Z test writing::tests::future_schema_is_rejected_read_only ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8760390Z test writing::tests::identity_state_with_duplicate_ids_or_bad_next_id_is_rejected ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8781620Z test writing::tests::invalid_or_future_identity_state_is_rejected_not_saved ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8806880Z test writing::tests::invalid_snapshot_rolls_back_everything ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8832120Z test writing::tests::load_rejects_a_tampered_stored_digest ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8835280Z test writing::tests::mirror_does_not_create_subdirectories_through_a_symlink_parent ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8898520Z test writing::tests::mirror_permission_failure_preserves_source_and_retains_retry ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8900090Z test writing::tests::mirror_refuses_paths_outside_the_project ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8928180Z test writing::tests::mirror_restores_newline_and_detects_external_change ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.8957150Z test writing::tests::outbox_lifecycle_records_attempts_and_terminal_states ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:51.9162060Z test writing::tests::oversized_external_replacement_is_preserved_without_mirroring_over_it ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3191620Z test writing::tests::path_and_size_limits_are_rejected ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3192660Z test writing::tests::recovery_and_database_refuse_links_without_touching_the_original ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3288830Z test writing::tests::recovery_crash_before_rename_retains_the_last_complete_draft ... 
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3289390Z running 1 test
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3361050Z ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3413180Z test writing::tests::recovery_round_trips_and_classifies_against_durable ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3500660Z test writing::tests::replacing_the_database_instance_refuses_old_writes_and_mirrors ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3527560Z test writing::tests::replaying_the_same_operation_does_not_commit_twice ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3557010Z test writing::tests::same_operation_id_with_different_content_is_rejected ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3583800Z test writing::tests::save_is_atomic_and_advances_version_commit_outbox_and_project_revision ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3648690Z test writing::tests::two_real_processes_racing_the_same_revision_commit_exactly_once ... 
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3649400Z running 1 test
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3649760Z 
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3650080Z running 1 test
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3925250Z test writing::tests::writing_cas_child ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3925610Z 
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3925920Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 91 filtered out; finished in 0.03s
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3926320Z 
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3987690Z test writing::tests::writing_cas_child ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3987900Z 
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3988310Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 91 filtered out; finished in 0.03s
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3989060Z 
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.3999970Z ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.4000410Z test writing::tests::writing_cas_child ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.4001130Z test writing::tests::writing_crash_child ... ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.4070430Z test writing::tests::writing_real_process_crashes_preserve_atomic_commit_and_idempotent_reply ... 
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.4070920Z running 1 test
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.4440520Z 
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.4440810Z running 1 test
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.4724340Z ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.4793380Z test writing::tests::writing_real_process_mirror_crash_replays_without_external_conflict ... 
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.4794120Z running 1 test
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.5124280Z ok
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.5124470Z 
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.5124730Z test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 56 filtered out; finished in 0.77s
+slow	写字台进程故障与恢复(Release)	2026-11-07T09:27:52.5125040Z 
+slow	写字台存储规模样本(Release)	﻿2026-11-07T09:27:52.5484480Z ##[group]Run cargo run --locked --release -q -p digger-store --example writing_bench 2>&1 | tee artifacts/writing-store.jsonl
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:52.5485270Z ^[[36;1mcargo run --locked --release -q -p digger-store --example writing_bench 2>&1 | tee artifacts/writing-store.jsonl^[[0m
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:52.5522960Z shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:52.5523330Z ##[endgroup]
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:52.9713020Z warning: unused import: `PathBuf`
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:52.9713480Z   --> crates/store/src/migrate.rs:15:23
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:52.9713800Z    |
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:52.9714070Z 15 | use std::path::{Path, PathBuf};
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:52.9714340Z    |                       ^^^^^^^
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:52.9714640Z    |
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:52.9714980Z    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:52.9715230Z 
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:57.2237630Z {"blocks":100,"bytes":4090,"edit_us":45,"mirror_us":5686,"profile":"release","recovery_read_us":282,"recovery_write_us":2260,"reopen_us":483,"sample":0,"save_us":1921,"snapshot_us":12}
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:57.2383240Z {"blocks":100,"bytes":4090,"edit_us":78,"mirror_us":2542,"profile":"release","recovery_read_us":176,"recovery_write_us":1406,"reopen_us":520,"sample":1,"save_us":425,"snapshot_us":56}
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:57.2510260Z {"blocks":100,"bytes":4090,"edit_us":41,"mirror_us":2429,"profile":"release","recovery_read_us":188,"recovery_write_us":1375,"reopen_us":472,"sample":2,"save_us":407,"snapshot_us":10}
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:57.2616370Z {"blocks":100,"bytes":4090,"edit_us":29,"mirror_us":2073,"profile":"release","recovery_read_us":178,"recovery_write_us":1384,"reopen_us":425,"sample":3,"save_us":517,"snapshot_us":7}
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:57.2721880Z {"blocks":100,"bytes":4090,"edit_us":26,"mirror_us":2100,"profile":"release","recovery_read_us":192,"recovery_write_us":1537,"reopen_us":422,"sample":4,"save_us":341,"snapshot_us":7}
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:57.2921910Z {"blocks":1000,"bytes":41890,"edit_us":58,"mirror_us":4178,"profile":"release","recovery_read_us":762,"recovery_write_us":2561,"reopen_us":934,"sample":0,"save_us":967,"snapshot_us":99}
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:57.3154500Z {"blocks":1000,"bytes":41890,"edit_us":55,"mirror_us":4008,"profile":"release","recovery_read_us":815,"recovery_write_us":5235,"reopen_us":992,"sample":1,"save_us":1025,"snapshot_us":49}
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:57.3392540Z {"blocks":1000,"bytes":41890,"edit_us":76,"mirror_us":4172,"profile":"release","recovery_read_us":870,"recovery_write_us":2898,"reopen_us":1051,"sample":2,"save_us":1178,"snapshot_us":64}
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:57.3622490Z {"blocks":1000,"bytes":41890,"edit_us":113,"mirror_us":3989,"profile":"release","recovery_read_us":754,"recovery_write_us":2431,"reopen_us":1054,"sample":3,"save_us":1185,"snapshot_us":74}
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:57.3842240Z {"blocks":1000,"bytes":41890,"edit_us":113,"mirror_us":4448,"profile":"release","recovery_read_us":756,"recovery_write_us":2429,"reopen_us":986,"sample":4,"save_us":1459,"snapshot_us":77}
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:57.4400600Z {"blocks":5000,"bytes":213890,"edit_us":222,"mirror_us":9727,"profile":"release","recovery_read_us":3369,"recovery_write_us":4951,"reopen_us":3180,"sample":0,"save_us":3746,"snapshot_us":373}
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:57.4943640Z {"blocks":5000,"bytes":213890,"edit_us":206,"mirror_us":10033,"profile":"release","recovery_read_us":3351,"recovery_write_us":4387,"reopen_us":3070,"sample":1,"save_us":4082,"snapshot_us":264}
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:57.5463960Z {"blocks":5000,"bytes":213890,"edit_us":189,"mirror_us":9415,"profile":"release","recovery_read_us":3304,"recovery_write_us":4265,"reopen_us":3182,"sample":2,"save_us":3541,"snapshot_us":233}
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:57.5974900Z {"blocks":5000,"bytes":213890,"edit_us":194,"mirror_us":9111,"profile":"release","recovery_read_us":3238,"recovery_write_us":4257,"reopen_us":3067,"sample":3,"save_us":3575,"snapshot_us":248}
+slow	写字台存储规模样本(Release)	2026-11-07T09:27:57.6500310Z {"blocks":5000,"bytes":213890,"edit_us":181,"mirror_us":9515,"profile":"release","recovery_read_us":3284,"recovery_write_us":4666,"reopen_us":3165,"sample":4,"save_us":3463,"snapshot_us":287}
+slow	写字台后台队列样本(Debug，单独标记)	﻿2026-11-07T09:27:57.6854670Z ##[group]Run cargo test --locked -p digger-desktop --lib markdown::tests::writing_queue_performance_samples -- --exact --ignored --nocapture 2>&1 | tee artifacts/writing-queue.log
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:27:57.6855980Z ^[[36;1mcargo test --locked -p digger-desktop --lib markdown::tests::writing_queue_performance_samples -- --exact --ignored --nocapture 2>&1 | tee artifacts/writing-queue.log^[[0m
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:27:57.6892850Z shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:27:57.6893280Z ##[endgroup]
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:27:58.5196650Z    Compiling digger-editor v0.0.0 (/Users/runner/work/digger/digger/crates/editor)
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:27:58.5197510Z    Compiling digger-desktop v0.1.7 (/Users/runner/work/digger/digger/crates/desktop)
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:27:58.5206560Z    Compiling digger-app-host v0.1.0 (/Users/runner/work/digger/digger/crates/app-host)
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:01.9883060Z    Compiling digger-store v0.1.0 (/Users/runner/work/digger/digger/crates/store)
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:02.3031010Z warning: unused import: `PathBuf`
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:02.3083160Z   --> crates/store/src/migrate.rs:15:23
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:02.3102740Z    |
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:02.3103700Z 15 | use std::path::{Path, PathBuf};
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:02.3104460Z    |                       ^^^^^^^
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:02.3104840Z    |
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:02.3105360Z    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:02.3105830Z 
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:02.4327840Z    Compiling digger-paths v0.1.0 (/Users/runner/work/digger/digger/crates/paths)
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:03.5846970Z warning: `digger-store` (lib) generated 1 warning (run `cargo fix --lib -p digger-store` to apply 1 suggestion)
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:07.6752150Z warning: use of deprecated method `std::sync::atomic::Atomic::<u64>::fetch_update`: renamed to `try_update` for consistency
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:07.6753210Z   --> crates/desktop/src/settings/language.rs:75:21
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:07.6753700Z    |
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:07.6754230Z 75 |     let _ = CURRENT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |old| {
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:07.6754860Z    |                     ^^^^^^^^^^^^
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:07.6861750Z    |
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:07.6862810Z    = note: `#[warn(deprecated)]` on by default
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:07.6864530Z help: replace the use of the deprecated method
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:07.6864870Z    |
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:07.6865300Z 75 -     let _ = CURRENT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |old| {
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:07.6866180Z 75 +     let _ = CURRENT.try_update(Ordering::Relaxed, Ordering::Relaxed, |old| {
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:07.6866670Z    |
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:07.6866800Z 
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:09.7872550Z warning: function `git_snapshot` is never used
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:09.7873630Z    --> crates/desktop/src/adapters/project.rs:979:4
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:09.7874500Z     |
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:09.7875890Z 979 | fn git_snapshot(repo_path: &Path) -> (Option<String>, bool, Vec<String>) {
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:09.7876350Z     |    ^^^^^^^^^^^^
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:09.7876580Z     |
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:09.7876940Z     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:09.7877380Z 
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:09.7877680Z warning: method `opened` is never used
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:09.7878270Z    --> crates/desktop/src/apps/mod.rs:938:19
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:09.7878950Z     |
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:09.7879420Z 137 | impl AppsState {
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:09.7879840Z     | -------------- method in this implementation
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:09.7880410Z ...
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:09.7880830Z 938 |     pub(crate) fn opened(&self) -> bool {
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:09.7881290Z     |                   ^^^^^^
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:09.7881610Z 
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:30.8321040Z warning: `digger-desktop` (lib test) generated 3 warnings (run `cargo fix --lib -p digger-desktop --tests` to apply 1 suggestion)
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:30.8365280Z     Finished `test` profile [unoptimized + debuginfo] target(s) in 33.09s
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:30.8397880Z warning: the following packages contain code that will be rejected by a future version of Rust: block v0.1.6
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:30.8402680Z note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:30.9232580Z      Running unittests src/lib.rs (target/debug/deps/digger_desktop-c66d6b468178107e)
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:30.9365520Z 
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:30.9366070Z running 1 test
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:30.9870140Z WRITING_QUEUE_SAMPLE {"blocks":100,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":4123,"sample":0,"save_plan_us":8491}
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:31.0089110Z WRITING_QUEUE_SAMPLE {"blocks":100,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":3004,"sample":1,"save_plan_us":5805}
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:31.0300380Z WRITING_QUEUE_SAMPLE {"blocks":100,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":3669,"sample":2,"save_plan_us":7704}
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:31.0744590Z WRITING_QUEUE_SAMPLE {"blocks":100,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":8189,"sample":3,"save_plan_us":26238}
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:31.0960520Z WRITING_QUEUE_SAMPLE {"blocks":100,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":3282,"sample":4,"save_plan_us":6757}
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:31.1661800Z WRITING_QUEUE_SAMPLE {"blocks":1000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":10138,"sample":0,"save_plan_us":30668}
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:31.2389930Z WRITING_QUEUE_SAMPLE {"blocks":1000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":10051,"sample":1,"save_plan_us":31594}
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:31.3273140Z WRITING_QUEUE_SAMPLE {"blocks":1000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":11927,"sample":2,"save_plan_us":32149}
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:31.3994530Z WRITING_QUEUE_SAMPLE {"blocks":1000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":10122,"sample":3,"save_plan_us":29395}
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:31.4734280Z WRITING_QUEUE_SAMPLE {"blocks":1000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":15327,"sample":4,"save_plan_us":29369}
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:31.7633300Z WRITING_QUEUE_SAMPLE {"blocks":5000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":49374,"sample":0,"save_plan_us":127888}
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:32.0941140Z WRITING_QUEUE_SAMPLE {"blocks":5000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":48166,"sample":1,"save_plan_us":170775}
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:32.4508110Z WRITING_QUEUE_SAMPLE {"blocks":5000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":47764,"sample":2,"save_plan_us":188016}
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:32.7685560Z WRITING_QUEUE_SAMPLE {"blocks":5000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":44289,"sample":3,"save_plan_us":147368}
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:33.0882520Z WRITING_QUEUE_SAMPLE {"blocks":5000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":42877,"sample":4,"save_plan_us":157806}
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:33.1259070Z test markdown::tests::writing_queue_performance_samples ... ok
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:33.1381050Z 
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:33.1382040Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 797 filtered out; finished in 2.18s
+slow	写字台后台队列样本(Debug，单独标记)	2026-11-07T09:28:33.1382640Z 
+slow	Release 基准(100 / 1000 / 5000 块)	﻿2026-11-07T09:28:33.1595010Z ##[group]Run mkdir -p artifacts
+slow	Release 基准(100 / 1000 / 5000 块)	2026-11-07T09:28:33.1595560Z ^[[36;1mmkdir -p artifacts^[[0m
+slow	Release 基准(100 / 1000 / 5000 块)	2026-11-07T09:28:33.1596100Z ^[[36;1mbash scripts/bench-editor-sync.sh "$PWD/artifacts/editor" 2>&1 | tee artifacts/sync_bench.log^[[0m
+slow	Release 基准(100 / 1000 / 5000 块)	2026-11-07T09:28:33.1907570Z shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+slow	Release 基准(100 / 1000 / 5000 块)	2026-11-07T09:28:33.1909240Z ##[endgroup]
+slow	Release 基准(100 / 1000 / 5000 块)	2026-11-07T09:28:59.0535090Z 100 blocks: p95 speedup=2.61x, reply reduction=95.4365%
+slow	Release 基准(100 / 1000 / 5000 块)	2026-11-07T09:28:59.0539490Z 1000 blocks: p95 speedup=3.74x, reply reduction=99.5406%
+slow	Release 基准(100 / 1000 / 5000 块)	2026-11-07T09:28:59.0540560Z 5000 blocks: p95 speedup=4.49x, reply reduction=99.9074%
+slow	Release 基准(100 / 1000 / 5000 块)	2026-11-07T09:28:59.0541550Z PASS: Rust Bridge + JSON thresholds (does not certify a real webview)
+slow	SQLite 规模验证(1k / 10k / 100k)	﻿2026-11-07T09:28:59.6545850Z ##[group]Run cargo run --locked --release -q -p digger-store --example usage_bench 2>&1 | tee artifacts/usage_bench.jsonl
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:28:59.6546810Z ^[[36;1mcargo run --locked --release -q -p digger-store --example usage_bench 2>&1 | tee artifacts/usage_bench.jsonl^[[0m
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:28:59.6755160Z shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:28:59.6755540Z ##[endgroup]
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:28:59.9565060Z warning: unused import: `PathBuf`
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:28:59.9665410Z   --> crates/store/src/migrate.rs:15:23
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:28:59.9767350Z    |
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:28:59.9790140Z 15 | use std::path::{Path, PathBuf};
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:28:59.9791920Z    |                       ^^^^^^^
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:28:59.9792940Z    |
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:28:59.9793540Z    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:28:59.9794110Z 
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8813270Z {"kind":"seed","ns":158546708,"rows":1000}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8814350Z {"kind":"sample","query_ns":27250,"rows":1000,"sample":0,"upsert_ns":205708}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8815600Z {"kind":"sample","query_ns":18666,"rows":1000,"sample":1,"upsert_ns":107000}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8817960Z {"kind":"sample","query_ns":28292,"rows":1000,"sample":2,"upsert_ns":116209}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8835530Z {"kind":"sample","query_ns":13959,"rows":1000,"sample":3,"upsert_ns":134625}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8836620Z {"kind":"sample","query_ns":16125,"rows":1000,"sample":4,"upsert_ns":153042}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8837320Z {"kind":"sample","query_ns":16625,"rows":1000,"sample":5,"upsert_ns":137041}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8837970Z {"kind":"sample","query_ns":13917,"rows":1000,"sample":6,"upsert_ns":116334}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8838630Z {"kind":"sample","query_ns":12000,"rows":1000,"sample":7,"upsert_ns":126333}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8839360Z {"kind":"sample","query_ns":16125,"rows":1000,"sample":8,"upsert_ns":112708}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8839870Z {"kind":"sample","query_ns":16959,"rows":1000,"sample":9,"upsert_ns":109125}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8840410Z {"kind":"sample","query_ns":17666,"rows":1000,"sample":10,"upsert_ns":127167}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8841140Z {"kind":"sample","query_ns":15791,"rows":1000,"sample":11,"upsert_ns":157125}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8841610Z {"kind":"sample","query_ns":12333,"rows":1000,"sample":12,"upsert_ns":133583}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8842360Z {"kind":"sample","query_ns":11542,"rows":1000,"sample":13,"upsert_ns":134125}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8842820Z {"kind":"sample","query_ns":11917,"rows":1000,"sample":14,"upsert_ns":123959}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8843520Z {"kind":"sample","query_ns":9667,"rows":1000,"sample":15,"upsert_ns":170167}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8844130Z {"kind":"sample","query_ns":14125,"rows":1000,"sample":16,"upsert_ns":120334}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8844690Z {"kind":"sample","query_ns":15541,"rows":1000,"sample":17,"upsert_ns":126708}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8845280Z {"kind":"sample","query_ns":13375,"rows":1000,"sample":18,"upsert_ns":113667}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8845900Z {"kind":"sample","query_ns":10375,"rows":1000,"sample":19,"upsert_ns":101584}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8846530Z {"kind":"sample","query_ns":9875,"rows":1000,"sample":20,"upsert_ns":106292}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8847050Z {"kind":"sample","query_ns":9959,"rows":1000,"sample":21,"upsert_ns":103709}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8847640Z {"kind":"sample","query_ns":9792,"rows":1000,"sample":22,"upsert_ns":99208}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8848220Z {"kind":"sample","query_ns":9917,"rows":1000,"sample":23,"upsert_ns":78750}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8848980Z {"kind":"sample","query_ns":9834,"rows":1000,"sample":24,"upsert_ns":134209}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8849880Z {"kind":"sample","query_ns":12416,"rows":1000,"sample":25,"upsert_ns":78958}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8851150Z {"kind":"sample","query_ns":23250,"rows":1000,"sample":26,"upsert_ns":147167}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8853990Z {"kind":"sample","query_ns":21791,"rows":1000,"sample":27,"upsert_ns":238750}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8855340Z {"kind":"sample","query_ns":14542,"rows":1000,"sample":28,"upsert_ns":122042}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8857230Z {"kind":"sample","query_ns":15000,"rows":1000,"sample":29,"upsert_ns":177375}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8859050Z {"kind":"sample","query_ns":18542,"rows":1000,"sample":30,"upsert_ns":118583}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8860220Z {"kind":"sample","query_ns":14208,"rows":1000,"sample":31,"upsert_ns":121333}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8861570Z {"kind":"sample","query_ns":12125,"rows":1000,"sample":32,"upsert_ns":108333}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8863210Z {"kind":"sample","query_ns":12833,"rows":1000,"sample":33,"upsert_ns":158708}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8864350Z {"kind":"sample","query_ns":11666,"rows":1000,"sample":34,"upsert_ns":96750}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8865400Z {"kind":"sample","query_ns":12167,"rows":1000,"sample":35,"upsert_ns":98375}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8866580Z {"kind":"sample","query_ns":10625,"rows":1000,"sample":36,"upsert_ns":89166}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8867810Z {"kind":"sample","query_ns":10250,"rows":1000,"sample":37,"upsert_ns":96584}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8869090Z {"kind":"sample","query_ns":10417,"rows":1000,"sample":38,"upsert_ns":124542}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8870510Z {"kind":"sample","query_ns":10042,"rows":1000,"sample":39,"upsert_ns":124291}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:01.8871900Z {"kind":"sample","query_ns":10083,"rows":1000,"sample":40,"upsert_ns":126417}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0479360Z {"kind":"seed","ns":1160511167,"rows":10000}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0480440Z {"kind":"sample","query_ns":41541,"rows":10000,"sample":0,"upsert_ns":143750}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0482000Z {"kind":"sample","query_ns":17000,"rows":10000,"sample":1,"upsert_ns":242792}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0483500Z {"kind":"sample","query_ns":20584,"rows":10000,"sample":2,"upsert_ns":128292}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0485070Z {"kind":"sample","query_ns":14625,"rows":10000,"sample":3,"upsert_ns":143875}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0486970Z {"kind":"sample","query_ns":19458,"rows":10000,"sample":4,"upsert_ns":154791}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0488740Z {"kind":"sample","query_ns":22875,"rows":10000,"sample":5,"upsert_ns":148834}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0490620Z {"kind":"sample","query_ns":16000,"rows":10000,"sample":6,"upsert_ns":150416}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0492270Z {"kind":"sample","query_ns":17250,"rows":10000,"sample":7,"upsert_ns":142417}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0493400Z {"kind":"sample","query_ns":13917,"rows":10000,"sample":8,"upsert_ns":109542}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0495450Z {"kind":"sample","query_ns":14833,"rows":10000,"sample":9,"upsert_ns":133709}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0496810Z {"kind":"sample","query_ns":14917,"rows":10000,"sample":10,"upsert_ns":143000}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0498340Z {"kind":"sample","query_ns":18750,"rows":10000,"sample":11,"upsert_ns":151917}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0499730Z {"kind":"sample","query_ns":11000,"rows":10000,"sample":12,"upsert_ns":122417}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0501390Z {"kind":"sample","query_ns":11167,"rows":10000,"sample":13,"upsert_ns":117916}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0502590Z {"kind":"sample","query_ns":15709,"rows":10000,"sample":14,"upsert_ns":125834}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0504290Z {"kind":"sample","query_ns":10958,"rows":10000,"sample":15,"upsert_ns":102208}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0505240Z {"kind":"sample","query_ns":10917,"rows":10000,"sample":16,"upsert_ns":123750}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0506320Z {"kind":"sample","query_ns":11333,"rows":10000,"sample":17,"upsert_ns":101750}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0508020Z {"kind":"sample","query_ns":15791,"rows":10000,"sample":18,"upsert_ns":135750}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0509820Z {"kind":"sample","query_ns":14166,"rows":10000,"sample":19,"upsert_ns":123625}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0511550Z {"kind":"sample","query_ns":10334,"rows":10000,"sample":20,"upsert_ns":165000}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0513020Z {"kind":"sample","query_ns":14667,"rows":10000,"sample":21,"upsert_ns":137625}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0514740Z {"kind":"sample","query_ns":13333,"rows":10000,"sample":22,"upsert_ns":164750}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0516190Z {"kind":"sample","query_ns":13250,"rows":10000,"sample":23,"upsert_ns":135292}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0517550Z {"kind":"sample","query_ns":10125,"rows":10000,"sample":24,"upsert_ns":111250}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0519150Z {"kind":"sample","query_ns":12792,"rows":10000,"sample":25,"upsert_ns":125375}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0520310Z {"kind":"sample","query_ns":11333,"rows":10000,"sample":26,"upsert_ns":114000}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0522150Z {"kind":"sample","query_ns":11833,"rows":10000,"sample":27,"upsert_ns":125750}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0523220Z {"kind":"sample","query_ns":10125,"rows":10000,"sample":28,"upsert_ns":112417}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0524560Z {"kind":"sample","query_ns":14458,"rows":10000,"sample":29,"upsert_ns":124500}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0526130Z {"kind":"sample","query_ns":11917,"rows":10000,"sample":30,"upsert_ns":126542}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0527570Z {"kind":"sample","query_ns":12125,"rows":10000,"sample":31,"upsert_ns":132709}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0528890Z {"kind":"sample","query_ns":13459,"rows":10000,"sample":32,"upsert_ns":117084}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0530310Z {"kind":"sample","query_ns":9792,"rows":10000,"sample":33,"upsert_ns":122916}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0531590Z {"kind":"sample","query_ns":12916,"rows":10000,"sample":34,"upsert_ns":110833}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0533240Z {"kind":"sample","query_ns":13000,"rows":10000,"sample":35,"upsert_ns":144500}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0534710Z {"kind":"sample","query_ns":13292,"rows":10000,"sample":36,"upsert_ns":122167}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0536210Z {"kind":"sample","query_ns":13708,"rows":10000,"sample":37,"upsert_ns":141958}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0537820Z {"kind":"sample","query_ns":13542,"rows":10000,"sample":38,"upsert_ns":137666}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0539160Z {"kind":"sample","query_ns":12875,"rows":10000,"sample":39,"upsert_ns":114792}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:03.0540360Z {"kind":"sample","query_ns":11208,"rows":10000,"sample":40,"upsert_ns":111083}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9455590Z {"kind":"seed","ns":19891029000,"rows":100000}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9456470Z {"kind":"sample","query_ns":86500,"rows":100000,"sample":0,"upsert_ns":154958}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9457160Z {"kind":"sample","query_ns":22459,"rows":100000,"sample":1,"upsert_ns":161000}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9457730Z {"kind":"sample","query_ns":16459,"rows":100000,"sample":2,"upsert_ns":172042}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9459230Z {"kind":"sample","query_ns":14000,"rows":100000,"sample":3,"upsert_ns":123916}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9461390Z {"kind":"sample","query_ns":17500,"rows":100000,"sample":4,"upsert_ns":198709}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9462820Z {"kind":"sample","query_ns":13000,"rows":100000,"sample":5,"upsert_ns":133625}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9464160Z {"kind":"sample","query_ns":13125,"rows":100000,"sample":6,"upsert_ns":112541}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9465590Z {"kind":"sample","query_ns":18750,"rows":100000,"sample":7,"upsert_ns":110000}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9466860Z {"kind":"sample","query_ns":13125,"rows":100000,"sample":8,"upsert_ns":119208}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9468060Z {"kind":"sample","query_ns":11792,"rows":100000,"sample":9,"upsert_ns":110208}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9469550Z {"kind":"sample","query_ns":23708,"rows":100000,"sample":10,"upsert_ns":117458}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9470820Z {"kind":"sample","query_ns":11209,"rows":100000,"sample":11,"upsert_ns":116917}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9472140Z {"kind":"sample","query_ns":12209,"rows":100000,"sample":12,"upsert_ns":97084}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9473350Z {"kind":"sample","query_ns":10500,"rows":100000,"sample":13,"upsert_ns":120167}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9474700Z {"kind":"sample","query_ns":11542,"rows":100000,"sample":14,"upsert_ns":119209}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9476110Z {"kind":"sample","query_ns":10166,"rows":100000,"sample":15,"upsert_ns":115000}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9477430Z {"kind":"sample","query_ns":10583,"rows":100000,"sample":16,"upsert_ns":118791}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9478950Z {"kind":"sample","query_ns":10459,"rows":100000,"sample":17,"upsert_ns":126417}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9480670Z {"kind":"sample","query_ns":12167,"rows":100000,"sample":18,"upsert_ns":149834}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9485800Z {"kind":"sample","query_ns":9667,"rows":100000,"sample":19,"upsert_ns":131042}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9486420Z {"kind":"sample","query_ns":17542,"rows":100000,"sample":20,"upsert_ns":137750}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9486920Z {"kind":"sample","query_ns":13125,"rows":100000,"sample":21,"upsert_ns":126792}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9487420Z {"kind":"sample","query_ns":16167,"rows":100000,"sample":22,"upsert_ns":139000}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9488430Z {"kind":"sample","query_ns":17208,"rows":100000,"sample":23,"upsert_ns":126333}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9489400Z {"kind":"sample","query_ns":11750,"rows":100000,"sample":24,"upsert_ns":107791}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9491280Z {"kind":"sample","query_ns":11000,"rows":100000,"sample":25,"upsert_ns":164625}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9492320Z {"kind":"sample","query_ns":10583,"rows":100000,"sample":26,"upsert_ns":102791}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9493920Z {"kind":"sample","query_ns":13750,"rows":100000,"sample":27,"upsert_ns":131208}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9495170Z {"kind":"sample","query_ns":12333,"rows":100000,"sample":28,"upsert_ns":105625}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9496410Z {"kind":"sample","query_ns":12250,"rows":100000,"sample":29,"upsert_ns":106000}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9497560Z {"kind":"sample","query_ns":12125,"rows":100000,"sample":30,"upsert_ns":108916}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9498860Z {"kind":"sample","query_ns":11375,"rows":100000,"sample":31,"upsert_ns":115083}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9500250Z {"kind":"sample","query_ns":11250,"rows":100000,"sample":32,"upsert_ns":123250}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9501390Z {"kind":"sample","query_ns":11166,"rows":100000,"sample":33,"upsert_ns":94375}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9502700Z {"kind":"sample","query_ns":10583,"rows":100000,"sample":34,"upsert_ns":112625}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9503950Z {"kind":"sample","query_ns":9667,"rows":100000,"sample":35,"upsert_ns":117833}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9505250Z {"kind":"sample","query_ns":10875,"rows":100000,"sample":36,"upsert_ns":108875}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9506450Z {"kind":"sample","query_ns":10291,"rows":100000,"sample":37,"upsert_ns":119333}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9507720Z {"kind":"sample","query_ns":9583,"rows":100000,"sample":38,"upsert_ns":104583}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9508850Z {"kind":"sample","query_ns":12209,"rows":100000,"sample":39,"upsert_ns":96292}
+slow	SQLite 规模验证(1k / 10k / 100k)	2026-11-07T09:29:22.9510060Z {"kind":"sample","query_ns":11000,"rows":100000,"sample":40,"upsert_ns":107584}
+slow	上传样本与失败日志	﻿2026-11-07T09:29:23.0041630Z ##[group]Run actions/upload-artifact@v4
+slow	上传样本与失败日志	2026-11-07T09:29:23.0042070Z with:
+slow	上传样本与失败日志	2026-11-07T09:29:23.0042370Z   name: slow-verification-42359623697
+slow	上传样本与失败日志	2026-11-07T09:29:23.0042610Z   path: artifacts/
+slow	上传样本与失败日志	2026-11-07T09:29:23.0042960Z   if-no-files-found: warn
+slow	上传样本与失败日志	2026-11-07T09:29:23.0043320Z   compression-level: 6
+slow	上传样本与失败日志	2026-11-07T09:29:23.0043630Z   overwrite: false
+slow	上传样本与失败日志	2026-11-07T09:29:23.0043880Z   include-hidden-files: false
+slow	上传样本与失败日志	2026-11-07T09:29:23.0044260Z ##[endgroup]
+slow	上传样本与失败日志	2026-11-07T09:29:23.7183940Z (node:7350) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+slow	上传样本与失败日志	2026-11-07T09:29:23.7184690Z (Use `node --trace-deprecation ...` to show where the warning was created)
+slow	上传样本与失败日志	2026-11-07T09:29:23.7262690Z With the provided path, there will be 16 files uploaded
+slow	上传样本与失败日志	2026-11-07T09:29:23.7263590Z Artifact name is valid!
+slow	上传样本与失败日志	2026-11-07T09:29:23.7263930Z Root directory input is valid!
+slow	上传样本与失败日志	2026-11-07T09:29:24.0489380Z Beginning upload of artifact content to blob storage
+slow	上传样本与失败日志	2026-11-07T09:29:24.1169010Z (node:7350) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+slow	上传样本与失败日志	2026-11-07T09:29:24.4294520Z Uploaded bytes 336707
+slow	上传样本与失败日志	2026-11-07T09:29:24.4733170Z Finished uploading artifact content to blob storage!
+slow	上传样本与失败日志	2026-11-07T09:29:24.4734250Z SHA256 digest of uploaded artifact zip is f6b0fe2cbb4dd2daae99cb1f2b0ed70ba2ec12b3b37729c102128ed5d958abd8
+slow	上传样本与失败日志	2026-11-07T09:29:24.4734860Z Finalizing artifact upload
+slow	上传样本与失败日志	2026-11-07T09:29:24.8953750Z Artifact slow-verification-42359623697.zip successfully finalized. Artifact ID 13569555569
+slow	上传样本与失败日志	2026-11-07T09:29:24.8955330Z Artifact slow-verification-42359623697 has been successfully uploaded! Final size is 336707 bytes. Artifact ID is 13569555569
+slow	上传样本与失败日志	2026-11-07T09:29:24.8956550Z Artifact download URL: https://github.com/byteboyai/digger/actions/runs/42359623697/artifacts/13569555569
+slow	Post Cache cargo	﻿2026-11-07T09:29:25.5445990Z Post job cleanup.
+slow	Post Cache cargo	2026-11-07T09:29:25.6815080Z Cache hit occurred on the primary key macOS-cargo-slow-0fdbbe2c02346f404fc834da1d303c7c8f47aadbe0048712b51d57b1b8dee265, not saving cache.
+slow	Post Cache cargo	2026-11-07T09:29:25.6816180Z (node:7358) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+slow	Post Cache cargo	2026-11-07T09:29:25.6817900Z (Use `node --trace-deprecation ...` to show where the warning was created)
+slow	Post Checkout digger	﻿2026-11-07T09:29:25.6914830Z Post job cleanup.
+slow	Post Checkout digger	2026-11-07T09:29:25.7913010Z [command]/opt/homebrew/bin/git version
+slow	Post Checkout digger	2026-11-07T09:29:25.8030580Z git version 2.56.0
+slow	Post Checkout digger	2026-11-07T09:29:25.8052020Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/bcd4dce7-c8d3-45f0-b7e5-270782857479/.gitconfig'
+slow	Post Checkout digger	2026-11-07T09:29:25.8058400Z Temporarily overriding HOME='/Users/runner/work/_temp/bcd4dce7-c8d3-45f0-b7e5-270782857479' before making global git config changes
+slow	Post Checkout digger	2026-11-07T09:29:25.8059250Z Adding repository directory to the temporary git global config as a safe directory
+slow	Post Checkout digger	2026-11-07T09:29:25.8062030Z [command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/digger/digger
+slow	Post Checkout digger	2026-11-07T09:29:25.8154610Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+slow	Post Checkout digger	2026-11-07T09:29:25.8219880Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+slow	Post Checkout digger	2026-11-07T09:29:25.9107230Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+slow	Post Checkout digger	2026-11-07T09:29:25.9160970Z http.https://github.com/.extraheader
+slow	Post Checkout digger	2026-11-07T09:29:25.9168050Z [command]/opt/homebrew/bin/git config --local --unset-all http.https://github.com/.extraheader
+slow	Post Checkout digger	2026-11-07T09:29:25.9232440Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+slow	Post Checkout digger	2026-11-07T09:29:26.0042320Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+slow	Post Checkout digger	2026-11-07T09:29:26.0128950Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+slow	Complete job	﻿2026-11-07T09:29:26.0984970Z Cleaning up orphan processes
+slow	Complete job	2026-11-07T09:29:28.0897090Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

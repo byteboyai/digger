@@ -1,0 +1,65 @@
+   Compiling digger-editor v0.0.0 (/Users/runner/work/digger/digger/crates/editor)
+   Compiling digger-store v0.1.0 (/Users/runner/work/digger/digger/crates/store)
+    Finished `release` profile [optimized] target(s) in 12.13s
+     Running unittests src/lib.rs (target/release/deps/digger_store-02704e81a410c818)
+
+running 36 tests
+test writing::tests::a_hardlink_alias_cannot_be_used_to_overwrite_a_mirror ... ok
+test writing::tests::a_path_that_is_not_a_directory_is_unavailable ... ok
+test writing::tests::backup_restore_preserves_wal_data_recovery_external_files_and_forks_identity ... ok
+test writing::tests::blocked_mirror_prevents_future_passes_from_overwriting_external_content ... ok
+test writing::tests::corrupt_recovery_is_preserved_and_reported ... ok
+test writing::tests::create_load_and_reopen_preserve_identity_and_snapshot ... ok
+test writing::tests::cross_connection_cas_allows_exactly_one_writer ... ok
+test writing::tests::delayed_recovery_write_cannot_replace_a_newer_buffer ... ok
+test writing::tests::disk_full_and_readonly_failures_do_not_advance_any_durable_fact ... ok
+test writing::tests::duplicate_path_returns_existing_without_creating_a_copy ... ok
+test writing::tests::exhausted_retry_stops_the_document_until_an_explicit_retry ... ok
+test writing::tests::external_review_copy_keeps_official_identity_and_expired_confirmation_refuses_overwrite ... ok
+test writing::tests::future_schema_is_rejected_read_only ... ok
+test writing::tests::identity_state_with_duplicate_ids_or_bad_next_id_is_rejected ... ok
+test writing::tests::invalid_or_future_identity_state_is_rejected_not_saved ... ok
+test writing::tests::invalid_snapshot_rolls_back_everything ... ok
+test writing::tests::load_rejects_a_tampered_stored_digest ... ok
+test writing::tests::mirror_does_not_create_subdirectories_through_a_symlink_parent ... ok
+test writing::tests::mirror_permission_failure_preserves_source_and_retains_retry ... ok
+test writing::tests::mirror_refuses_paths_outside_the_project ... ok
+test writing::tests::mirror_restores_newline_and_detects_external_change ... ok
+test writing::tests::outbox_lifecycle_records_attempts_and_terminal_states ... ok
+test writing::tests::oversized_external_replacement_is_preserved_without_mirroring_over_it ... ok
+test writing::tests::path_and_size_limits_are_rejected ... ok
+test writing::tests::recovery_and_database_refuse_links_without_touching_the_original ... ok
+test writing::tests::recovery_crash_before_rename_retains_the_last_complete_draft ... 
+running 1 test
+ok
+test writing::tests::recovery_round_trips_and_classifies_against_durable ... ok
+test writing::tests::replacing_the_database_instance_refuses_old_writes_and_mirrors ... ok
+test writing::tests::replaying_the_same_operation_does_not_commit_twice ... ok
+test writing::tests::same_operation_id_with_different_content_is_rejected ... ok
+test writing::tests::save_is_atomic_and_advances_version_commit_outbox_and_project_revision ... ok
+test writing::tests::two_real_processes_racing_the_same_revision_commit_exactly_once ... 
+running 1 test
+
+running 1 test
+test writing::tests::writing_cas_child ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 91 filtered out; finished in 0.03s
+
+test writing::tests::writing_cas_child ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 91 filtered out; finished in 0.03s
+
+ok
+test writing::tests::writing_cas_child ... ok
+test writing::tests::writing_crash_child ... ok
+test writing::tests::writing_real_process_crashes_preserve_atomic_commit_and_idempotent_reply ... 
+running 1 test
+
+running 1 test
+ok
+test writing::tests::writing_real_process_mirror_crash_replays_without_external_conflict ... 
+running 1 test
+ok
+
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 56 filtered out; finished in 0.95s
+

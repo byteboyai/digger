@@ -1,0 +1,107 @@
+{
+  "branch": "review/writing-workbench-20261106",
+  "head": "97c880f835658a4dea90656bf8ae90d23401554a",
+  "user_authorized_push_and_gui": true,
+  "main_updated_by_this_task": false,
+  "runs": [
+    {
+      "id": 42359621403,
+      "workflow": "Consumer check",
+      "sha": "97c880f835658a4dea90656bf8ae90d23401554a",
+      "url": "https://github.com/byteboyai/digger/actions/runs/42359621403",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 42359623697,
+      "workflow": "Slow verification",
+      "sha": "97c880f835658a4dea90656bf8ae90d23401554a",
+      "url": "https://github.com/byteboyai/digger/actions/runs/42359623697",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 42359620848,
+      "workflow": "Native writing verification",
+      "sha": "97c880f835658a4dea90656bf8ae90d23401554a",
+      "url": "https://github.com/byteboyai/digger/actions/runs/42359620848",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "superseded": [
+    {
+      "id": 42332052083,
+      "workflow": "Slow verification",
+      "sha": "45e37819c188292ffb048eb944a4f7df5d0e552e",
+      "conclusion": "failure",
+      "reason": "workflow YAML parsing; writing:: needed a block scalar"
+    },
+    {
+      "id": 42332081903,
+      "workflow": "Consumer check",
+      "sha": "45e37819c188292ffb048eb944a4f7df5d0e552e",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 42333389743,
+      "workflow": "Consumer check",
+      "sha": "4d70cf5b0049506624c6e1852e0a41d72da1e21d",
+      "url": "https://github.com/byteboyai/digger/actions/runs/42333389743",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 42333392498,
+      "workflow": "Slow verification",
+      "sha": "4d70cf5b0049506624c6e1852e0a41d72da1e21d",
+      "url": "https://github.com/byteboyai/digger/actions/runs/42333392498",
+      "status": "completed",
+      "conclusion": "failure"
+    },
+    {
+      "id": 42333389267,
+      "workflow": "Native writing verification",
+      "sha": "4d70cf5b0049506624c6e1852e0a41d72da1e21d",
+      "url": "https://github.com/byteboyai/digger/actions/runs/42333389267",
+      "status": "completed",
+      "conclusion": "failure"
+    }
+  ],
+  "gui": {
+    "user_authorized": true,
+    "tool_result": "Computer Use was not approved to use Digger Writing QA",
+    "verified": false
+  },
+  "prior_passed": [
+    {
+      "sha": "7670516b4b4d0ccec908894f9ed78beca20d8e28",
+      "consumer": 42332232050,
+      "slow": 42332234232,
+      "conclusion": "success"
+    }
+  ],
+  "local_validation": {
+    "desktop_passed": 797,
+    "ignored": 1,
+    "all_targets": "passed",
+    "web_passed": 35,
+    "bundle": "passed",
+    "benchmark_200": "passed"
+  },
+  "native_automated": {
+    "source_sha": "97c880f835658a4dea90656bf8ae90d23401554a",
+    "harness_passed": 28,
+    "lifecycle_passed": 11,
+    "usage_passed": 8,
+    "artifact": "native-97c880f/summary.json"
+  },
+  "remaining_manual": [
+    "real Chinese IME",
+    "normal persistent-writing GUI save/reopen and save-while-typing",
+    "native Retry/settings overlay/focus and cross-document visual transitions"
+  ],
+  "w1_complete": false,
+  "completion_note": "Final runtime and workflow candidate passed all three remote workflows; manual persistent-writing GUI, Chinese IME and overlay/focus acceptance remain unverified."
+}

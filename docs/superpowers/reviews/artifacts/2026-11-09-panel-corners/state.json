@@ -1,0 +1,154 @@
+{
+  "source_sha": "e8bf8695c644b7d8425e474be123cfe2958401fa",
+  "branch": "review/writing-workbench-20261106",
+  "main_updated": false,
+  "source_files": {
+    ".github/workflows/consumer-check.yml": "6887dd3ac219897b49cff5e60dc7db7342357c60405bdc82944f8ddd90d88505",
+    "Cargo.lock": "bd2ea49028693514c4f39aa0588f64fe45f62a84d46475b64664ca9e2cfb62d8",
+    "crates/desktop/Cargo.toml": "92ccf9108edd293ca171880412aa1c0f8a443fb8c1d291f54f00f415f25de926",
+    "crates/desktop/src/adapters/browser.rs": "dc2f6b01a25d93398983a22b41bbfd21b7e016e7cd232caf2c717431dabfbccf",
+    "crates/desktop/src/adapters/files.rs": "c48a18c85807fb08d73d747e3ff4382d0f92d4bf3dfffb140c6ba4107d582e6c",
+    "crates/desktop/src/adapters/files_secondary_click.rs": "9adc7c26b98bf2f84327a9df2cde07b2be0a4654bd9fbbbeff7b9ecec1029a4c",
+    "crates/desktop/src/adapters/mod.rs": "b9d4147ff916eb27a10e16a96432a9ed87b0d4142fbf36051b8ce999f9bd889a",
+    "crates/desktop/src/lib.rs": "409847e1fe73a0c26526095f7405427989f39ff67779fab5869f787e68e8d01d",
+    "crates/desktop/src/lifecycle_selftest.rs": "00811b649f4b20551bc6f6fc13bfbcc9a72381e0ce679389099eb3a3477f6cd2",
+    "crates/desktop/src/markdown/mod.rs": "440a552f047da0ee5f5d353945bfbef90bfb57bab459084065724d1e2ccca3e4",
+    "crates/desktop/src/markdown/tests.rs": "8d3f44eb739a081a8210348ab65c7a492cff654a6a9f33a64d01fe8b7beb9b9a",
+    "crates/desktop/src/panel_surface.rs": "70a15426179358ed52a232e0979b63c6ec7fdb21a426ca78f5e7f446a0005978",
+    "crates/desktop/src/product.rs": "8e34aec62bb051fe660c5892e107bc2e5992e7272b2d1844635f52e8236ee702",
+    "crates/desktop/src/product/routing.rs": "91d2c4128b49292da3fa3d22226294d2f7def9ec4d7bef8d22dd7efdc845937a",
+    "crates/desktop/src/product_surface_tests.rs": "91fe5dc51271d2ab8f405b9a43419baad05d2b8c58f1dd7d4d23962ac27a2516",
+    "crates/desktop/src/shell.rs": "86d8e43d58f9df35d5bd14095c9cf6da1493acf8157835dc0ba4421fe5c29f94",
+    "crates/paths/src/lib.rs": "858c54abc726ab6f6985e5ae716e680f1f82a4ee9ac90b998631fd6ee0ed1e53"
+  },
+  "formal_desktop_tests": {
+    "passed": 803,
+    "failed": 0,
+    "ignored": 1
+  },
+  "formal_all_targets": "passed",
+  "pixel_matrix": [
+    {
+      "scale": 0.5,
+      "scheme": "dark",
+      "renders": 64,
+      "result": "success",
+      "log": "digger-rounded-0.5-dark.log"
+    },
+    {
+      "scale": 0.5,
+      "scheme": "light",
+      "renders": 64,
+      "result": "success",
+      "log": "digger-rounded-0.5-light.log"
+    },
+    {
+      "scale": 1.0,
+      "scheme": "dark",
+      "renders": 64,
+      "result": "success",
+      "log": "digger-rounded-1-dark.log"
+    },
+    {
+      "scale": 1.0,
+      "scheme": "light",
+      "renders": 64,
+      "result": "success",
+      "log": "digger-rounded-1-light.log"
+    },
+    {
+      "scale": 2.0,
+      "scheme": "dark",
+      "renders": 64,
+      "result": "success",
+      "log": "digger-rounded-2-dark.log"
+    },
+    {
+      "scale": 2.0,
+      "scheme": "light",
+      "renders": 64,
+      "result": "success",
+      "log": "digger-rounded-2-light.log"
+    }
+  ],
+  "total_local_renders": 384,
+  "negative_control": "Removing corner treatment fails actual output-pixel assertions.",
+  "native_manual_gui": "not verified; software snapshots do not certify native child pixels",
+  "installed_app_replaced": false,
+  "native_automated": {
+    "source_sha": "e8bf8695c644b7d8425e474be123cfe2958401fa",
+    "binary_sha256": "a9804aaff82575b3b6499ba7c86eb2f95878a29c8f3547e127d5a359a4c6f4a2",
+    "harness_passed": 28,
+    "shell_lifecycle_passed": 11,
+    "usage_lifecycle_passed": 8,
+    "failures": 0,
+    "logs": "native-e8bf869/"
+  },
+  "pixel_matrix_dependency_mode": "formal Cargo.lock without personal patches",
+  "pixel_matrix_test_binary_sha256": "875ed4c75f0f6d9fbf0b21af3e59cde52c5fa76d8b8d6e2a088c29c6910a4baf",
+  "runtime_commit": "cc7dcd31bf5babe7ce92c825e4902214f7ac36a2",
+  "superseded_runs": [
+    {
+      "id": 42561964544,
+      "name": "Consumer check",
+      "status": "completed",
+      "conclusion": "success",
+      "artifact_warning": "Upload path pointed to repo root instead of cargo test package directory; fixed in follow-up workflow-only commit."
+    },
+    {
+      "id": 42561964437,
+      "name": "Native writing verification",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 42585107677,
+      "name": "Consumer check",
+      "status": "completed",
+      "url": "https://github.com/byteboyai/digger/actions/runs/42585107677",
+      "conclusion": "failure",
+      "failure": "digger-paths parallel environment mutation in tests::data_dir_env_moves_every_path_together races shell_path_is_under_config",
+      "render_artifact_count": 256
+    },
+    {
+      "id": 42585107257,
+      "name": "Native writing verification",
+      "status": "completed",
+      "url": "https://github.com/byteboyai/digger/actions/runs/42585107257",
+      "conclusion": "success"
+    }
+  ],
+  "runs": [
+    {
+      "id": 42587015321,
+      "name": "Consumer check",
+      "status": "completed",
+      "url": "https://github.com/byteboyai/digger/actions/runs/42587015321",
+      "conclusion": "success"
+    },
+    {
+      "id": 42587015056,
+      "name": "Native writing verification",
+      "status": "completed",
+      "url": "https://github.com/byteboyai/digger/actions/runs/42587015056",
+      "conclusion": "success"
+    }
+  ],
+  "original_runtime_files_match_candidate": true,
+  "personal_patch_preserved": true,
+  "paths_test_isolation": {
+    "rounds": 30,
+    "threads": 8,
+    "tests_per_round": 13,
+    "passed": 390,
+    "production_path_functions_changed": false
+  },
+  "consumer_render_artifact": {
+    "run": 42587015321,
+    "name": "panel-corners-42587015321",
+    "png_count": 256,
+    "sample_directory": "ci-final-samples/"
+  },
+  "complete": true,
+  "scope": "Nine main panel corner treatment, supporting geometry, associated CI evidence and path-test environment isolation. Installed application not replaced."
+}

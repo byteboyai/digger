@@ -1,0 +1,13 @@
+{
+  "root": "/var/folders/9q/8pyxcmxn3_l8r62v4w_gzsnh0000gn/T/writing-bundle-qa-l3wb9bbm",
+  "app": "/var/folders/9q/8pyxcmxn3_l8r62v4w_gzsnh0000gn/T/writing-bundle-qa-l3wb9bbm/Digger Writing QA.app",
+  "binary_sha256": "9971d8703796b3dfdd78cd8f5a9a338f59a68e6429cbad3a504d58fc104fcd00",
+  "launch_exit_code": 1,
+  "launch_stderr": "The application /var/folders/9q/8pyxcmxn3_l8r62v4w_gzsnh0000gn/T/writing-bundle-qa-l3wb9bbm/Digger Writing QA.app cannot be opened for an unexpected reason, error=Error Domain=NSOSStatusErrorDomain Code=-10827 \"kLSNoExecutableErr: The executable is missing\" UserInfo={_LSLine=4357, _LSFunction=_LSOpenStuffCallLocal, _LSFile=LSOpenCore.mm, _LSErrorMessage=kLSNoExecutableErr}\n",
+  "log": "/var/folders/9q/8pyxcmxn3_l8r62v4w_gzsnh0000gn/T/writing-bundle-qa-l3wb9bbm/harness.log",
+  "signed_executable_exists": true,
+  "signed_executable_sha256": "f7b8fb50c5fad3b418f94fcdab21529116a0bfbec0a81446d7312b24e0749a3d",
+  "signature_verify_exit_code": 0,
+  "signature_verify_stderr": "",
+  "harness_log_exists": false
+}

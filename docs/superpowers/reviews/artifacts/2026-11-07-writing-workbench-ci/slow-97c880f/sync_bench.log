@@ -1,0 +1,4 @@
+100 blocks: p95 speedup=2.61x, reply reduction=95.4365%
+1000 blocks: p95 speedup=3.74x, reply reduction=99.5406%
+5000 blocks: p95 speedup=4.49x, reply reduction=99.9074%
+PASS: Rust Bridge + JSON thresholds (does not certify a real webview)

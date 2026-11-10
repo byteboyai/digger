@@ -1,0 +1,258 @@
+consumer-check	核心 Rust 行为测试	﻿2026-11-09T08:29:50.3150190Z ##[group]Run cargo test --locked -p digger-editor --lib -- --skip typing_in_a_book_parses_a_few_blocks_not_the_book
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:50.3151160Z ^[[36;1mcargo test --locked -p digger-editor --lib -- --skip typing_in_a_book_parses_a_few_blocks_not_the_book^[[0m
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:50.3151790Z ^[[36;1mcargo test --locked -p digger-editor --test properties results_are_deterministic^[[0m
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:50.3152410Z ^[[36;1mcargo test --locked -p digger-editor --test properties split_and_merge_follow_the_configured_policy^[[0m
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:50.3153000Z ^[[36;1mcargo test --locked -p digger-store -p digger-app-host -p digger-paths^[[0m
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:50.3196930Z shell: /bin/bash -e {0}
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:50.3197140Z ##[endgroup]
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:50.5097870Z    Compiling proc-macro2 v1.0.107
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:50.5098920Z    Compiling quote v1.0.47
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:50.5237980Z    Compiling bitflags v2.13.2
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:50.7385470Z    Compiling pulldown-cmark v0.13.6
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:51.5062910Z    Compiling syn v3.0.9
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:53.1349440Z    Compiling serde_derive v1.0.229
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:54.4138750Z    Compiling serde v1.0.229
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:54.7312800Z    Compiling digger-editor v0.0.0 (/Users/runner/work/digger/digger/crates/editor)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.3186600Z     Finished `test` profile [unoptimized + debuginfo] target(s) in 5.91s
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.3299510Z      Running unittests src/lib.rs (target/debug/deps/digger_editor-2af8084a60a06a20)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.3333040Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.3335330Z running 46 tests
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.3347810Z test blocks::parse::tests::setext_heading_and_reference_definitions ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.3450450Z test blocks::parse::tests::splits_a_chapter_into_top_level_blocks_with_exact_ranges ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.3551930Z test blocks::reconcile::tests::a_short_block_survives_a_small_edit ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.3653120Z test blocks::reconcile::tests::an_edited_block_next_to_an_unrelated_new_block_is_not_a_split ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.3755220Z test blocks::reconcile::tests::half_untouched_sentences_keep_the_id_even_when_the_rest_is_rewritten ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.3855330Z test blocks::reconcile::tests::identical_blocks_are_assigned_by_their_surroundings ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.3956830Z test blocks::reconcile::tests::moved_and_deleted_blocks ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4057890Z test blocks::reconcile::tests::a_small_edit_keeps_the_id_and_a_large_insertion_before_it_does_not_matter ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4158100Z test blocks::reconcile::tests::short_blocks_do_not_match_by_chance ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4260160Z test blocks::reconcile::tests::split_and_merge_follow_the_policy ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4359550Z test blocks::reconcile::tests::typing_a_heading_marker_keeps_the_id ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4465640Z test blocks::reconcile::tests::unchanged_text_keeps_every_id ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4467780Z test blocks::reconcile::tests::unrelated_new_text_never_steals_an_id ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4469560Z test bridge::tests::a_message_without_or_with_the_wrong_nonce_is_refused ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4470590Z test bridge::tests::a_read_only_snapshot_is_allowed_in_normal_mode_and_does_not_change_the_document ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4471300Z test bridge::tests::a_stale_base_is_refused_with_the_current_version ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4471840Z test bridge::tests::an_edit_is_applied_and_answered_with_blocks ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4472390Z test bridge::tests::an_incompatible_protocol_stops_the_handshake ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4472940Z test bridge::tests::an_older_request_id_is_refused_without_guessing ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4473370Z test bridge::tests::nothing_is_dropped_silently ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4473850Z test bridge::tests::ready_is_answered_with_the_whole_document ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4474460Z test bridge::tests::request_ids_are_applied_once_and_duplicates_are_answered_from_cache ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4475170Z test bridge::tests::selftest_mode_accepts_the_agent_hook_and_reports ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4475900Z test bridge::tests::the_agent_hook_and_the_harness_reports_are_refused_in_normal_operation ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4478370Z test bridge::tests::the_host_can_drive_the_agent_stand_in_in_normal_operation ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4478990Z test bridge::tests::the_same_request_id_with_different_content_is_a_protocol_error ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4480410Z test bridge::tests::wire_format_is_the_one_the_spike_validated ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4481060Z test doc::tests::a_batch_of_utf16_endpoints_converts_in_one_pass ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4481540Z test doc::tests::a_block_the_author_changed_is_not_overwritten ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4481980Z test doc::tests::a_deleted_block_is_a_normal_outcome ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4483110Z test doc::tests::a_failed_step_rolls_the_whole_plan_back ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4484930Z test doc::tests::a_second_step_may_name_a_block_the_first_step_rewrote ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4486920Z test doc::tests::a_small_document_full_edit_result_does_not_scan_the_text_for_fnv ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4488930Z test doc::tests::agent_operations_address_blocks_by_id_and_report_their_patch ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4491330Z test doc::tests::an_incremental_block_result_equals_the_full_block_list ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4492670Z test doc::tests::block_ranges_are_in_utf16_units ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4494210Z test blocks::reconcile::tests::a_long_character_diff_is_bounded_and_still_keeps_ids_unique ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4495440Z test doc::tests::edits_keep_ids_and_reject_stale_bases ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:56.4496170Z test doc::tests::forwarding_from_an_earlier_run_does_not_bypass_the_precondition ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:57.3092990Z test blocks::reconcile::tests::repeated_tokens_beyond_u16_do_not_overflow ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:57.3194400Z test doc::tests::cached_lengths_always_match_a_full_recount ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:58.1592440Z test doc::tests::multi_span_patches_also_agree ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:59.8576520Z test doc::tests::the_author_and_the_agent_race_for_many_documents_and_nothing_is_overwritten ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:29:59.8578350Z test doc::tests::utf16_positions_and_surrogate_pairs ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:01.8982760Z test doc::tests::random_incremental_replies_match_every_field_of_full_results ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:20.6109660Z test doc::tests::incremental_reparse_equals_full_reparse_under_adversarial_edits ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:20.6110410Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:20.6111000Z test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 24.28s
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:20.6112090Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:20.7782670Z    Compiling digger-editor v0.0.0 (/Users/runner/work/digger/digger/crates/editor)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:22.5825810Z     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.94s
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:22.5909990Z      Running tests/properties.rs (target/debug/deps/properties-4bc46da3b21937ac)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:22.5956480Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:22.5956980Z running 1 test
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:44.4182750Z test results_are_deterministic ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:44.4183520Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:44.4183920Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 21.82s
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:44.4184360Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:44.7697270Z     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:44.7749280Z      Running tests/properties.rs (target/debug/deps/properties-4bc46da3b21937ac)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:44.7792310Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:30:44.7798980Z running 1 test
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:09.7709090Z test split_and_merge_follow_the_configured_policy ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:09.7711050Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:09.7712340Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 24.99s
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:09.7713400Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:10.1074720Z    Compiling tokio v1.54.1
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:10.1156820Z    Compiling uuid v1.29.0
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:10.1161800Z    Compiling simd-adler32 v0.3.10
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:10.4193240Z    Compiling indexmap v2.14.2
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:10.7568710Z    Compiling miniz_oxide v0.9.1
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:11.1211900Z    Compiling serde_spanned v0.6.9
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:11.2438420Z    Compiling toml_datetime v0.6.3
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:11.4243240Z    Compiling syn v2.0.119
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:11.4382690Z    Compiling toml_edit v0.20.2
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:14.6448500Z    Compiling hyper v1.12.0
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:15.2915050Z    Compiling tracing-attributes v0.1.31
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:16.0007310Z    Compiling zopfli v0.8.4
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:16.2348630Z    Compiling flate2 v1.1.10
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:16.3403350Z    Compiling tracing v0.1.44
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:16.5233500Z    Compiling hyper-util v0.1.21
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:16.6260730Z    Compiling zip v8.6.0
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:16.6665980Z    Compiling toml v0.8.2
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:16.6875200Z    Compiling ahash v0.8.12
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:16.8642300Z    Compiling hashbrown v0.14.5
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:17.2921090Z    Compiling tempfile v3.27.0
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:17.5315470Z    Compiling hashlink v0.9.1
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:17.6825120Z    Compiling dozer-services v0.1.0 (https://github.com/byteboyai/dozer?tag=libs-2026-11-04a#15c61c9b)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:17.9237820Z    Compiling bytehost-apps v0.1.0 (https://github.com/byteboyai/bytehost?tag=v0.4.23#386b65f4)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:18.1796300Z    Compiling rusqlite v0.32.1
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:19.0565330Z    Compiling dozer-store-project v0.1.0 (https://github.com/byteboyai/dozer?tag=libs-2026-11-04a#15c61c9b)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:19.6553280Z    Compiling digger-store v0.1.0 (/Users/runner/work/digger/digger/crates/store)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:19.8808290Z warning: unused import: `PathBuf`
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:19.8815790Z   --> crates/store/src/migrate.rs:15:23
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:19.8918620Z    |
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:19.9049620Z 15 | use std::path::{Path, PathBuf};
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:19.9151210Z    |                       ^^^^^^^
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:19.9253210Z    |
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:19.9354940Z    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:19.9460790Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:22.8174280Z warning: `digger-store` (lib) generated 1 warning (run `cargo fix --lib -p digger-store` to apply 1 suggestion)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:22.8278930Z    Compiling bytehost-client v0.1.0 (https://github.com/byteboyai/bytehost?tag=v0.4.23#386b65f4)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:23.1759830Z    Compiling bytehost-panel v0.1.0 (https://github.com/byteboyai/bytehost?tag=v0.4.23#386b65f4)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:23.9406560Z    Compiling digger-app-host v0.1.0 (/Users/runner/work/digger/digger/crates/app-host)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:25.3746160Z    Compiling dozer-core v0.1.0 (https://github.com/byteboyai/dozer?tag=libs-2026-11-04a#15c61c9b)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:27.6904760Z    Compiling digger-paths v0.1.0 (/Users/runner/work/digger/digger/crates/paths)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.7167060Z     Finished `test` profile [unoptimized + debuginfo] target(s) in 21.89s
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.7544010Z      Running unittests src/lib.rs (target/debug/deps/digger_app_host-5da89b246f9a77db)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.7605220Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.7612180Z running 39 tests
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.7622210Z test cleanups::tests::a_corrupt_file_is_an_error_and_never_becomes_an_empty_table ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8077710Z test cleanups::tests::a_failed_fail_restores_the_previous_state ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8112140Z test cleanups::tests::a_failed_finish_restores_the_entry_so_it_can_be_retried ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8121440Z test cleanups::tests::a_failed_write_is_visible_and_the_same_request_retries_it ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8124450Z test cleanups::tests::an_unreadable_ledger_is_read_only_and_keeps_the_original_bytes ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8139160Z test cleanups::tests::a_request_is_persisted_and_survives_a_restart ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8147560Z test cleanups::tests::a_failure_is_recorded_and_not_auto_retried_but_still_visible ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8191580Z test cleanups::tests::finishing_removes_it_from_disk ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8261610Z test cleanups::tests::requesting_twice_is_idempotent ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8264570Z test effects::action_tests::every_completion_action_round_trips_through_its_key ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8272150Z test effects::action_tests::list_and_per_app_keys_are_not_completion_actions ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8273700Z test request::tests::a_later_request_on_the_same_key_supersedes_the_earlier_one ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8274880Z test request::tests::a_matching_reply_is_accepted_once ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8275670Z test request::tests::a_stale_generation_is_rejected ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8286980Z test cleanups::tests::repeated_request_keeps_a_terminal_failure_until_explicit_retry ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8299560Z test request::tests::a_stale_reply_cannot_impersonate_a_newer_request_after_reuse ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8311500Z test request::tests::actions_are_not_latest_only_but_still_carry_identity ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8314360Z test request::tests::concurrent_actions_sharing_one_key_each_receive_their_reply ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8315770Z test request::tests::closing_a_panel_invalidates_all_its_requests ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8317030Z test request::tests::scope_mismatch_is_rejected ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8317960Z      Running tests/embedded.rs (target/debug/deps/embedded-32fca0255c701bf6)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8318860Z test request::tests::uninstalling_an_app_invalidates_only_that_apps_requests ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8319890Z test service::tests::a_never_started_service_reports_never_started ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8320520Z test service::tests::begin_shutdown_flips_the_cancel_token ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8321440Z test service::tests::the_placeholder_api_is_unavailable_until_a_service_is_installed ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8323040Z test testing::tests::a_disconnecting_subscription_ends_with_disconnected ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8323800Z test testing::tests::a_host_failure_keeps_its_kind ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8324660Z test service::tests::a_fake_backend_is_usable_generically ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8326570Z test testing::tests::a_stubbed_list_succeeds ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8327400Z test testing::tests::a_transport_failure_has_no_kind ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8329180Z test cleanups::tests::each_atomic_write_stage_preserves_the_original_and_can_retry ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8331570Z test testing::tests::an_unavailable_subscription_fails_like_a_dead_host ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8333260Z test testing::tests::a_live_subscription_delivers_pushed_changes ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8334840Z test testing::tests::requests_are_recorded_for_assertions ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8336830Z test trust::tests::agent_generated_is_treated_like_network ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8338350Z test trust::tests::a_trusted_local_process_app_is_allowed_to_be_reviewed ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8339260Z test trust::tests::an_unknown_runtime_is_never_silently_allowed ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8340700Z test trust::tests::local_sources_are_trusted_and_network_is_not ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8341730Z test trust::tests::an_untrusted_process_app_is_rejected_only_static_web_is_allowed ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8342610Z test testing::tests::an_unstubbed_call_fails_explicitly ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8344250Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8345010Z test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8345680Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8368420Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8369110Z running 17 tests
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8385940Z test a_disconnect_rusts_the_subscription_and_eventually_resubscribes ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8414510Z test a_late_reply_for_a_superseded_request_is_discarded_by_identity ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8420160Z test a_change_arriving_while_a_list_is_in_flight_is_coalesced_into_one_refetch ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8424570Z test a_pushed_change_reaches_the_sink_as_a_refresh ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8426120Z test a_ui_only_effect_is_left_to_the_composition_root ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8428250Z test an_install_effect_is_dispatched_and_routed_back_with_identity ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8435710Z test begin_shutdown_refuses_new_dispatches ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8456060Z test closing_a_panel_invalidates_every_result_of_that_instance ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8476320Z test connection_lost_and_restored_are_left_to_the_composition_root ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8480540Z test per_app_actions_carry_their_kind_and_target_id ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8482580Z test runtime_effects_carry_their_action_identity_and_payload ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8483410Z test the_shutdown_sequence_stops_new_ops_before_awaiting_the_service ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8484260Z test a_real_in_process_service_is_reachable_through_the_generic_host ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8484940Z test the_state_machine_executor_and_fake_backend_form_a_full_loop ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8485740Z test uninstalling_an_app_invalidates_its_ui_results_but_not_the_installation_write ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:31.8498750Z test the_start_service_task_installs_the_backend_before_announcing_ready ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1101240Z test a_real_static_app_installs_from_a_local_source_and_shows_in_the_list ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1102300Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1103910Z test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1104970Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1106030Z      Running tests/install_flow.rs (target/debug/deps/install_flow-8d4492162a50a218)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1175320Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1177680Z running 12 tests
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1206010Z test a_rejected_source_becomes_a_flow_failure_not_a_review ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1208080Z test a_local_process_app_reaches_review_with_the_plans_identity_bound ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1214870Z test a_plan_request_failure_is_shown_in_the_flow ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1221900Z test a_runtime_plan_failure_is_shown_in_the_flow ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1230270Z test a_runtime_install_flows_from_click_through_approval_to_done ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1231750Z test dismissing_a_reviewed_plan_cancels_without_installing ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1233380Z test rolling_back_an_app_requires_confirmation ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1234480Z test duplicate_approval_only_installs_once ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1235690Z test stopping_an_app_reports_action_done ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1236850Z test switching_source_expires_the_previous_review ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1239260Z test uninstalling_a_runtime_requires_confirmation ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1240570Z test uninstalling_an_app_goes_through_confirmation_and_reports_done ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1241310Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1242310Z test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1243570Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1244340Z      Running tests/recovery.rs (target/debug/deps/recovery-b66d125d5ddb583d)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1295830Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1298420Z running 7 tests
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1433090Z test a_shutdown_result_is_observable_and_never_hangs ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1439630Z test force_quit_recovery_is_verified_at_the_process_level_not_by_dropping_a_handle ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1496640Z test one_root_refuses_a_second_owner_while_different_roots_run_side_by_side ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1763780Z test reaping_a_stale_record_never_kills_a_pid_that_does_not_match_the_record ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1794940Z test the_app_service_starts_without_any_project_directory ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:32.1795620Z test a_normal_close_releases_the_gateway_port_and_keeps_the_persisted_port ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2279420Z test a_restart_after_a_kill_reaps_the_recorded_orphan_and_leaves_unrelated_processes_alone ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2280470Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2281520Z test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.10s
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2282490Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2283210Z      Running unittests src/lib.rs (target/debug/deps/digger_paths-8573b6036811f7d4)
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2341290Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2342940Z running 13 tests
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2344770Z test tests::config_dir_ends_with_digger ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2354160Z test tests::bytehost_root_is_under_config ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2357170Z test tests::config_dir_is_not_dozer ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2358330Z test tests::legacy_projects_db_path_is_under_config ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2359700Z test tests::project_data_is_under_digger_config_and_never_dozers ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2361140Z test tests::projects_db_path_equals_the_daemons_db_path ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2362220Z test tests::shell_path_is_under_config ... FAILED
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2363390Z test tests::socket_and_session_env_are_digger_specific ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2364630Z test tests::paths_do_not_overlap_with_dozers_defaults ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2365740Z test tests::data_dir_env_moves_every_path_together ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2366930Z test tests::state_and_logs_dirs_are_under_digger_root ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2368290Z test tests::theme_file_is_digger_own_and_uses_the_shared_format_name ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2371800Z test tests::usage_db_is_under_state_and_the_old_json_stays_an_import_source ... ok
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2372940Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2373290Z failures:
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2373620Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2374600Z ---- tests::shell_path_is_under_config stdout ----
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2375220Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2376270Z thread 'tests::shell_path_is_under_config' (98977) panicked at crates/paths/src/lib.rs:251:9:
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2377770Z assertion failed: p.starts_with(config_dir())
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2379060Z note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2379820Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2379840Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2380110Z failures:
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2380860Z     tests::shell_path_is_under_config
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2381440Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2382520Z test result: FAILED. 12 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2383490Z 
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2385120Z error: test failed, to rerun pass `-p digger-paths --lib`
+consumer-check	核心 Rust 行为测试	2026-11-09T08:31:34.2561030Z ##[error]Process completed with exit code 101.

@@ -1,0 +1,61 @@
+{
+  "source_sha": "97c880f835658a4dea90656bf8ae90d23401554a",
+  "executable_sha256": "1201785be90f1d2f4c3651bdddb28998cc0ca569c92140d183017be1d2837423",
+  "harness": {
+    "passed": 28,
+    "failed": 0
+  },
+  "lifecycle": {
+    "passed": 11,
+    "failed": 0
+  },
+  "usage": {
+    "passed": 8,
+    "failed": 0
+  },
+  "ipc_samples": [
+    {
+      "blocks": 100,
+      "samples": 20,
+      "ackMs": {
+        "median": 2.9999999999995453,
+        "p95": 3,
+        "max": 18.00000000000091
+      },
+      "paintMs": {
+        "median": 33.000000000000455,
+        "p95": 35,
+        "max": 50.00000000000091
+      }
+    },
+    {
+      "blocks": 1000,
+      "samples": 20,
+      "ackMs": {
+        "median": 10.0,
+        "p95": 20,
+        "max": 21.99999999999909
+      },
+      "paintMs": {
+        "median": 34.0,
+        "p95": 49.99999999999909,
+        "max": 51
+      }
+    },
+    {
+      "blocks": 5000,
+      "samples": 20,
+      "ackMs": {
+        "median": 20.0,
+        "p95": 33,
+        "max": 36
+      },
+      "paintMs": {
+        "median": 34.0,
+        "p95": 49,
+        "max": 53
+      }
+    }
+  ],
+  "measurement_note": "ackMs measures real Rust/WebKit IPC acknowledgement; paintMs measures completion after two requestAnimationFrame callbacks, not physical display/compositor latency. Memory fixtures do not certify persistent writing GUI or real Chinese IME."
+}

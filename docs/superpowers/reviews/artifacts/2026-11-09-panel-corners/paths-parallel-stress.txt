@@ -1,0 +1,1 @@
+Formal dependency test binary: 30 runs, 13 tests per run, --test-threads=8; alternating inherited default and caller-supplied DIGGER_DATA_DIR roots. All 390 test executions passed. The environment override assertion runs in an isolated subprocess.

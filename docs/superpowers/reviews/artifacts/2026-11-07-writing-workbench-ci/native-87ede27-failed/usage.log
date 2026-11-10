@@ -1,0 +1,12 @@
+diggerd 连接失败,尝试拉起: socket 文件不存在
+PASS: U1 with no data the chart fills the whole usage content area
+PASS: U2 once there is data the zone becomes content | list and the chart takes the content pane
+PASS: U3 collapsing the list gives the chart the whole width
+PASS: U4 expanding it again brings back the same split
+PASS: U5 dragging the pair divider resizes the chart
+FAIL: U6 dragging usage to the left rail moves the chart into the left zone
+      probe Seen { exists: true, visible: true, bounds: Some((371.0, 127.0, 312.0, 527.0)), handles: 1 }, want bounds (51.0, 127.0, 632.0, 527.0)
+PASS: U7 with data on the left rail the pair is mirrored: list left, chart on the right
+PASS: U8 closing destroys the chart view
+SUMMARY shell lifecycle selftest: 7 passed, 1 failed
+editor selftest: 失败(退出码 1;被超时终止时为 124)

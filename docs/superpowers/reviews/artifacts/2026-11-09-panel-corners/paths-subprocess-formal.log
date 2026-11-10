@@ -1,0 +1,24 @@
+   Compiling bytehost-apps v0.1.0 (https://github.com/byteboyai/bytehost?tag=v0.4.23#386b65f4)
+   Compiling dozer-model v0.1.0 (https://github.com/byteboyai/dozer?tag=libs-2026-11-04a#15c61c9b)
+   Compiling dozer-core v0.1.0 (https://github.com/byteboyai/dozer?tag=libs-2026-11-04a#15c61c9b)
+   Compiling digger-paths v0.1.0 (/private/var/folders/9q/8pyxcmxn3_l8r62v4w_gzsnh0000gn/T/writing-workbench.d0thZs/digger/crates/paths)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.64s
+     Running unittests src/lib.rs (/private/var/folders/9q/8pyxcmxn3_l8r62v4w_gzsnh0000gn/T/writing-workbench.d0thZs/target/aarch64-apple-darwin/debug/deps/digger_paths-ef11cf0736c869cd)
+
+running 13 tests
+test tests::config_dir_is_not_dozer ... ok
+test tests::bytehost_root_is_under_config ... ok
+test tests::config_dir_ends_with_digger ... ok
+test tests::legacy_projects_db_path_is_under_config ... ok
+test tests::shell_path_is_under_config ... ok
+test tests::project_data_is_under_digger_config_and_never_dozers ... ok
+test tests::socket_and_session_env_are_digger_specific ... ok
+test tests::theme_file_is_digger_own_and_uses_the_shared_format_name ... ok
+test tests::projects_db_path_equals_the_daemons_db_path ... ok
+test tests::state_and_logs_dirs_are_under_digger_root ... ok
+test tests::usage_db_is_under_state_and_the_old_json_stays_an_import_source ... ok
+test tests::paths_do_not_overlap_with_dozers_defaults ... ok
+test tests::data_dir_env_moves_every_path_together ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

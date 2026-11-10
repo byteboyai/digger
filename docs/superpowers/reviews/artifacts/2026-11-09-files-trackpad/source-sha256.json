@@ -1,0 +1,5 @@
+{
+  "crates/desktop/src/adapters/files.rs": "c48a18c85807fb08d73d747e3ff4382d0f92d4bf3dfffb140c6ba4107d582e6c",
+  "crates/desktop/src/adapters/files_secondary_click.rs": "9adc7c26b98bf2f84327a9df2cde07b2be0a4654bd9fbbbeff7b9ecec1029a4c",
+  "crates/desktop/src/adapters/mod.rs": "b9d4147ff916eb27a10e16a96432a9ed87b0d4142fbf36051b8ce999f9bd889a"
+}

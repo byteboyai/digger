@@ -1,0 +1,20 @@
+   Compiling digger-editor v0.0.0 (/Users/runner/work/digger/digger/crates/editor)
+    Finished `release` profile [optimized] target(s) in 6.05s
+     Running tests/properties.rs (target/release/deps/properties-012d588a6561cf9f)
+
+running 11 tests
+test a_block_rewritten_wholesale_is_a_new_block_and_never_takes_another_blocks_id ... ok
+test authoring_sessions_keep_the_ids_of_almost_every_block ... ok
+test reconciling_a_large_chapter_with_a_few_edits_is_fast ... ok
+test reformatting_the_whole_document_keeps_every_id ... ok
+test results_are_deterministic ... ok
+test invariants_hold_in_every_scenario ... ok
+test thousands_of_characters_inserted_earlier_do_not_disturb_any_id ... ok
+test split_and_merge_follow_the_configured_policy ... ok
+test typing_a_heading_marker_or_removing_it_keeps_the_id ... ok
+test typing_keeps_every_id_at_every_commit_granularity_up_to_five_edits ... ok
+test real_misses_and_misattributions_stay_negligible_outside_copy_and_edit_cases has been running for over 60 seconds
+test real_misses_and_misattributions_stay_negligible_outside_copy_and_edit_cases ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 97.93s
+

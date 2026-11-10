@@ -1,0 +1,4 @@
+100 blocks: p95 speedup=0.84x, reply reduction=95.4365%
+1000 blocks: p95 speedup=2.22x, reply reduction=99.5406%
+5000 blocks: p95 speedup=3.67x, reply reduction=99.9074%
+FAIL: 100-block Rust p95 regressed more than 10%

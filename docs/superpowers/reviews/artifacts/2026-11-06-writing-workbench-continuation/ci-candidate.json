@@ -1,0 +1,54 @@
+{
+  "branch": "review/writing-workbench-20261106",
+  "commit": "97c880f835658a4dea90656bf8ae90d23401554a",
+  "tree": "db3e4a29d6897ca3148a5a9a7fcef389cfe74bf8",
+  "parent": "4d70cf5b0049506624c6e1852e0a41d72da1e21d",
+  "repository": "byteboyai/digger",
+  "isolated_repository": "/private/var/folders/9q/8pyxcmxn3_l8r62v4w_gzsnh0000gn/T/writing-workbench.d0thZs/digger",
+  "source_worktree_head": "8788b567e34b3cbab77923ee5a54d8f0c358e4e8",
+  "unpushed_parent_commits": 0,
+  "formal_lock_sha256": "b96b8e7f3acc896c8f74b31cf110f743b83606507da537349cc9e3cdf86d06a2",
+  "pushed": true,
+  "ci_dispatched": true,
+  "intended_workflow": "consumer-check.yml, slow-check.yml, native-writing-check.yml",
+  "previous_candidate": "45e37819c188292ffb048eb944a4f7df5d0e552e",
+  "validation": {
+    "desktop_passed": 797,
+    "default_ignored_performance_entries": 1,
+    "store_passed": 92,
+    "markdown_targeted_passed": 57,
+    "all_targets_check": "passed",
+    "web_passed": 35
+  },
+  "scope_note": "User explicitly authorized both actions on 2026-11-07. Only the review branch was pushed; main unchanged.",
+  "user_authorized_push_and_gui": true,
+  "runs": [
+    {
+      "id": 42359621403,
+      "workflow": "Consumer check",
+      "sha": "97c880f835658a4dea90656bf8ae90d23401554a",
+      "url": "https://github.com/byteboyai/digger/actions/runs/42359621403",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 42359623697,
+      "workflow": "Slow verification",
+      "sha": "97c880f835658a4dea90656bf8ae90d23401554a",
+      "url": "https://github.com/byteboyai/digger/actions/runs/42359623697",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 42359620848,
+      "workflow": "Native writing verification",
+      "sha": "97c880f835658a4dea90656bf8ae90d23401554a",
+      "url": "https://github.com/byteboyai/digger/actions/runs/42359620848",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "initially_unpushed_parent_commits": 14,
+  "ci_conclusion": "success",
+  "w1_complete": false
+}

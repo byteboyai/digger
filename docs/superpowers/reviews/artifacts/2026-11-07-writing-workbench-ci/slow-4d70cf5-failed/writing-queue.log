@@ -1,0 +1,70 @@
+   Compiling digger-editor v0.0.0 (/Users/runner/work/digger/digger/crates/editor)
+   Compiling digger-desktop v0.1.7 (/Users/runner/work/digger/digger/crates/desktop)
+   Compiling digger-app-host v0.1.0 (/Users/runner/work/digger/digger/crates/app-host)
+   Compiling digger-store v0.1.0 (/Users/runner/work/digger/digger/crates/store)
+warning: unused import: `PathBuf`
+  --> crates/store/src/migrate.rs:15:23
+   |
+15 | use std::path::{Path, PathBuf};
+   |                       ^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling digger-paths v0.1.0 (/Users/runner/work/digger/digger/crates/paths)
+warning: `digger-store` (lib) generated 1 warning (run `cargo fix --lib -p digger-store` to apply 1 suggestion)
+warning: use of deprecated method `std::sync::atomic::Atomic::<u64>::fetch_update`: renamed to `try_update` for consistency
+  --> crates/desktop/src/settings/language.rs:75:21
+   |
+75 |     let _ = CURRENT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |old| {
+   |                     ^^^^^^^^^^^^
+   |
+   = note: `#[warn(deprecated)]` on by default
+help: replace the use of the deprecated method
+   |
+75 -     let _ = CURRENT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |old| {
+75 +     let _ = CURRENT.try_update(Ordering::Relaxed, Ordering::Relaxed, |old| {
+   |
+
+warning: function `git_snapshot` is never used
+   --> crates/desktop/src/adapters/project.rs:979:4
+    |
+979 | fn git_snapshot(repo_path: &Path) -> (Option<String>, bool, Vec<String>) {
+    |    ^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `opened` is never used
+   --> crates/desktop/src/apps/mod.rs:938:19
+    |
+137 | impl AppsState {
+    | -------------- method in this implementation
+...
+938 |     pub(crate) fn opened(&self) -> bool {
+    |                   ^^^^^^
+
+warning: `digger-desktop` (lib test) generated 3 warnings (run `cargo fix --lib -p digger-desktop --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.75s
+warning: the following packages contain code that will be rejected by a future version of Rust: block v0.1.6
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running unittests src/lib.rs (target/debug/deps/digger_desktop-c66d6b468178107e)
+
+running 1 test
+WRITING_QUEUE_SAMPLE {"blocks":100,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":5856,"sample":0,"save_plan_us":8354}
+WRITING_QUEUE_SAMPLE {"blocks":100,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":3936,"sample":1,"save_plan_us":7927}
+WRITING_QUEUE_SAMPLE {"blocks":100,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":3597,"sample":2,"save_plan_us":8136}
+WRITING_QUEUE_SAMPLE {"blocks":100,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":4002,"sample":3,"save_plan_us":13919}
+WRITING_QUEUE_SAMPLE {"blocks":100,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":3900,"sample":4,"save_plan_us":9379}
+WRITING_QUEUE_SAMPLE {"blocks":1000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":11874,"sample":0,"save_plan_us":30432}
+WRITING_QUEUE_SAMPLE {"blocks":1000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":12132,"sample":1,"save_plan_us":30288}
+WRITING_QUEUE_SAMPLE {"blocks":1000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":11708,"sample":2,"save_plan_us":41898}
+WRITING_QUEUE_SAMPLE {"blocks":1000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":14887,"sample":3,"save_plan_us":32085}
+WRITING_QUEUE_SAMPLE {"blocks":1000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":12298,"sample":4,"save_plan_us":31961}
+WRITING_QUEUE_SAMPLE {"blocks":5000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":52041,"sample":0,"save_plan_us":124717}
+WRITING_QUEUE_SAMPLE {"blocks":5000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":54906,"sample":1,"save_plan_us":134121}
+WRITING_QUEUE_SAMPLE {"blocks":5000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":79998,"sample":2,"save_plan_us":166467}
+WRITING_QUEUE_SAMPLE {"blocks":5000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":69219,"sample":3,"save_plan_us":148491}
+WRITING_QUEUE_SAMPLE {"blocks":5000,"ipc_paint_measured":false,"load":"one real recovery write ahead of SavePlan","profile":"test-debug","queue_us":40727,"sample":4,"save_plan_us":133044}
+test markdown::tests::writing_queue_performance_samples ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 796 filtered out; finished in 2.23s
+

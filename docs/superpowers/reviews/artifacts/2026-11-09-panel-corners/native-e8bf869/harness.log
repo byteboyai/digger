@@ -1,0 +1,70 @@
+diggerd 连接失败,尝试拉起: socket 文件不存在
+PASS: T1 round trip without edits is byte-exact
+PASS: T2 one-character edit changes only that character (18/18 blocks exact)
+PASS: T3 heading: marker hidden away from the caret, revealed with it
+      away="第一章 开端 MARK_H1" caret="# 第一章 开端 MARK_"
+PASS: T4 inline marks: hidden away from the caret, revealed with it
+      away="夜色渐深，城市的灯火一盏盏亮起。这是普通段落 MARK_P1，包含斜体与粗体MA" caret="夜色渐深，城市的灯火一盏盏亮起。这是普通段落 MARK_P1，包含*斜体*与**"
+INFO: T5 image count probe
+      fresh load: 1, after caret move: 1
+PASS: T5a image renders as an image away from the caret
+      img=1 text=" 图注 MARK_CAP"
+PASS: T5b image source can be revealed and edited as Markdown
+      caret text="![封面图](data:image/png;ba"
+PASS: T7 block move: blocks verbatim, order changed, nothing lost or invented
+      verbatim=true order=true sameCharacters=true
+PASS: T9 caret maps to the exact source offset (8/8)
+PASS: T10 editor parser = Rust parser on 12 texts incl. footnotes (12/12)
+PASS: T11a block ranges from Rust are valid UTF-16 positions (CJK, emoji, astral characters)
+      blocks 6: heading[0-8] paragraph[10-29] heading[31-36] list[38-51] quote[53-57] paragraph[59-62]
+PASS: T11b ids are unique and both sides hold the same text
+      rust 3a1ce9c7945b20d2 editor 3a1ce9c7945b20d2
+PASS: T12 typing one character: every id kept, ranges follow, texts equal
+      version 2→3 ids same true
+PASS: T13 inserting 30 paragraphs above: all 6 original ids kept, 30 new ones
+      kept 6 of 6, blocks 36
+PASS: T14 six edits in flight at once: ranges valid at every moment and equal to a fresh Rust parse
+       mapped=[0-9 11-31 33-39 41-55 57-62 64-68] fresh=[0-9 11-31 33-39 41-55 57-62 64-68]
+PASS: T15 where the editor's parser disagrees with Rust, the caret's block is the one Rust reports
+      list case: Lezer sees BulletList[0-2], Rust sees list[0-5] paragraph[5-8], active block starts at 5 | html case: typed selection html 0-30
+PASS: T16 typed selection carries block id, kind, range and heading path
+      乙: 书名/第一章/第二节 丙: 书名/第二章 第一节: 书名/第一章
+PASS: T17 stale patch and a position inside a surrogate pair are refused by Rust; a reload resynchronizes
+      wire rejects: [{"t":"reject","code":"stale_base","reason":"StaleBase { have: 11, got: 10 }","version":11},{"t":"reject","code":"bad_position","reason":"BadPosition(1)","version":12}]
+PASS: T17b a message without or with a wrong nonce is refused and changes nothing
+      wire rejects: [{"t":"reject","code":"malformed_changes","reason":"unparsable message: missing field `n` at line 1 column 65","version":13},{"t":"reject","code":"unauthorized","reason":"bad nonce","version":13}]
+PASS: T19 Agent patch addressed by block id reaches the editor; ids of untouched blocks kept; texts equal
+      version 14→15 equal=true
+PASS: T20 author types while the Agent edits another block: both changes survive and both sides agree
+      transformed=1 rejects=["StaleBase { have: 17, got: 16 }"]
+PASS: T21 author types inside the block the Agent rewrites: the Agent's text and the typing both survive
+      result: "甲段落的内容在这里，足够长一些。\n\nAgent 整段改写了乙。★我在写★\n"
+PASS: T22 Ctrl-Z reverts exactly the Agent's change; the author's earlier edit stays; both sides agree
+      after undo equals the state before the Agent: true
+PASS: T22b Cmd-Z undoes the Agent's change and Shift-Cmd-Z restores it, through the keyboard shortcut; both sides agree
+      undone=true redone=true equal=true
+PASS: T23 160 random author edits, Agent operations and undos in flight together: both sides end identical
+      agent ops 58 (applied 58, refused 0), transformed over pending edits 58, stale rejections 6, other rejections [], equal=true, ranges equal=true
+INFO: T18 Rust round trip, 280 blocks, 13k chars
+      load+parse 97 ms | one-character edit → blocks back: median 32 ms, max 54 ms | 300 blocks | hashes equal: true
+INFO: T18 Rust round trip, 2800 blocks, 130k chars
+      load+parse 238 ms | one-character edit → blocks back: median 68 ms, max 96 ms | 3000 blocks | hashes equal: true
+PASS: T24 live theme changes preserve document and undo history
+      dark=rgb(22, 24, 32), light=rgb(251, 250, 247), preserved=true, undo=true
+INFO: T25 production IPC 100 blocks
+      {"blocks":100,"samples":[{"ackMs":19,"paintMs":48},{"ackMs":8,"paintMs":34},{"ackMs":6,"paintMs":32},{"ackMs":8,"paintMs":21.00000000000091},{"ackMs":16.99999999999909,"paintMs":33.99999999999909},{"ackMs":15,"paintMs":44},{"ackMs":8,"paintMs":35},{"ackMs":8,"paintMs":36.00000000000091},{"ackMs":8,"paintMs":35.99999999999909},{"ackMs":5,"paintMs":33.00000000000091},{"ackMs":4.9999999999990905,"paintMs":32.99999999999909},{"ackMs":7.0000000000009095,"paintMs":32},{"ackMs":4,"paintMs":34},{"ackMs":10.00000000000091,"paintMs":34.00000000000091},{"ackMs":16.99999999999909,"paintMs":32.99999999999909},{"ackMs":18,"paintMs":61},{"ackMs":6,"paintMs":53},{"ackMs":5,"paintMs":51},{"ackMs":17,"paintMs":47},{"ackMs":8,"paintMs":35}]}
+PASS: T25 100 blocks keep Rust and page text identical
+INFO: T25 production IPC 1000 blocks
+      {"blocks":1000,"samples":[{"ackMs":17,"paintMs":23},{"ackMs":20,"paintMs":42.99999999999909},{"ackMs":13.00000000000091,"paintMs":23.00000000000091},{"ackMs":18,"paintMs":33},{"ackMs":48,"paintMs":64},{"ackMs":26,"paintMs":49},{"ackMs":23,"paintMs":41},{"ackMs":18.00000000000182,"paintMs":34.00000000000182},{"ackMs":27.99999999999818,"paintMs":55.99999999999818},{"ackMs":10,"paintMs":34},{"ackMs":11,"paintMs":45},{"ackMs":77,"paintMs":94},{"ackMs":16,"paintMs":31},{"ackMs":6.000000000001819,"paintMs":36},{"ackMs":13,"paintMs":44},{"ackMs":28,"paintMs":49},{"ackMs":12,"paintMs":35},{"ackMs":26,"paintMs":34},{"ackMs":30,"paintMs":48},{"ackMs":17,"paintMs":32}]}
+PASS: T25 1000 blocks keep Rust and page text identical
+INFO: T25 production IPC 5000 blocks
+      {"blocks":5000,"samples":[{"ackMs":31,"paintMs":80.00000000000182},{"ackMs":74.99999999999818,"paintMs":78.99999999999818},{"ackMs":75,"paintMs":103},{"ackMs":48,"paintMs":86},{"ackMs":48,"paintMs":64},{"ackMs":39,"paintMs":40},{"ackMs":57,"paintMs":59},{"ackMs":47,"paintMs":51},{"ackMs":39,"paintMs":40},{"ackMs":49,"paintMs":64},{"ackMs":47,"paintMs":49},{"ackMs":28,"paintMs":36},{"ackMs":45,"paintMs":46},{"ackMs":23,"paintMs":30},{"ackMs":24,"paintMs":41},{"ackMs":43,"paintMs":45},{"ackMs":45.00000000000182,"paintMs":54},{"ackMs":58,"paintMs":59},{"ackMs":43,"paintMs":56},{"ackMs":57,"paintMs":60}]}
+PASS: T25 5000 blocks keep Rust and page text identical
+INFO: T6 20 chapters (~319 blocks), 13k chars
+      load+paint 41 ms | serialize 0 ms | keystroke mean 0.67 ms p95 3.00 ms | key→paint 31 ms | DOM nodes 121 | output 13k chars
+INFO: T6 200 chapters (~3199 blocks), 130k chars
+      load+paint 57 ms | serialize 1 ms | keystroke mean 1.60 ms p95 3.00 ms | key→paint 8 ms | DOM nodes 121 | output 130k chars
+INFO: T6 1000 chapters (~15999 blocks), 658k chars
+      load+paint 45 ms | serialize 5 ms | keystroke mean 2.77 ms p95 15.00 ms | key→paint 18 ms | DOM nodes 121 | output 658k chars
+SUMMARY digger-editor selftest: 28 passed, 0 failed
+editor selftest: ok

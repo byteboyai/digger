@@ -1,0 +1,23 @@
+warning: unused import: `PathBuf`
+  --> crates/store/src/migrate.rs:15:23
+   |
+15 | use std::path::{Path, PathBuf};
+   |                       ^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+{"blocks":100,"bytes":4090,"edit_us":60,"mirror_us":7576,"profile":"release","recovery_read_us":292,"recovery_write_us":2621,"reopen_us":530,"sample":0,"save_us":817,"snapshot_us":19}
+{"blocks":100,"bytes":4090,"edit_us":49,"mirror_us":4701,"profile":"release","recovery_read_us":267,"recovery_write_us":3134,"reopen_us":652,"sample":1,"save_us":1102,"snapshot_us":12}
+{"blocks":100,"bytes":4090,"edit_us":40,"mirror_us":3733,"profile":"release","recovery_read_us":272,"recovery_write_us":2512,"reopen_us":623,"sample":2,"save_us":652,"snapshot_us":10}
+{"blocks":100,"bytes":4090,"edit_us":45,"mirror_us":3653,"profile":"release","recovery_read_us":245,"recovery_write_us":2158,"reopen_us":539,"sample":3,"save_us":705,"snapshot_us":12}
+{"blocks":100,"bytes":4090,"edit_us":43,"mirror_us":4533,"profile":"release","recovery_read_us":247,"recovery_write_us":2311,"reopen_us":1239,"sample":4,"save_us":2343,"snapshot_us":12}
+{"blocks":1000,"bytes":41890,"edit_us":137,"mirror_us":5278,"profile":"release","recovery_read_us":932,"recovery_write_us":2841,"reopen_us":1152,"sample":0,"save_us":1235,"snapshot_us":63}
+{"blocks":1000,"bytes":41890,"edit_us":69,"mirror_us":4782,"profile":"release","recovery_read_us":745,"recovery_write_us":2568,"reopen_us":1062,"sample":1,"save_us":1562,"snapshot_us":101}
+{"blocks":1000,"bytes":41890,"edit_us":94,"mirror_us":5065,"profile":"release","recovery_read_us":797,"recovery_write_us":2789,"reopen_us":1450,"sample":2,"save_us":1887,"snapshot_us":144}
+{"blocks":1000,"bytes":41890,"edit_us":163,"mirror_us":5353,"profile":"release","recovery_read_us":778,"recovery_write_us":2780,"reopen_us":1017,"sample":3,"save_us":3066,"snapshot_us":125}
+{"blocks":1000,"bytes":41890,"edit_us":60,"mirror_us":3374,"profile":"release","recovery_read_us":792,"recovery_write_us":2780,"reopen_us":1045,"sample":4,"save_us":2964,"snapshot_us":49}
+{"blocks":5000,"bytes":213890,"edit_us":240,"mirror_us":11418,"profile":"release","recovery_read_us":3665,"recovery_write_us":5784,"reopen_us":3464,"sample":0,"save_us":5083,"snapshot_us":301}
+{"blocks":5000,"bytes":213890,"edit_us":182,"mirror_us":8946,"profile":"release","recovery_read_us":3607,"recovery_write_us":5404,"reopen_us":3165,"sample":1,"save_us":3488,"snapshot_us":245}
+{"blocks":5000,"bytes":213890,"edit_us":203,"mirror_us":11495,"profile":"release","recovery_read_us":3858,"recovery_write_us":6666,"reopen_us":5412,"sample":2,"save_us":4338,"snapshot_us":271}
+{"blocks":5000,"bytes":213890,"edit_us":236,"mirror_us":11146,"profile":"release","recovery_read_us":3313,"recovery_write_us":6519,"reopen_us":3168,"sample":3,"save_us":4151,"snapshot_us":304}
+{"blocks":5000,"bytes":213890,"edit_us":311,"mirror_us":11721,"profile":"release","recovery_read_us":3928,"recovery_write_us":6413,"reopen_us":3662,"sample":4,"save_us":4939,"snapshot_us":317}
