@@ -1,0 +1,5 @@
+diggerd 连接失败,尝试拉起: socket 文件不存在
+PASS settings: created hidden
+PASS settings: attached/resized while transparent and hidden
+editor selftest: 失败(没有 SUMMARY 行:自检没有跑完)
+  harness 卡在 T6 多半是屏幕息屏或锁屏(页面的动画帧被暂停):唤醒并解锁屏幕后重试

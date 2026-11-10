@@ -1,0 +1,23 @@
+{
+  "candidate_sha": "a843806e6eb822951e67d432e5104e4714c61894",
+  "workspace_head": "282dffd31ee11076899cc5b5af46197682fb1d50",
+  "formal_dependencies": "released git tags; no personal .cargo patches",
+  "sha256": {
+    ".github/workflows/consumer-check.yml": "96eaec0afd324392a43ebfb82e911a8c4c16c2f11030eb1ad7470bab3aeeef13",
+    ".github/workflows/native-writing-check.yml": "a9dfe60972de0e5ef83adf1e2439ec8183c12b6bd7d5a4f3a6fb207cdda6024c",
+    "Cargo.lock": "f5671d698848c34b1db6ab6a37c3fd935f3c710cda46da6339227af2e111a2cb",
+    "crates/desktop/Cargo.toml": "5a0c2928cc5ad14eebe48ccec97faa1db6607b342384373a08291ab01242b7bd",
+    "crates/desktop/src/adapters/mod.rs": "79bf1cf3667c24b87d3d5863109e5e10fc372b92e0eba49e30b19298b1febe12",
+    "crates/desktop/src/adapters/shell_pointer.rs": "fb98207a039895601a8b221d8daa0d2fc2d409eaec12a3e18792a70834c43a36",
+    "crates/desktop/src/main.rs": "006ebfac40b0cda9bfacb4db7126df111f974ed3cffa47336654c7886d04e73d",
+    "crates/desktop/src/product.rs": "8c1c3f386df53bf27a38d8f6604ad42142a2e6a759f70765f03a37e5e732ea6f",
+    "crates/desktop/src/product/subscriptions.rs": "d1afa84a4fb68135dfd3ba9d38dfae32d286c600b563ec8bcd2c91d2c7803e4a",
+    "crates/desktop/src/product_rail_pointer_tests.rs": "52e0ecd842534c9ddc8244ddf56d91863d3b33b316f10e511add2b85810ef783",
+    "crates/desktop/src/product_settings_presentation_tests.rs": "4f1406d890f3c3b38b349b7819def0ff96dfac5aec1fb8da6a37ece79375db0c",
+    "crates/desktop/src/settings/mod.rs": "3b1767472b0783e64cc494e167aa3661e5143df8c210b67e56de80d4775599bf",
+    "crates/desktop/src/settings/presentation.rs": "f9cd7de95ffa8fe63ea4a3fe16bf00269213c14bbda81fc5d4c7ad2bd4127f8e",
+    "crates/desktop/src/settings/window.rs": "9647805cecbb24b434651b274707d86e5884ae067628b2bf9a9dc62c32ad57e5",
+    "scripts/run-editor-selftest.sh": "fae936d78499f155561ddcee598fddf2b2de20277c916991ac0b8331b911b512"
+  },
+  "initial_candidate_sha": "12be6383e8951d371bddafa1673361aa0bd59db5"
+}

@@ -1,0 +1,47 @@
+warning: unused import: `PathBuf`
+  --> crates/store/src/migrate.rs:15:23
+   |
+15 | use std::path::{Path, PathBuf};
+   |                       ^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `digger-store` (lib) generated 1 warning (run `cargo fix --lib -p digger-store` to apply 1 suggestion)
+   Compiling digger-desktop v0.1.7 (/Users/chrischiang/Projects/CoralProjects/byteboy/digger/crates/desktop)
+warning: function `git_snapshot` is never used
+   --> crates/desktop/src/adapters/project.rs:979:4
+    |
+979 | fn git_snapshot(repo_path: &Path) -> (Option<String>, bool, Vec<String>) {
+    |    ^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `opened` is never used
+   --> crates/desktop/src/apps/mod.rs:938:19
+    |
+137 | impl AppsState {
+    | -------------- method in this implementation
+...
+938 |     pub(crate) fn opened(&self) -> bool {
+    |                   ^^^^^^
+
+warning: `digger-desktop` (lib test) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.92s
+warning: the following packages contain code that will be rejected by a future version of Rust: block v0.1.6
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running unittests src/lib.rs (/private/var/folders/9q/8pyxcmxn3_l8r62v4w_gzsnh0000gn/T/writing-workbench.d0thZs/target/aarch64-apple-darwin/debug/deps/digger_desktop-3fe57ae612b92982)
+
+running 10 tests
+test shell::tests::files_follows_project_on_the_left_rail_by_default ... ok
+test shell::tests::an_old_file_with_an_empty_right_rail_gets_group_chat_first ... ok
+test shell::tests::an_old_file_with_an_empty_right_rail_gets_the_browser_in_the_left_rail ... ok
+test shell::tests::an_old_file_without_the_agent_panel_moves_it_to_the_front_of_the_right_rail_and_keeps_the_users_selection ... ok
+test shell::tests::an_old_file_without_the_browser_gets_it_in_the_left_rail_and_keeps_selection ... ok
+test shell::tests::a_file_with_an_empty_or_missing_right_rail_gets_the_agent_alone_in_front ... ok
+test shell::tests::an_old_file_without_agent_in_the_right_rail_gets_it_at_the_front ... ok
+test product::tests::conversations_opposite_rail_allows_agent_keys_until_search_really_has_focus ... ok
+test product::tests::rail_clicks_anchor_the_pointer_before_press_and_do_not_start_dragging ... ok
+test product::tests::rail_pointer_motion_still_allows_reordering_and_cross_rail_drop ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 800 filtered out; finished in 0.23s
+
