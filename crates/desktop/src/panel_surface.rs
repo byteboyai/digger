@@ -2,7 +2,9 @@
 //! iced's container clip is rectangular, so square child backgrounds need corner
 //! cutouts. Native children cannot be covered by iced and use safe bounds instead.
 use bytehost_chrome::{BodyArea, Rect, Side};
-use iced::{Color, Element, Length, Point, Rectangle};
+use iced::{Color, Element, Length, Point, Rectangle, Size, Vector};
+use iced_core::{Layout, Renderer as _, Widget, layout, renderer, widget::Tree};
+use iced_widget::graphics::geometry::Renderer as _;
 use iced_widget::{canvas, container, stack};
 
 pub fn radius(maximized: bool) -> f32 {
@@ -34,7 +36,7 @@ pub fn content_rect(rect: Rect, maximized: bool) -> Rect {
     )
 }
 
-pub fn wrap<'a, M: 'a>(content: Element<'a, M>, maximized: bool) -> Element<'a, M> {
+pub fn wrap<'a, M: 'a>(content: Element<'a, M>, maximized: bool, focused: bool) -> Element<'a, M> {
     if maximized {
         let style = byteui::theme::region::maximize_overlay();
         return container(content)
@@ -50,33 +52,53 @@ pub fn wrap<'a, M: 'a>(content: Element<'a, M>, maximized: bool) -> Element<'a, 
     }
     stack![
         content,
-        canvas::Canvas::new(Corners {
+        Element::new(Corners {
             radius: radius(false),
             outside: byteui::theme::region::window_background(),
+            // The shell draws its outline before its children. Repaint the
+            // inner part afterwards so child fills cannot square off the arc.
+            outline: focused.then_some((byteui::theme::color::current().gold, 2.)),
         })
-        .width(Length::Fill)
-        .height(Length::Fill)
     ]
+    .width(Length::Fill)
+    .height(Length::Fill)
     .into()
 }
 
 struct Corners {
     radius: f32,
     outside: Color,
+    outline: Option<(Color, f32)>,
 }
-impl<M> canvas::Program<M> for Corners {
-    type State = ();
+impl<M> Widget<M, iced::Theme, iced::Renderer> for Corners {
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Fill, Length::Fill)
+    }
+    fn layout(
+        &mut self,
+        _: &mut Tree,
+        _: &iced::Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        layout::Node::new(limits.resolve(Length::Fill, Length::Fill, Size::ZERO))
+    }
     fn draw(
         &self,
-        _: &(),
-        renderer: &iced::Renderer,
+        _: &Tree,
+        renderer: &mut iced::Renderer,
         _: &iced::Theme,
-        bounds: Rectangle,
+        _: &renderer::Style,
+        layout: Layout<'_>,
         _: iced::mouse::Cursor,
-    ) -> Vec<canvas::Geometry> {
-        let mut frame = canvas::Frame::new(renderer, bounds.size());
-        // Align to the outer zone contour, including its one-pixel padding.
+        _: &Rectangle,
+    ) {
+        let bounds = layout.bounds();
         let inset = byteui::theme::region::left_zone().padding.left;
+        // Include the shell padding in the geometry's clip bounds. A Canvas
+        // confined to the content rectangle clips away the fractional edge of
+        // the cutout and outline when UI scaling produces half-pixel padding.
+        let size = Size::new(bounds.width + 2. * inset, bounds.height + 2. * inset);
+        let mut frame = canvas::Frame::new(renderer, size);
         let r = (self.radius + inset)
             .min((bounds.width + 2. * inset) / 2.)
             .min((bounds.height + 2. * inset) / 2.)
@@ -84,10 +106,10 @@ impl<M> canvas::Program<M> for Corners {
         // Cubic quarter-circle, reflected into each corner; no internal seams.
         let c = r * (1. - 0.552_284_8);
         for (x, y, sx, sy) in [
-            (-inset, -inset, 1., 1.),
-            (bounds.width + inset, -inset, -1., 1.),
-            (-inset, bounds.height + inset, 1., -1.),
-            (bounds.width + inset, bounds.height + inset, -1., -1.),
+            (0., 0., 1., 1.),
+            (size.width, 0., -1., 1.),
+            (0., size.height, 1., -1.),
+            (size.width, size.height, -1., -1.),
         ] {
             let p = |a, b| Point::new(x + sx * a, y + sy * b);
             let path = canvas::Path::new(|b| {
@@ -98,7 +120,29 @@ impl<M> canvas::Program<M> for Corners {
             });
             frame.fill(&path, self.outside);
         }
-        vec![frame.into_geometry()]
+        if let Some((color, width)) = self.outline {
+            let half = width / 2.;
+            let path = canvas::Path::rounded_rectangle(
+                Point::new(half, half),
+                iced::Size::new(
+                    (bounds.width + 2. * inset - width).max(0.),
+                    (bounds.height + 2. * inset - width).max(0.),
+                ),
+                (r - half).max(0.).into(),
+            );
+            frame.stroke(
+                &path,
+                canvas::Stroke::default()
+                    .with_color(color)
+                    .with_width(width),
+            );
+        }
+        renderer.with_translation(
+            Vector::new(bounds.x - inset, bounds.y - inset),
+            |renderer| {
+                renderer.draw_geometry(frame.into_geometry());
+            },
+        );
     }
 }
 

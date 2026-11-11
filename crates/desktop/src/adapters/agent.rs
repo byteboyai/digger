@@ -50,7 +50,7 @@ pub enum Body<'a> {
     NoProject,
     Unavailable(&'a str),
     Checking,
-    Placeholder,
+    Restoring,
 }
 impl AgentShell {
     pub fn body(&self, has_project: bool) -> Body<'_> {
@@ -58,11 +58,11 @@ impl AgentShell {
             (_, false) => Body::NoProject,
             (Status::Unavailable(reason), _) => Body::Unavailable(reason),
             (Status::Checking | Status::Unknown, _) => Body::Checking,
-            (Status::Ready, _) => Body::Placeholder,
+            (Status::Ready, _) => Body::Restoring,
         }
     }
     pub fn view(&self, has_project: bool) -> Element<'_, AgentShellMsg> {
-        match self.body(has_project) {
+        let content: Element<'_, AgentShellMsg> = match self.body(has_project) {
             Body::NoProject => column![text("请先打开一个 Project，再使用 Agent 面板。")]
                 .padding(20)
                 .into(),
@@ -73,8 +73,12 @@ impl AgentShell {
                     .into()
             }
             Body::Checking => column![text("正在连接 Agent 服务…")].padding(20).into(),
-            Body::Placeholder => column![text("Agent 面板即将可用")].padding(20).into(),
-        }
+            Body::Restoring => column![text("正在恢复 Agent 会话…")].padding(20).into(),
+        };
+        iced::widget::container(content)
+            .width(iced::Length::Fill)
+            .height(iced::Length::Fill)
+            .into()
     }
     pub fn update(
         &mut self,
@@ -2280,7 +2284,7 @@ pub(crate) mod tests {
         };
         let _ = shell.update(AgentShellMsg::Retry, Task::none);
         let _ = shell.update(AgentShellMsg::Ensured(Ok(())), Task::none);
-        assert_eq!(shell.body(true), Body::Placeholder);
+        assert_eq!(shell.body(true), Body::Restoring);
         let _ = shell.update(AgentShellMsg::Ensured(Err("又失败了".into())), Task::none);
         assert_eq!(shell.body(true), Body::Unavailable("又失败了"));
     }
@@ -2294,6 +2298,36 @@ pub(crate) mod tests {
             Status::Unavailable("x".into()),
         ] {
             assert_eq!(AgentShell { status }.body(false), Body::NoProject);
+        }
+    }
+
+    #[test]
+    fn shell_states_fill_the_panel_surface() {
+        use iced_core::{Size, layout, widget};
+        let renderer = iced_renderer::fallback::Renderer::Secondary(iced_tiny_skia::Renderer::new(
+            iced::Font::DEFAULT,
+            iced_core::Pixels(14.),
+        ));
+        for status in [
+            Status::Unknown,
+            Status::Checking,
+            Status::Ready,
+            Status::Unavailable("connection failed".into()),
+        ] {
+            for has_project in [false, true] {
+                let shell = AgentShell {
+                    status: status.clone(),
+                };
+                let mut view = crate::panel_surface::wrap(shell.view(has_project), false, false);
+                let mut tree = widget::Tree::new(view.as_widget());
+                let size = Size::new(800., 600.);
+                let node = view.as_widget_mut().layout(
+                    &mut tree,
+                    &renderer,
+                    &layout::Limits::new(Size::ZERO, size),
+                );
+                assert_eq!(node.size(), size, "{status:?}, project={has_project}");
+            }
         }
     }
 

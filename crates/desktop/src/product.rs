@@ -1044,7 +1044,6 @@ impl ProductShell {
         {
             return Task::none();
         }
-        let resized = matches!(msg, ShellMsg::Resized { .. });
         if let ShellMsg::CursorMoved { x, y } = msg {
             // 文件树的拖拽幽灵胶囊要跟着光标走(展示语义读这两个值)。
             let size = (self.shell.window().0, self.shell.window().1);
@@ -1086,21 +1085,14 @@ impl ProductShell {
             self.sync_preview_context(true);
         }
         self.visible_before = visible_now;
-        if resized {
-            tasks.push(self.restyle_window());
-        }
         Task::batch(tasks)
     }
 
-    /// macOS:红绿灯垂直居中到顶栏里;窗口缩放(含全屏进出)后重设,幂等。其它平台无事可做。
+    /// macOS:安装同步缩放观察者并对齐红绿灯。其它平台无事可做。
     fn restyle_window(&self) -> Task<Msg> {
         #[cfg(target_os = "macos")]
         if let Some(id) = self.window {
-            let top = byteui::theme::geometry::top_bar_height();
-            return window::run(id, move |w| {
-                bytehost_chrome::platform_macos::center_traffic_lights(w, top)
-            })
-            .discard();
+            return window::run(id, move |w| crate::adapters::traffic_lights::install(w)).discard();
         }
         Task::none()
     }
@@ -3065,7 +3057,11 @@ impl ShellHost<Msg> for ProductShell {
             "digger.browser" => self.browser.view(self.projects.current_project(), area),
             _ => column![].into(),
         };
-        crate::panel_surface::wrap(content, maximized)
+        crate::panel_surface::wrap(
+            content,
+            maximized,
+            self.shell.active_zone() == Some(area.side),
+        )
     }
 
     fn top_bar<'a>(&'a self) -> TopBarSlots<'a, Msg> {
@@ -3194,7 +3190,8 @@ impl Product<Msg> for ProductShell {
                     // 顶栏拖窗保护:悬停页签/"＋"时 (`projects` 里的悬停状态) 放行按下给 iced,
                     // 悬停在空白顶栏时保留原生拖窗。
                     bytehost_chrome::platform_macos::install_topbar_drag_guard(w);
-                    bytehost_chrome::platform_macos::install_fullscreen_guard(w)
+                    bytehost_chrome::platform_macos::install_fullscreen_guard(w);
+                    crate::adapters::traffic_lights::install(w)
                 })
                 .discard();
                 #[cfg(not(target_os = "macos"))]
@@ -4328,6 +4325,20 @@ pub fn update_host(shell: &mut ProductShell, msg: HostMessage<Msg>) -> Task<Msg>
     shell
         .agent
         .on_visibility(shell.panel_visible(&shell::agent_id()));
+    // Project changes can also arrive through deletion and restored layouts,
+    // without a Projects message or a panel visibility transition. Reconcile
+    // here so a visible Agent panel always starts its current project.
+    let enter_agent = if !shell.closing && shell.panel_visible(&shell::agent_id()) {
+        match shell.projects.current_project().cloned() {
+            Some(project) => {
+                let grid = shell.current_agent_grid().unwrap_or((80, 24));
+                shell.agent.ensure_started(&project, grid)
+            }
+            None => Task::none(),
+        }
+    } else {
+        Task::none()
+    };
     // Agent 终端块矩形与网格(每条消息一次廉价比较:同网格不发、0 不发)。
     let grid = match (
         shell.projects.current_project().cloned(),
@@ -4352,7 +4363,7 @@ pub fn update_host(shell: &mut ProductShell, msg: HostMessage<Msg>) -> Task<Msg>
         shell.shutdown_started = true;
         let drain = shell.agent.drain_critical();
         let apps = shell.apps.shutdown();
-        Task::batch([task, native, grid]).chain(Task::perform(
+        Task::batch([task, native, grid, enter_agent]).chain(Task::perform(
             async move {
                 let (apps, ()) = tokio::join!(apps, drain);
                 apps
@@ -4360,7 +4371,7 @@ pub fn update_host(shell: &mut ProductShell, msg: HostMessage<Msg>) -> Task<Msg>
             Msg::ShutdownFinished,
         ))
     } else {
-        Task::batch([task, native, grid])
+        Task::batch([task, native, grid, enter_agent])
     }
 }
 
@@ -5335,6 +5346,74 @@ mod tests {
     /// 带独立落盘路径的壳:互不干扰,也不碰真实配置目录。
     fn fresh(tag: &str) -> ProductShell {
         ProductShell::with_shell_path(test_temp_dir(tag).join("shell.json"))
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn resizing_main_window_does_not_queue_traffic_light_window_actions() {
+        use iced::futures::StreamExt;
+        let mut shell = fresh("traffic-lights-sync-resize");
+        shell.window = Some(window::Id::unique());
+        let _ = shell.on_shell(ShellMsg::Resized { w: 1000., h: 700. });
+        let task = shell.on_shell(ShellMsg::Resized { w: 1001., h: 701. });
+        if let Some(mut stream) = iced_runtime::task::into_stream(task) {
+            while let Some(action) = stream.next().await {
+                assert!(
+                    !matches!(
+                        action,
+                        iced_runtime::Action::Window(iced_runtime::window::Action::Run(_, _))
+                    ),
+                    "AppKit handles traffic-light placement inline; resize must not queue a later reposition"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn visible_agent_starts_remaining_project_after_current_project_is_deleted() {
+        use iced::futures::StreamExt;
+        let mut shell = fresh("agent-reconcile-project");
+        shell.agent = crate::adapters::agent::AgentPanel::with_services(
+            Arc::new(crate::adapters::project::UnavailableService::new("test")),
+            Arc::new(crate::adapters::agent_hooks::DiggerHooks::new()),
+        );
+        shell.agent.shell.status = crate::adapters::agent::Status::Ready;
+        // The panel stays visible as deletion switches back to an unstarted project.
+        let _ = shell.on_shell(ShellMsg::ShowPanel(shell::agent_id()));
+        shell.projects.seed_for_test(info(7));
+        shell.projects.seed_for_test(info(8));
+        shell
+            .agent
+            .states
+            .insert(8, dozer_panel_agent::state::AgentPanelState::new());
+        assert!(shell.panel_visible(&shell::agent_id()));
+        assert!(!shell.agent.pair_ready(Some(7)));
+        let task = update_host(
+            &mut shell,
+            HostMessage::Product(Msg::ProjectDeleteDone {
+                project_id: 8,
+                deregistered: true,
+                errors: Vec::new(),
+            }),
+        );
+        assert_eq!(shell.projects.current_project_id(), Some(7));
+        // Repeated updates while restoration is pending must not start it twice.
+        assert!(
+            iced_runtime::task::into_stream(shell.agent.ensure_started(&info(7), (80, 24)))
+                .is_none()
+        );
+        let mut stream = iced_runtime::task::into_stream(task).expect("restore task");
+        let restored = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while let Some(action) = stream.next().await {
+                if let iced_runtime::Action::Output(Msg::AgentRestored(pid, _)) = action {
+                    return Some(pid);
+                }
+            }
+            None
+        })
+        .await
+        .expect("restore completes");
+        assert_eq!(restored, Some(7));
     }
 
     #[test]

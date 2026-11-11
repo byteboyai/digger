@@ -43,6 +43,20 @@ pub fn review_script() -> String {
     }
     css.push_str(&format!("color-scheme:{scheme};}}"));
     css.push_str(".msg.AiTurn .bubble .text{color:var(--cream)}");
+    // Match byteui's native scrollables. The review host already applies UI
+    // zoom, so CSS uses unscaled logical pixels rather than scaling twice.
+    let scale = byteui::theme::icon_size::scale();
+    let track = byteui::theme::geometry::scrollbar_width() / scale;
+    let thumb = byteui::theme::geometry::scrollbar_thumb_width() / scale;
+    let inset = (track - thumb) / 2.0;
+    css.push_str(&format!(
+        "::-webkit-scrollbar{{width:{track}px;height:{track}px;background:transparent;}}\
+         ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{{background:transparent;}}\
+         ::-webkit-scrollbar-thumb{{background:{};border:{inset}px solid transparent;\
+         background-clip:padding-box;border-radius:{track}px;}}\
+         ::-webkit-scrollbar-button{{display:none;}}",
+        css_color(c.tab_active_border),
+    ));
     css.push_str(&format!(".md-table th,.md-code-block,code,.tool-call-row summary,.tool-call-row .input-json,.tool-result-row .body{{background:{};}}", css_color(c.card)));
     let css = serde_json::to_string(&css).expect("CSS serializes");
     format!(

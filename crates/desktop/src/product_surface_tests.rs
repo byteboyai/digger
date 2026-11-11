@@ -3,6 +3,12 @@
 #[test]
 fn every_panel_keeps_the_outer_corners_clear_of_square_child_backgrounds() {
     use iced_core::{Layout, Pixels, Rectangle, Size, layout, renderer, widget};
+    let dpr = if std::env::var("DIGGER_SURFACE_DPR").as_deref() == Ok("2") {
+        2.
+    } else {
+        1.
+    };
+    let focused = std::env::var("DIGGER_SURFACE_FOCUS").as_deref() != Ok("false");
     if std::env::var("DIGGER_SURFACE_SCHEME").as_deref() == Ok("light") {
         byteui::theme::color::set_scheme(byteui::theme::color::ColorScheme::Light);
     }
@@ -54,6 +60,16 @@ fn every_panel_keeps_the_outer_corners_clear_of_square_child_backgrounds() {
                     original_side
                 }
             );
+            let focus_side = if focused { side } else { side.other() };
+            if let Some(zone) = shell.shell.rects(&metrics).zone(focus_side) {
+                let _ = shell.on_shell(ShellMsg::CursorMoved {
+                    x: zone.x + zone.w / 2.,
+                    y: zone.y + 20.,
+                });
+                let _ = shell.on_shell(ShellMsg::ZoneClicked);
+                assert_eq!(shell.shell.active_zone(), Some(focus_side));
+            }
+            let panel_focused = shell.shell.active_zone() == Some(side);
             let collapsed_cases = if shell::rules(&panel).and_then(|r| r.pane).is_some() {
                 vec![false, true]
             } else {
@@ -107,8 +123,11 @@ fn every_panel_keeps_the_outer_corners_clear_of_square_child_backgrounds() {
                         iced::mouse::Cursor::Unavailable,
                         &Rectangle::with_size(size),
                     );
-                    let mut pixels = tiny_skia::Pixmap::new(1200, 800).unwrap();
-                    let mut mask = tiny_skia::Mask::new(1200, 800).unwrap();
+                    let physical_size = Size::new((1200. * dpr) as u32, (800. * dpr) as u32);
+                    let mut pixels =
+                        tiny_skia::Pixmap::new(physical_size.width, physical_size.height).unwrap();
+                    let mut mask =
+                        tiny_skia::Mask::new(physical_size.width, physical_size.height).unwrap();
                     let iced_renderer::fallback::Renderer::Secondary(mut renderer) = renderer
                     else {
                         unreachable!()
@@ -116,10 +135,7 @@ fn every_panel_keeps_the_outer_corners_clear_of_square_child_backgrounds() {
                     renderer.draw(
                         &mut pixels.as_mut(),
                         &mut mask,
-                        &iced_tiny_skia::graphics::Viewport::with_physical_size(
-                            Size::new(1200, 800),
-                            1.,
-                        ),
+                        &iced_tiny_skia::graphics::Viewport::with_physical_size(physical_size, dpr),
                         &[Rectangle::with_size(size)],
                         iced::Color::BLACK,
                     );
@@ -135,13 +151,76 @@ fn every_panel_keeps_the_outer_corners_clear_of_square_child_backgrounds() {
                             (frame.x + 1., frame.bottom() - 2.),
                             (frame.right() - 2., frame.bottom() - 2.),
                         ] {
-                            let pixel = pixels.pixel(x as u32, y as u32).unwrap().demultiply();
+                            let pixel = pixels
+                                .pixel((x * dpr) as u32, (y * dpr) as u32)
+                                .unwrap()
+                                .demultiply();
                             let actual = [pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()];
                             assert!(
                                 actual.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 2),
                                 "{} {side:?} corner ({x},{y}) = {actual:?}, expected {expected:?}",
                                 panel.as_str()
                             );
+                        }
+                        // The focused outline must remain visible all along its
+                        // arc, rather than being covered by square child fills.
+                        let gold = byteui::theme::color::current().gold.into_rgba8();
+                        let r = byteui::theme::region::left_zone()
+                            .border
+                            .unwrap()
+                            .radius
+                            .top_left
+                            * dpr;
+                        for (cx, cy, sx, sy) in [
+                            (frame.x * dpr + r, frame.y * dpr + r, -1., -1.),
+                            (frame.right() * dpr - r, frame.y * dpr + r, 1., -1.),
+                            (frame.x * dpr + r, frame.bottom() * dpr - r, -1., 1.),
+                            (frame.right() * dpr - r, frame.bottom() * dpr - r, 1., 1.),
+                        ] {
+                            for x in 0..r.ceil() as u32 {
+                                for y in 0..r.ceil() as u32 {
+                                    let dx = x as f32 + 0.5;
+                                    let dy = y as f32 + 0.5;
+                                    let px = (cx + sx * dx).floor() as u32;
+                                    let py = (cy + sy * dy).floor() as u32;
+                                    // Fractional UI scaling can put the frame
+                                    // between pixels. Measure the sampled pixel
+                                    // center, not the unrounded candidate point.
+                                    let dx = px as f32 + 0.5 - cx;
+                                    let dy = py as f32 + 0.5 - cy;
+                                    let depth = (r - (dx * dx + dy * dy).sqrt()) / dpr;
+                                    let p = pixels.pixel(px, py).unwrap().demultiply();
+                                    let actual = [p.red(), p.green(), p.blue(), p.alpha()];
+                                    if depth < -0.8 {
+                                        assert!(
+                                            actual
+                                                .iter()
+                                                .zip(expected)
+                                                .all(|(a, b)| a.abs_diff(b) <= 3),
+                                            "{} {side:?} outer arc ({px},{py})={actual:?}, expected {expected:?}; center=({cx},{cy}) r={r} depth={depth} frame={frame:?}",
+                                            panel.as_str()
+                                        );
+                                    } else if panel_focused && (0.8..=1.2).contains(&depth) {
+                                        assert!(
+                                            actual
+                                                .iter()
+                                                .zip(gold)
+                                                .all(|(a, b)| a.abs_diff(b) <= 30),
+                                            "{} {side:?} focused arc ({px},{py})={actual:?}, expected {gold:?}",
+                                            panel.as_str()
+                                        );
+                                    } else if depth > 2.8 {
+                                        assert!(
+                                            actual
+                                                .iter()
+                                                .zip(expected)
+                                                .any(|(a, b)| a.abs_diff(b) > 30),
+                                            "{} {side:?} over-trimmed arc ({px},{py})={actual:?}",
+                                            panel.as_str()
+                                        );
+                                    }
+                                }
+                            }
                         }
                     }
                     if let Ok(out) = std::env::var("DIGGER_SURFACE_ARTIFACTS") {

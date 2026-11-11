@@ -21,6 +21,8 @@ pub mod menu_overlay;
 pub mod native_menu;
 pub mod project;
 pub(crate) mod shell_pointer;
+#[cfg(target_os = "macos")]
+pub(crate) mod traffic_lights;
 pub mod usage;
 
 pub mod usage_native;
