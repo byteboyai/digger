@@ -30,6 +30,7 @@ const SIDEBAR_MIRRORED: bool = false;
 
 /// 本帧同步原生层需要的输入(都是产品壳算好的)。
 pub struct NativeInputs {
+    pub shell: Option<bytehost_chrome::ShellModel>,
     pub corner_radius: f32,
     /// 当前项目;没有、或正在关闭时为 `None`(销毁全部网页)。
     pub project_id: Option<i64>,
@@ -198,6 +199,23 @@ impl BrowserPanel {
             },
         };
         Desired {
+            resize_layout: inputs
+                .shell
+                .clone()
+                .map(|shell| browser_native::ResizeLayout {
+                    shell,
+                    padding: self.display_padding(),
+                    above: self.notice_height()
+                        + state
+                            .filter(|s| s.find_open())
+                            .map(|_| dozer_panel_browser::find_bar_extra_px(self.display_gap()))
+                            .unwrap_or(0.),
+                    sidebar: state.filter(|s| s.bookmarks_open()).map(|_| Sidebar {
+                        content_fraction: BOOKMARKS_CONTENT_SPLIT,
+                        mirrored: SIDEBAR_MIRRORED,
+                    }),
+                    corner_radius: inputs.corner_radius,
+                }),
             // 项目还没建状态(面板从没激活过)等同没有项目:不建池。
             project_id: state.and(inputs.project_id),
             shown: inputs.content.is_some() && inputs.window_active,
@@ -671,6 +689,7 @@ mod tests {
 
     fn inputs(project_id: Option<i64>, content: Option<Rect>) -> NativeInputs {
         NativeInputs {
+            shell: None,
             corner_radius: 0.,
             project_id,
             content,

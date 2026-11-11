@@ -1254,6 +1254,7 @@ impl ProductShell {
         let browser_task = self.browser.sync_native(
             window,
             crate::adapters::browser::NativeInputs {
+                shell: Some(self.shell.clone()),
                 project_id: (!closing)
                     .then(|| self.projects.current_project_id())
                     .flatten(),
@@ -4318,6 +4319,13 @@ pub fn update_host(shell: &mut ProductShell, msg: HostMessage<Msg>) -> Task<Msg>
         }
     }
     let task = Task::batch(std::iter::once(task).chain(turn_tasks));
+    // Every interactive topbar slot must bypass AppKit's native drag region.
+    // Combine the states after dispatch so a tab exit cannot clear a gear enter
+    // (or vice versa) when mouse-area notifications arrive in either order.
+    #[cfg(target_os = "macos")]
+    bytehost_chrome::platform_macos::set_topbar_control_hovered(
+        shell.settings_button_hovered || shell.projects.topbar_control_hovered(),
+    );
     let search_project = shell.conversation_search_project();
     shell.conversations.reset_inactive_focus(search_project);
     // 退出分支自己将销毁与 shutdown 串行；其他更新后同步内容与几何。

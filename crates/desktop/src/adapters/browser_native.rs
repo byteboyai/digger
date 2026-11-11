@@ -32,6 +32,53 @@ pub struct Sidebar {
     pub mirrored: bool,
 }
 
+/// Enough shell/chrome state to recompute page bounds on AppKit's resize thread,
+/// without waiting for the next iced message or using an old window size.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResizeLayout {
+    pub shell: bytehost_chrome::ShellModel,
+    pub padding: Padding,
+    pub above: f32,
+    pub sidebar: Option<Sidebar>,
+    pub corner_radius: f32,
+}
+
+impl ResizeLayout {
+    pub fn rect(&self, width: f32, height: f32) -> Option<LogicalRect> {
+        if !width.is_finite() || !height.is_finite() || width <= 0. || height <= 0. {
+            return None;
+        }
+        let mut shell = self.shell.clone();
+        let _ = crate::shell::update(
+            &mut shell,
+            bytehost_chrome::ShellMsg::Resized {
+                w: width,
+                h: height,
+            },
+        );
+        let panel = crate::shell::browser_id();
+        let side = shell.side_of(&panel)?;
+        if shell.selected(side) != &panel {
+            return None;
+        }
+        let body = shell
+            .rects(&bytehost_chrome::metrics_from_theme())
+            .content(side)?;
+        let body = crate::panel_surface::content_rect(
+            body,
+            crate::panel_surface::is_maximized(&shell, side),
+        );
+        let page = webview_rect(body, self.padding, self.above, self.sidebar);
+        let page = crate::panel_surface::native_rect(page, body, self.corner_radius);
+        Some(LogicalRect {
+            x: page.x as f64,
+            y: page.y as f64,
+            width: page.w as f64,
+            height: page.h as f64,
+        })
+    }
+}
+
 /// 网页子视图的矩形(逻辑像素,窗口坐标)。`content` 是骨架给的面板内容矩形;`pad` 是视图用的区域内边距;
 /// `above` 是页签栏上方额外占的高度(提示条)。**页签栏 + 地址栏的高度只读 `chrome_top_px()`**。
 pub fn webview_rect(content: Rect, pad: Padding, above: f32, sidebar: Option<Sidebar>) -> Rect {
@@ -59,7 +106,7 @@ pub fn webview_rect(content: Rect, pad: Padding, above: f32, sidebar: Option<Sid
 }
 
 /// 本帧期望的原生状态(纯数据)。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Desired {
     /// 有当前项目且没在关闭;`None` 销毁全部。
     pub project_id: Option<i64>,
@@ -69,6 +116,7 @@ pub struct Desired {
     pub overlay_open: bool,
     pub rect: LogicalRect,
     pub tabs: Vec<WebTabSpec>,
+    pub resize_layout: Option<ResizeLayout>,
 }
 
 /// 隐藏条件:不可见、有浮层、或骨架给了"不可用"的 1px 占位矩形。
@@ -111,7 +159,9 @@ pub enum Outcome {
 }
 
 pub struct BrowserNative {
-    pool: WebPool,
+    pool: Arc<WebPool>,
+    revision: Arc<AtomicU64>,
+    last_desired: Option<(Desired, f64)>,
     epoch: Arc<AtomicU64>,
     generation: u64,
     live: Option<i64>,
@@ -140,7 +190,9 @@ impl BrowserNative {
         });
         let epoch = Arc::new(AtomicU64::new(0));
         Self {
-            pool: WebPool::new(epoch.clone(), web_tx),
+            pool: Arc::new(WebPool::new(epoch.clone(), web_tx)),
+            revision: Arc::new(AtomicU64::new(0)),
+            last_desired: None,
             epoch,
             generation: 0,
             live: None,
@@ -194,7 +246,53 @@ impl BrowserNative {
     }
 
     pub fn sync(&mut self, id: window::Id, d: Desired) -> Task<Event> {
-        match self.prepare(&d) {
+        let scale = f64::from(byteui::theme::icon_size::scale());
+        // Synced feeds back through the product's normal reconciliation path.
+        // An unchanged target must not queue another Synced -> sync loop.
+        if self
+            .last_desired
+            .as_ref()
+            .is_some_and(|(previous, previous_scale)| previous == &d && *previous_scale == scale)
+        {
+            return Task::none();
+        }
+        self.last_desired = Some((d.clone(), scale));
+        let prepared = self.prepare(&d);
+        // An idle request must not invalidate a pending destroy task.
+        if matches!(prepared, Prepared::Idle) {
+            return Task::none();
+        }
+        let revision = self.revision.fetch_add(1, Ordering::SeqCst) + 1;
+        #[cfg(target_os = "macos")]
+        {
+            let pool = Arc::clone(&self.pool);
+            let latest = Arc::clone(&self.revision);
+            return window::run(id, move |window| {
+                if latest.load(Ordering::SeqCst) != revision {
+                    return Event::Synced;
+                }
+                match prepared {
+                    Prepared::Idle => Event::Synced,
+                    Prepared::Destroy => {
+                        super::browser_resize::remove(window);
+                        pool.destroy_all_now();
+                        Event::Synced
+                    }
+                    Prepared::Sync { generation, tabs } => {
+                        let result =
+                            super::browser_resize::apply(window, pool, generation, tabs, d);
+                        match result {
+                            Ok(()) => Event::Synced,
+                            Err(error) => Event::Failed(generation, error),
+                        }
+                    }
+                }
+            });
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = revision;
+        #[cfg(not(target_os = "macos"))]
+        match prepared {
             Prepared::Idle => Task::none(),
             Prepared::Destroy => self.pool.destroy_all(id, Event::Synced),
             Prepared::Sync { generation, tabs } => self.pool.sync(
@@ -368,6 +466,7 @@ mod tests {
             shown,
             overlay_open: overlay,
             rect: rect(),
+            resize_layout: None,
             tabs: vec![
                 WebTabSpec {
                     id: 1,
@@ -381,6 +480,30 @@ mod tests {
                 },
             ],
         }
+    }
+
+    #[test]
+    fn identical_sync_does_not_enqueue_a_completion_feedback_loop() {
+        let mut native = native();
+        let id = window::Id::unique();
+        let target = desired(Some(1), true, false);
+        let first = native.sync(id, target.clone());
+        assert!(iced_runtime::task::into_stream(first).is_some());
+        assert!(iced_runtime::task::into_stream(native.sync(id, target)).is_none());
+    }
+
+    #[test]
+    fn idle_sync_does_not_cancel_a_pending_destroy() {
+        let mut native = native();
+        let id = window::Id::unique();
+        let _ = native.sync(id, desired(Some(1), true, false));
+        let destroy = native.sync(id, desired(None, false, false));
+        let revision = native.revision.load(Ordering::SeqCst);
+        assert!(iced_runtime::task::into_stream(destroy).is_some());
+        assert!(
+            iced_runtime::task::into_stream(native.sync(id, desired(None, false, false))).is_none()
+        );
+        assert_eq!(native.revision.load(Ordering::SeqCst), revision);
     }
 
     fn visible_ids(p: &Prepared) -> Vec<usize> {

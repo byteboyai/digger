@@ -159,3 +159,80 @@ fn old_settings_frames_cannot_reveal_a_replacement_or_paint_the_main_view() {
             .is_empty()
     );
 }
+#[tokio::test]
+async fn clicking_the_actual_topbar_gear_requests_one_settings_window() {
+    use iced::futures::StreamExt;
+    use iced_core::{Event, Layout, Rectangle, Size, mouse};
+    let mut shell = fresh("settings-gear-click");
+    let main = window::Id::unique();
+    shell.window = Some(main);
+    let _ = shell.on_shell(ShellMsg::Resized { w: 1200., h: 600. });
+    let region = byteui::theme::region::top_bar();
+    let p = iced::Point::new(
+        1200. - region.padding.right - (byteui::theme::icon_size::row() + 8.) / 2.,
+        byteui::theme::geometry::top_bar_height() / 2.,
+    );
+    let messages = {
+        let mut view = shell.view_window(main);
+        crate::adapters::scale_widget_checks::with_layout(
+            &mut view,
+            1200.,
+            |view, tree, node, renderer, _| {
+                let mut messages = vec![];
+                for event in [
+                    mouse::Event::CursorMoved { position: p },
+                    mouse::Event::ButtonPressed(mouse::Button::Left),
+                    mouse::Event::ButtonReleased(mouse::Button::Left),
+                ] {
+                    view.as_widget_mut().update(
+                        tree,
+                        &Event::Mouse(event),
+                        Layout::new(node),
+                        mouse::Cursor::Available(p),
+                        renderer,
+                        &mut iced_core::clipboard::Null,
+                        &mut iced_core::Shell::new(&mut messages),
+                        &Rectangle::with_size(Size::new(1200., 600.)),
+                    );
+                }
+                messages
+            },
+        )
+    };
+    assert!(
+        messages
+            .iter()
+            .any(|message| matches!(message, Msg::SettingsButtonHover(true)))
+    );
+    assert_eq!(
+        messages
+            .iter()
+            .filter(|message| matches!(
+                message,
+                Msg::Settings(crate::settings::Message::Open(None))
+            ))
+            .count(),
+        1
+    );
+    let mut opens = vec![];
+    for message in messages {
+        let task = update_host(&mut shell, HostMessage::Product(message));
+        if let Some(mut stream) = iced_runtime::task::into_stream(task) {
+            while let Some(action) = stream.next().await {
+                if let iced_runtime::Action::Window(iced_runtime::window::Action::Open(
+                    id,
+                    settings,
+                    _,
+                )) = action
+                {
+                    assert!(settings.transparent);
+                    assert!(!settings.visible);
+                    opens.push(id);
+                    break;
+                }
+            }
+        }
+    }
+    assert_eq!(opens.len(), 1);
+    assert!(shell.is_settings_window(opens[0]));
+}
