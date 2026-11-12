@@ -403,27 +403,7 @@ impl dozer_panel_todo::adapter::PanelDisplay for TodoDisplay {
         icon: byteui::interaction::icons::IconKind,
         title: String,
     ) -> Element<'a, M, iced_widget::Theme, iced_renderer::Renderer> {
-        use iced::widget::{column, row, text};
-        let tokens = byteui::theme::color::current();
-        column![
-            row![
-                byteui::interaction::icons::view(
-                    icon,
-                    byteui::theme::icon_size::row(),
-                    tokens.tab_active_border,
-                ),
-                text(title)
-                    .size(byteui::theme::font::title())
-                    .color(tokens.tab_active_border),
-            ]
-            .spacing(8)
-            .height(iced::Length::Fixed(
-                byteui::theme::geometry::tab_button_size()
-            ))
-            .align_y(iced::Alignment::Center),
-        ]
-        .spacing(4)
-        .into()
+        byteui::layout::panel_heading::PanelHeading::new(icon, title).into_element()
     }
 
     fn header_padding(&self) -> Padding {

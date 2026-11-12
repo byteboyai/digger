@@ -1011,24 +1011,7 @@ impl PanelDisplay<Msg> for ProjectPanel {
         icon: byteui::interaction::icons::IconKind,
         title: String,
     ) -> Element<'a, Msg, iced_widget::Theme, iced_renderer::Renderer> {
-        let tokens = byteui::theme::color::current();
-        iced::widget::column![
-            iced::widget::row![
-                byteui::interaction::icons::view(
-                    icon,
-                    byteui::theme::icon_size::row(),
-                    tokens.tab_active_border,
-                ),
-                iced::widget::text(title)
-                    .size(byteui::theme::font::title())
-                    .color(tokens.tab_active_border),
-            ]
-            .spacing(8)
-            .height(Length::Fixed(byteui::theme::geometry::tab_button_size()))
-            .align_y(iced::Alignment::Center),
-        ]
-        .spacing(4)
-        .into()
+        byteui::layout::panel_heading::PanelHeading::new(icon, title).into_element()
     }
 }
 

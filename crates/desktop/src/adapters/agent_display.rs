@@ -16,8 +16,7 @@ use dozer_panel_agent::picker::{PickerEntry, picker_entries};
 use dozer_panel_agent::update::Message;
 use dozer_panel_term::style::TermStyle;
 use dozer_panel_term::view::TermEvent;
-use iced_widget::core::{Length, Padding};
-use iced_widget::{column, row, text};
+use iced_widget::core::Padding;
 
 use crate::adapters::agent::AgentPanel;
 use crate::adapters::menu_overlay::{MenuAnchor, OverlayRow, view_rows};
@@ -97,27 +96,9 @@ impl<'a> PanelDisplay<'a, Msg> for AgentDisplay<'a> {
         title: &'a str,
         actions: Option<El<'a, Msg>>,
     ) -> El<'a, Msg> {
-        let tokens = byteui::theme::color::current();
-        let head = row![
-            byteui::interaction::icons::view(
-                icon,
-                byteui::theme::icon_size::row(),
-                tokens.tab_active_border
-            ),
-            text(title.to_string())
-                .size(byteui::theme::font::title())
-                .color(tokens.tab_active_border),
-        ]
-        .spacing(8)
-        .height(Length::Fixed(byteui::theme::geometry::tab_button_size()))
-        .align_y(iced::Alignment::Center);
-        let head: El<'a, Msg> = match actions {
-            Some(actions) => row![head, iced_widget::space::horizontal(), actions]
-                .align_y(iced::Alignment::Center)
-                .into(),
-            None => head.into(),
-        };
-        column![head].spacing(4).into()
+        byteui::layout::panel_heading::PanelHeading::new(icon, title.to_string())
+            .actions(actions)
+            .into_element()
     }
     fn list_collapse_button(&self, collapse: String, expand: String) -> El<'a, Msg> {
         use byteui::interaction::icons::{self, IconKind};

@@ -394,7 +394,9 @@ impl PanelDisplay<Msg> for UsagePanel {
         ]
         .spacing(8)
         .align_y(iced::Alignment::Center);
-        container(column![head]).width(Length::Fill).into()
+        container(column![head, byteui::layout::divider::horizontal()].spacing(4))
+            .width(Length::Fill)
+            .into()
     }
 
     fn list_collapse_button<'a>(
