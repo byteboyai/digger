@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key>
-  <string>Digger</string>
+  <string>Digger AI Creator</string>
   <key>CFBundleDisplayName</key>
-  <string>Digger</string>
+  <string>Digger AI Creator</string>
   <key>CFBundleIdentifier</key>
   <string>ai.byteboy.digger</string>
   <key>CFBundleVersion</key>

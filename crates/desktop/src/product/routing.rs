@@ -295,7 +295,7 @@ pub(crate) fn top_bar_slots<'a>(
     let dim = tokens.dim;
     let title = row![
         icons::view(IconKind::Home, icon_size::home(), dim),
-        text("Digger").size(font::body()).color(dim),
+        text("Digger AI Creator").size(font::body()).color(dim),
     ]
     .spacing(6)
     .align_y(iced::Alignment::Center);

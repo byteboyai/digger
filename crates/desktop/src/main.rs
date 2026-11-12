@@ -27,9 +27,9 @@ fn view(shell: &ProductShell, id: window::Id) -> Element<'_, Msg> {
 
 fn title(shell: &ProductShell, id: window::Id) -> String {
     if shell.is_settings_window(id) {
-        "Digger Settings".to_owned()
+        "Digger AI Creator Settings".to_owned()
     } else {
-        "Digger".to_owned()
+        "Digger AI Creator".to_owned()
     }
 }
 

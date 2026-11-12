@@ -4141,7 +4141,9 @@ impl Product<Msg> for ProductShell {
                     .store(agent_blocked, std::sync::atomic::Ordering::Relaxed);
 
                 if self.closing {
-                    let mut body = column![text("正在关闭 Digger…")].spacing(16).padding(20);
+                    let mut body = column![text("正在关闭 Digger AI Creator…")]
+                        .spacing(16)
+                        .padding(20);
                     if let Some(error) = &self.shutdown_error {
                         body = body
                             .push(text(error))

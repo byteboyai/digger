@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds crates/desktop (bin: digger) + diggerd + digger-hook + digger-mcp and wraps them
-# into a Digger.app bundle using crates/desktop/packaging/macos/Info.plist.
+# into a Digger AI Creator.app bundle using crates/desktop/packaging/macos/Info.plist.
 #
 # S6a: Digger now ships with its own daemon (diggerd) and hook binary
 # (digger-hook) and its MCP server (digger-mcp), mirroring Dozer's siblings. All four
@@ -22,7 +22,7 @@ esac
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PACKAGING_DIR="$ROOT_DIR/crates/desktop/packaging/macos"
-APP_NAME="Digger"
+APP_NAME="Digger AI Creator"
 BIN_NAME="digger"
 
 # S6a: build all three binaries in one cargo invocation.

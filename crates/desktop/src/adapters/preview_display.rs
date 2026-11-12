@@ -113,7 +113,7 @@ impl PanelDisplay<Msg> for PreviewDisplay<'_> {
     }
 
     fn product_name(&self) -> &str {
-        "Digger"
+        "Digger AI Creator"
     }
 
     fn render_text(&self, text: &dozer_model::LocalizedText) -> String {
@@ -468,7 +468,7 @@ mod tests {
     #[test]
     fn the_product_is_named_digger_and_the_error_text_falls_back_to_english() {
         let d = display();
-        assert_eq!(d.product_name(), "Digger");
+        assert_eq!(d.product_name(), "Digger AI Creator");
         let text = dozer_model::LocalizedText::literal("dozer.preview_panel", "Nope");
         assert_eq!(d.render_text(&text), "Nope");
     }

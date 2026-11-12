@@ -42,7 +42,7 @@ pub struct ProjectPanel {
 const CARD_OPTIONS: dozer_panel_project::view::CardOptions<'static> =
     dozer_panel_project::view::CardOptions {
         agent_history: false,
-        product: "Digger",
+        product: "Digger AI Creator",
     };
 
 /// 转录占位:Digger 没有 agent 转录,任何调用都是 `Unavailable`(库的 `RepairProject`
