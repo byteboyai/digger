@@ -407,7 +407,7 @@ impl dozer_panel_todo::adapter::PanelDisplay for TodoDisplay {
     }
 
     fn header_padding(&self) -> Padding {
-        Padding::from([8.0, 20.0])
+        Padding::new(8.0 * byteui::theme::icon_size::scale())
     }
 
     fn tab_divider<'a, M: 'a>(
