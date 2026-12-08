@@ -468,7 +468,7 @@ impl From<crate::adapters::usage_native::Probe> for Seen {
     }
 }
 
-/// 用量原生头部的高度(`product.rs` 的 `USAGE_HEADER_HEIGHT` 的字面量副本:那个值是估值,校准它时这里要一起改)。
+/// 用量原生头部的高度(`product/panels.rs` 的 `USAGE_HEADER_HEIGHT` 的字面量副本:那个值是估值,校准它时这里要一起改)。
 const USAGE_HEADER: f64 = 80.0;
 
 /// 用量图表 webview 的期望矩形 (x, y, w, h)。只用字面量和算术。

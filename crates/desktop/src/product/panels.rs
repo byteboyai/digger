@@ -1,0 +1,531 @@
+//! 用量、待办、会话、群聊、浏览器面板的处理与视图。
+
+use super::*;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) struct ConversationSearchFocusProbe(pub(super) i64);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) struct BrowserFocusProbe(pub(super) i64);
+
+/// 应用面板自己的头部(返回按钮 + 应用 id + 状态)的高度:原生应用 webview 摆在它下面。
+/// 用量面板自己的原生头部(标题 + 加载态)的高度:图表 webview 摆在它下面。
+pub(super) const USAGE_HEADER_HEIGHT: f32 = 80.0;
+
+impl ProductShell {
+    /// 生命周期自检用:注入一行样例用量数据(不经后台身份路由)。
+    pub(crate) fn seed_usage_sample(&mut self) {
+        self.usage.seed_sample();
+    }
+
+    pub(crate) fn clear_usage_sample(&mut self) {
+        self.usage.seed_empty_sample();
+    }
+
+    /// 用量面板此刻的三态(唯一判断,见 [`UsageLayout`])。
+    pub(crate) fn usage_layout(&self) -> UsageLayout {
+        if !self.usage.has_agent_filter() {
+            return UsageLayout::ContentOnly;
+        }
+        if self.pane_collapsed(&shell::usage_id()) {
+            UsageLayout::Collapsed
+        } else {
+            UsageLayout::Paired
+        }
+    }
+
+    /// 把用量面板的作用域切到当前项目路径(查询口径与 Dozer 一致:守护进程的
+    /// transcripts 存储按项目 cwd 过滤)。面板可见时按新项目立即拉一次;
+    /// 关闭全部项目时清空面板,不留旧项目的行。
+    pub(super) fn sync_usage_scope(&mut self) {
+        let project = self.projects.current_project().cloned();
+        match &project {
+            Some(p) => self.usage.set_scope(Some(PathBuf::from(&p.path))),
+            None => self.usage.set_scope(None),
+        }
+        if project.is_some() && self.panel_visible(&shell::usage_id()) {
+            self.usage.activate();
+        }
+    }
+
+    /// Digger 一期无 Toast:把库的 outbox 提示落地到 stderr,不静默吞掉。
+    fn drain_usage_notices(&mut self) {
+        for (level, text) in self.usage.take_notices() {
+            eprintln!("digger: usage 面板/{level}: {text}"); // cli-output
+        }
+    }
+
+    pub(super) fn usage_view(&self, area: &BodyArea) -> Element<'_, Msg> {
+        let tokens = color::current();
+        let body: Element<'_, Msg> = match self.usage_layout() {
+            UsageLayout::ContentOnly => self
+                .usage
+                .content_view(self.pane_collapsed(&shell::usage_id())),
+            UsageLayout::Collapsed => self.usage.content_view(true),
+            // 列表是配对的第一块;"内容在前还是列表在前"由骨架按镜像算好,`pair_view` 直接读。
+            UsageLayout::Paired => pair_view(
+                area,
+                self.usage.list_view(),
+                self.usage.content_view(false),
+                Msg::Shell(ShellMsg::DividerPress(Divider::Pair(area.side))),
+                tokens.bg,
+                tokens.panel,
+            ),
+        };
+        container(body)
+            .padding(0)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
+    }
+
+    pub(super) fn conversations_view(&self, area: &BodyArea) -> Element<'_, Msg> {
+        self.conversations
+            .view(self.projects.current_project(), area, &self.agent.shell)
+    }
+
+    pub(super) fn todo_view<'a>(&'a self, area: &BodyArea) -> Element<'a, Msg> {
+        let tokens = color::current();
+        let collapsed = self.pane_collapsed(&shell::todo_id());
+        let (list, content) = self.todo.panes(collapsed);
+        let body: Element<'_, Msg> = if collapsed {
+            content
+        } else {
+            pair_view(
+                area,
+                list,
+                content,
+                Msg::Shell(ShellMsg::DividerPress(Divider::Pair(area.side))),
+                tokens.bg,
+                tokens.panel,
+            )
+        };
+        container(body)
+            .padding(0)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
+    }
+
+    pub(super) fn activate_conversations_panel(&mut self) -> Task<Msg> {
+        let Some(project) = self.projects.current_project().cloned() else {
+            return Task::none();
+        };
+        self.conversations.ensure_state(&project);
+        if self.agent.shell.status == crate::adapters::agent::Status::Ready {
+            self.conversations.activate(&project)
+        } else {
+            Task::none()
+        }
+    }
+
+    pub(super) fn activate_group_chat_panel(&mut self) -> Task<Msg> {
+        let Some(project) = self.projects.current_project().cloned() else {
+            self.group_chat.set_focus(None);
+            return Task::none();
+        };
+        self.group_chat
+            .activate(&project, std::time::Instant::now())
+    }
+
+    /// 把待办面板切到当前项目;面板可见时立即拉一次列表与分类。
+    pub(super) fn activate_todo_panel(&mut self) {
+        let project = self.projects.current_project().cloned();
+        self.todo.set_project(project.as_ref().map(|p| p.id));
+        if self.panel_visible(&shell::todo_id())
+            && let Some(project) = project
+        {
+            self.todo.activate(Some(PathBuf::from(project.path)));
+        }
+    }
+
+    pub(super) fn conversation_search_project(&self) -> Option<i64> {
+        (self.panel_visible(&shell::conversations_id())
+            && !self.pane_collapsed(&shell::conversations_id())
+            && self.agent.shell.status == crate::adapters::agent::Status::Ready
+            && !self.closing)
+            .then(|| self.projects.current_project_id())
+            .flatten()
+    }
+
+    /// 浏览器面板此刻可见(没收起、没被放大的另一侧盖住)时,它所属的当前项目;否则 `None`。
+    pub(super) fn browser_project(&self) -> Option<i64> {
+        (self.panel_visible(&shell::browser_id())
+            && !self.pane_collapsed(&shell::browser_id())
+            && !self.closing)
+            .then(|| self.projects.current_project_id())
+            .flatten()
+    }
+
+    fn run_conversation_requests(&mut self) -> Task<Msg> {
+        #[cfg(target_os = "macos")]
+        let mut tasks = vec![];
+        for (pid, request) in self.conversations.take_requests() {
+            if self.conversation_search_project() != Some(pid)
+                || self.conversations.state(pid).is_none()
+            {
+                continue;
+            }
+            match request {
+                dozer_panel_conversations::adapter::ConversationsRequest::ShowAgentFilter {
+                    at,
+                    current,
+                    present,
+                } => {
+                    #[cfg(target_os = "macos")]
+                    {
+                        let items = crate::adapters::native_menu::conversation_filter_items(
+                            pid, current, &present,
+                        );
+                        tasks.push(crate::adapters::native_menu::show_task(
+                            self.window,
+                            items,
+                            at,
+                            false,
+                        ));
+                    }
+                    #[cfg(not(target_os = "macos"))]
+                    {
+                        let _ = (at, current, present);
+                        self.show_iced_conversation_filter(pid);
+                    }
+                }
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            Task::batch(tasks)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Task::none()
+        }
+    }
+
+    #[cfg(any(not(target_os = "macos"), test))]
+    pub(super) fn show_iced_conversation_filter(&mut self, pid: i64) {
+        self.dismiss_agent_overflow();
+        self.agent.close_picker();
+        if let Some(state) = self.agent.states.get_mut(&pid) {
+            // A previous overflow can already have dismissed the product picker.
+            state.agent_picker_open = false;
+        }
+        self.conversations.open_agent_filter(pid);
+    }
+
+    /// iced 内的模态/浮层打开时聊天页停放并隐藏(原生菜单不算,它是独立窗口)。
+    pub(super) fn chat_overlay_open(&self) -> bool {
+        self.preview_overlay_open()
+            || self.agent.overlay_is_open()
+            || self
+                .group_chat
+                .state(self.projects.current_project_id().unwrap_or_default())
+                .is_some_and(|s| s.new_group_dialog_open())
+            || self.projects.current_project().is_some_and(|p| {
+                self.agent
+                    .states
+                    .get(&p.id)
+                    .is_some_and(|s| s.pending_close_tab.is_some())
+            })
+    }
+
+    /// Review also yields to Agent and Conversations overlays.
+    pub(super) fn review_overlay_open(&self) -> bool {
+        self.preview_overlay_open()
+            || self.agent.overlay_is_open()
+            || self
+                .group_chat
+                .state(self.projects.current_project_id().unwrap_or_default())
+                .is_some_and(|s| s.new_group_dialog_open())
+            || self.projects.current_project().is_some_and(|p| {
+                self.conversations
+                    .state(p.id)
+                    .is_some_and(|s| s.agent_picker_open())
+                    || self
+                        .agent
+                        .states
+                        .get(&p.id)
+                        .is_some_and(|s| s.pending_close_tab.is_some())
+            })
+    }
+
+    pub fn usage_ready(&self) -> bool {
+        self.usage.native.is_ready()
+    }
+
+    pub fn usage_last_probe(&self) -> Option<crate::adapters::usage_native::Probe> {
+        self.usage.native.last_probe()
+    }
+
+    pub fn usage_probe(&self, id: window::Id) -> Task<Msg> {
+        self.usage.native.probe(id).map(Msg::NativeUsage)
+    }
+
+    pub(super) fn on_usage(&mut self, m: dozer_panel_usage::Message) -> Task<Msg> {
+        // 库的 `update` 对这两条是 `unreachable!`(它们必须由宿主拦截):折叠转给骨架,悬停无事可做。
+        match m {
+            dozer_panel_usage::Message::ToggleListCollapse => {
+                return self.on_shell(ShellMsg::TogglePane(shell::usage_id()));
+            }
+            dozer_panel_usage::Message::CollapseHover(_) => return Task::none(),
+            m => self.usage.update(m),
+        }
+        self.drain_usage_notices();
+        Task::none()
+    }
+
+    pub(super) fn on_usage_result(
+        &mut self,
+        result: crate::adapters::usage::UsageResult,
+    ) -> Task<Msg> {
+        // 旧 scope / 旧 epoch 的回包在这里被丢弃,不触碰 rows / loading /
+        // 通知,也不进入共享 update。
+        if self.usage.apply_result(result) {
+            self.drain_usage_notices();
+        }
+        Task::none()
+    }
+
+    pub(super) fn on_conversations(
+        &mut self,
+        pid: i64,
+        message: dozer_panel_conversations::Message,
+    ) -> Task<Msg> {
+        let pid = message.result_project().unwrap_or(pid);
+        let project = self
+            .projects
+            .open_ids()
+            .contains(&pid)
+            .then(|| self.projects.project_by_id(pid))
+            .flatten();
+        let task = self.conversations.update(pid, message, project.as_ref());
+        let requests = self.run_conversation_requests();
+        Task::batch([task, requests])
+    }
+
+    pub(super) fn on_conversations_search_edit(
+        &mut self,
+        pid: i64,
+        edit: crate::adapters::conversations_search_menu::SearchEdit,
+    ) -> Task<Msg> {
+        let project = self
+            .projects
+            .open_ids()
+            .contains(&pid)
+            .then(|| self.projects.project_by_id(pid))
+            .flatten();
+        self.conversations.search_edit(pid, edit, project.as_ref())
+    }
+
+    pub(super) fn on_conversations_import(
+        &mut self,
+        pid: i64,
+        event: crate::adapters::conversations_import::ImportEvent,
+    ) -> Task<Msg> {
+        if matches!(
+            event,
+            crate::adapters::conversations_import::ImportEvent::Start
+        ) && self.projects.current_project_id() != Some(pid)
+        {
+            return Task::none();
+        }
+        let project = self
+            .projects
+            .open_ids()
+            .contains(&pid)
+            .then(|| self.projects.project_by_id(pid))
+            .flatten();
+        self.conversations.update_import(
+            pid,
+            event,
+            project.as_ref(),
+            self.agent.shell.status == crate::adapters::agent::Status::Ready,
+            self.closing,
+        )
+    }
+
+    pub(super) fn on_conversation_search_focus_frame(&mut self, pid: i64) -> Task<Msg> {
+        if self.conversation_search_project() != Some(pid)
+            || self.conversations.state(pid).is_none()
+        {
+            return Task::none();
+        }
+        let token = self
+            .conversations
+            .state(pid)
+            .unwrap()
+            .requests
+            .begin(Some(pid), "host-search-focus");
+        iced::widget::operation::is_focused(
+            dozer_panel_conversations::view::conversation_search_field_id(),
+        )
+        .map(move |focused| Msg::ConversationSearchFocused(pid, token.clone(), focused))
+    }
+
+    pub(super) fn on_conversation_search_focused(
+        &mut self,
+        pid: i64,
+        token: bytehost_core::request::RequestToken,
+        focused: bool,
+    ) -> Task<Msg> {
+        let active = self.conversation_search_project();
+        self.conversations.reset_inactive_focus(active);
+        if active == Some(pid)
+            && self.projects.open_ids().contains(&pid)
+            && self
+                .conversations
+                .state(pid)
+                .is_some_and(|state| state.requests.accepts(&token))
+        {
+            self.conversations.set_search_focused(pid, focused);
+        }
+        Task::none()
+    }
+
+    pub(super) fn on_group_chat(&mut self, message: dozer_panel_group_chat::Message) -> Task<Msg> {
+        if matches!(
+            message,
+            dozer_panel_group_chat::Message::NewGroupDialogToggle(_)
+        ) {
+            self.agent.close_picker();
+        }
+        let open = self.projects.open_ids().to_vec();
+        self.group_chat.update(message, |pid| open.contains(&pid))
+    }
+
+    pub(super) fn on_group_chat_native(
+        &mut self,
+        event: crate::adapters::group_chat_native::Event,
+    ) -> Task<Msg> {
+        let (task, show_todo) = self.group_chat.update_native(event);
+        if show_todo {
+            return Task::batch([task, self.on_shell(ShellMsg::ShowPanel(shell::todo_id()))]);
+        }
+        task
+    }
+
+    pub(super) fn on_group_chat_tick(&mut self) -> Task<Msg> {
+        self.group_chat.tick(
+            std::time::Instant::now(),
+            self.panel_visible(&shell::group_chat_id()),
+        );
+        Task::none()
+    }
+
+    pub(super) fn on_todo(&mut self, message: dozer_panel_todo::Message) -> Task<Msg> {
+        for effect in self.todo.update(message) {
+            match effect {
+                crate::adapters::todo::TodoEffect::ToggleListCollapse => {
+                    return self.on_shell(ShellMsg::TogglePane(shell::todo_id()));
+                }
+                crate::adapters::todo::TodoEffect::AssignAgent { todo_id, agent } => {
+                    self.todo.assign_agent(todo_id, agent);
+                }
+            }
+        }
+        for (level, text) in self.todo.take_notices() {
+            eprintln!("digger: todo 面板/{level}: {text}"); // cli-output
+        }
+        for text in self.todo.take_diagnostics() {
+            eprintln!("digger: todo 面板诊断: {text}"); // cli-output
+        }
+        Task::none()
+    }
+
+    pub(super) fn on_native_todo(
+        &mut self,
+        event: crate::adapters::todo_native::Event,
+    ) -> Task<Msg> {
+        let Some(event) = self.todo.native.update(event) else {
+            return Task::none();
+        };
+        for effect in self.todo.handle_webview_event(event) {
+            match effect {
+                crate::adapters::todo::TodoEffect::ToggleListCollapse => {
+                    return self.on_shell(ShellMsg::TogglePane(shell::todo_id()));
+                }
+                crate::adapters::todo::TodoEffect::AssignAgent { todo_id, agent } => {
+                    self.todo.assign_agent(todo_id, agent);
+                }
+            }
+        }
+        self.sync_native()
+    }
+
+    pub(super) fn on_browser(
+        &mut self,
+        pid: i64,
+        message: dozer_panel_browser::Message,
+    ) -> Task<Msg> {
+        let pid = message.result_project().unwrap_or(pid);
+        let project = self
+            .projects
+            .open_ids()
+            .contains(&pid)
+            .then(|| self.projects.project_by_id(pid))
+            .flatten();
+        let task = self.browser.update(pid, message, project.as_ref());
+        Task::batch([task, self.sync_native()])
+    }
+
+    pub(super) fn on_browser_native(
+        &mut self,
+        event: crate::adapters::browser_native::Event,
+    ) -> Task<Msg> {
+        let projects = &self.projects;
+        let task = self.browser.update_native(event, |pid| {
+            projects
+                .open_ids()
+                .contains(&pid)
+                .then(|| projects.project_by_id(pid))
+                .flatten()
+        });
+        Task::batch([task, self.sync_native()])
+    }
+
+    pub(super) fn on_browser_find_shortcut(&mut self) -> Task<Msg> {
+        if let Some(pid) = self.browser_project() {
+            self.browser.open_find(pid);
+        }
+        self.sync_native()
+    }
+
+    pub(super) fn on_browser_addr_edit(
+        &mut self,
+        pid: i64,
+        edit: crate::adapters::browser_addr_menu::AddrEdit,
+    ) -> Task<Msg> {
+        let project = self
+            .projects
+            .open_ids()
+            .contains(&pid)
+            .then(|| self.projects.project_by_id(pid))
+            .flatten();
+        let task = self.browser.addr_edit(pid, edit, project.as_ref());
+        Task::batch([task, self.sync_native()])
+    }
+
+    pub(super) fn on_browser_focus_frame(&mut self, pid: i64) -> Task<Msg> {
+        if self.browser_project() != Some(pid) {
+            return Task::none();
+        }
+        // 同一个 16ms 探针顺带检查"导航迟迟没有开始"(池只在这里被问,面板不可见时不问)。
+        self.browser.native.poll_stalled();
+        self.browser.focus_frame(pid)
+    }
+
+    pub(super) fn on_browser_addr_focused(
+        &mut self,
+        pid: i64,
+        token: bytehost_core::request::RequestToken,
+        focused: bool,
+    ) -> Task<Msg> {
+        let active = self.browser_project();
+        self.browser.reset_inactive_focus(active);
+        if active == Some(pid) && self.projects.open_ids().contains(&pid) {
+            self.browser.on_addr_focused(pid, token, focused)
+        } else {
+            Task::none()
+        }
+    }
+}
