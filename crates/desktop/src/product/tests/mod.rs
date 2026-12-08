@@ -4,6 +4,7 @@ use super::*;
 /// 的断言必须读它,否则代码搬进子模块后断言会变成空检查。
 const PRODUCTION_SOURCES: &[(&str, &str)] = &[
     ("product.rs", include_str!("../../product.rs")),
+    ("settings.rs", include_str!("../settings.rs")),
     ("routing.rs", include_str!("../routing.rs")),
     ("subscriptions.rs", include_str!("../subscriptions.rs")),
 ];
