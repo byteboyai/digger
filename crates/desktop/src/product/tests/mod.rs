@@ -5,6 +5,7 @@ use super::*;
 const PRODUCTION_SOURCES: &[(&str, &str)] = &[
     ("product.rs", include_str!("../../product.rs")),
     ("settings.rs", include_str!("../settings.rs")),
+    ("agent.rs", include_str!("../agent.rs")),
     ("routing.rs", include_str!("../routing.rs")),
     ("subscriptions.rs", include_str!("../subscriptions.rs")),
 ];
@@ -1150,12 +1151,10 @@ fn the_preview_overflow_toggle_is_intercepted_into_a_native_menu_on_macos() {
 fn the_agent_overflow_toggle_is_intercepted_into_a_native_menu_on_macos() {
     // 与预览页签的溢出下拉同口径:macOS 一律走原生菜单。选中走 `SelectTabNoDrag`:从菜单选的
     // 不是"按下页签",不能武装拖拽(菜单吞掉了鼠标松开事件,拖拽会一直挂着)。
-    let source = include_str!("../../product.rs");
-    let start = source
-        .find("Msg::Agent(pid, m) => {")
-        .expect("找不到 Msg::Agent 分支");
+    let source = include_str!("../agent.rs");
+    let start = source.find("fn on_agent(").expect("找不到 Msg::Agent 分支");
     let rest = &source[start..];
-    let end = rest.find("Msg::AgentRestored").expect("找不到下一分支");
+    let end = rest.find("fn on_agent_restored(").expect("找不到下一分支");
     let arm = &rest[..end];
     assert!(arm.contains("OverflowToggle"));
     assert!(arm.contains("show_native_agent_overflow"));
