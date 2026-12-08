@@ -12,6 +12,7 @@
 //! 面板区域 = 整块 webview 矩形(顶栏高度留给产品壳,这里不画)。
 
 #[path = "../src/adapters/preview_native/mod.rs"]
+#[allow(dead_code)] // 示例只用到宿主的一部分
 mod preview_native;
 
 use std::path::PathBuf;

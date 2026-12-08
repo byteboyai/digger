@@ -8,7 +8,6 @@ pub mod agent_hooks;
 pub mod agent_ime;
 // 键位转换由 S6d-2 的终端输入接线消费(S6d-2 Task 5 待输入法探针结果)。
 pub mod agent_display;
-#[allow(dead_code)]
 pub mod agent_keys;
 pub mod agent_layout;
 pub mod agent_tabs;

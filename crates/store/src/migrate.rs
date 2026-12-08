@@ -12,7 +12,7 @@
 
 use dozer_services::{ServiceError, ServiceErrorKind};
 use rusqlite::{Connection, TransactionBehavior};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 迁移结果的格式版本。表结构或核对规则变化时递增。
@@ -917,7 +917,7 @@ mod tests {
         let Ok(root) = std::env::var("DIGGER_TEST_PROJECT_CRASH_ROOT") else {
             return;
         };
-        let root = PathBuf::from(root);
+        let root = std::path::PathBuf::from(root);
         migrate_legacy_projects(&root.join("projects.db"), &root.join("digger.db")).unwrap();
         panic!("failpoint was not reached");
     }

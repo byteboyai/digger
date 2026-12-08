@@ -15,7 +15,6 @@
 //! 用 `project_id` 做一次迟到消息过滤:项目对不上就整条丢弃,不 panic。
 //!
 //! 产品壳接线见 `product.rs`(`sync_native` / `body` / `Msg::Preview`)。
-#![allow(dead_code)]
 
 use std::path::PathBuf;
 use std::sync::Arc;

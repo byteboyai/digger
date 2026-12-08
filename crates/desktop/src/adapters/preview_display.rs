@@ -15,8 +15,6 @@
 //!   `font::body()` 与 `geometry::*` 取出的已经是含全局缩放的逻辑像素,
 //!   再乘一次会与渲染侧的真实宽度错位。
 
-#![allow(dead_code)] // Task 8 才会把 `PreviewDisplay` 交给库的 `view::pane`。
-
 use std::path::PathBuf;
 
 use bytehost_chrome::ShellMsg;

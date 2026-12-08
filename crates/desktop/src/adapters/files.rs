@@ -136,7 +136,6 @@ impl FilesPanel {
     }
 
     /// 每帧写回窗口尺寸与光标位置(库画拖拽胶囊时读)。Task 8 接每帧探针。
-    #[allow(dead_code)]
     pub fn set_window_probe(&mut self, size: (f32, f32), cursor: (f32, f32)) {
         self.window.size = size;
         self.window.cursor = cursor;

@@ -277,7 +277,6 @@ impl AgentPanel {
     }
 
     /// 测试/嵌入:显式注入服务与 hook 安装器。
-    #[allow(dead_code)] // S6d-2 测试注入;产品路径走 `new`。
     pub fn with_services(svc: Arc<dyn SessionService>, hooks: Arc<dyn HookInstaller>) -> Self {
         let mut panel = Self::new();
         panel.svc = svc;
@@ -286,7 +285,6 @@ impl AgentPanel {
     }
 
     /// 测试/嵌入:显式注入服务、hook 安装器与共享警告队列。
-    #[allow(dead_code)]
     pub fn with_hooks(
         svc: Arc<dyn SessionService>,
         hooks: Arc<dyn HookInstaller>,

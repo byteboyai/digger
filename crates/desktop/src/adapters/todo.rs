@@ -37,7 +37,6 @@ pub struct TodoPanel {
     current: Option<i64>,
     service: Arc<dyn TodoService>,
     /// 指派 agent 走 `Client` 固有方法(Task 5);先保留,避免到 Task 5 再改构造签名。
-    #[allow(dead_code)]
     client: dozer_client::Client,
     handle: Option<tokio::runtime::Handle>,
     tx: tokio::sync::mpsc::UnboundedSender<Message>,

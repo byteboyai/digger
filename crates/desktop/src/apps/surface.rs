@@ -12,16 +12,12 @@
 //! 与 Dozer 的关系:同一套共享 builder;Dozer 目前从自己的 `runtime.rs` 调,Task 16 后新代码
 //! 一律走这里(共享层),不再各写一份受限初始化。
 //!
-//! **为什么带 `#![allow(dead_code)]`**:计划 Task 16 只做机制——`AppSurfaces` 的创建/销毁/换代/
-//! 待创建地址全部就绪并有表格测试,但一期的 Digger 还没有应用视口(布局尚不渲染分栏,
-//! `PanelMeta.surfaces` 为空),所以 `open_pending`/`open_error` 等尚无生产调用点。这不是死代码,
-//! 是等视口接入后立即使用的接缝;视口落地时应移除本 allow 并加真实用例。
-#![allow(dead_code)]
+//! **尚未接入视口**:`AppSurfaces` 的创建/销毁/换代/待创建地址已有表格测试,但一期的 Digger
+//! 还没有应用视口(`PanelMeta.surfaces` 为空),`open_pending`/`open_error` 等尚无生产调用点。
 
 use std::collections::HashMap;
 
 use bytehost_core::{LogicalRect, SurfaceSlot};
-use bytehost_desktop::app_webview::AppSurfaceIpc;
 
 /// 一个已打开应用 Surface 的内存登记。**地址不入任何持久状态**(仅随 webview 存活)。
 #[derive(Debug, Clone, PartialEq)]
@@ -258,17 +254,6 @@ impl AppSurfaces {
     }
 }
 
-/// 从一条通过 nonce 白名单的上行 IPC 得出一句可读诊断(不进日志细节;仅用于状态/可见错误)。
-pub fn ipc_label(ipc: AppSurfaceIpc) -> &'static str {
-    match ipc {
-        AppSurfaceIpc::Focus => "focus",
-        AppSurfaceIpc::MouseUp => "mouseup",
-        AppSurfaceIpc::ZoomIn => "zoom_in",
-        AppSurfaceIpc::ZoomOut => "zoom_out",
-        AppSurfaceIpc::ZoomReset => "zoom_reset",
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -399,19 +384,6 @@ mod tests {
         let _ = s.open("b", "ub".into(), rect(1.0, 1.0));
         assert_ne!(s.slot_of("a"), s.slot_of("b"));
         assert_eq!(s.len(), 2);
-    }
-
-    #[test]
-    fn ipc_labels_cover_every_whitelisted_verb() {
-        for (ipc, label) in [
-            (AppSurfaceIpc::Focus, "focus"),
-            (AppSurfaceIpc::MouseUp, "mouseup"),
-            (AppSurfaceIpc::ZoomIn, "zoom_in"),
-            (AppSurfaceIpc::ZoomOut, "zoom_out"),
-            (AppSurfaceIpc::ZoomReset, "zoom_reset"),
-        ] {
-            assert_eq!(ipc_label(ipc), label);
-        }
     }
 
     #[test]

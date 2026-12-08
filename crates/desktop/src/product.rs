@@ -225,6 +225,8 @@ pub struct ProductShell {
     window_minimized: bool,
     animation_focused: bool,
     window_state_request: u64,
+    /// 只有测试读它。
+    #[cfg(test)]
     catalog: PanelCatalog,
     /// 窗口骨架状态(布局、选中、收起、放大、尺寸……)。
     shell: ShellModel,
@@ -424,6 +426,7 @@ impl ProductShell {
             window_minimized: false,
             animation_focused: true,
             window_state_request: 0,
+            #[cfg(test)]
             catalog,
             shell: model,
             shell_path,

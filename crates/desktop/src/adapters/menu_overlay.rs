@@ -36,7 +36,6 @@ impl<M> MenuOverlay<M> {
 
 /// 菜单外形尺寸:宽恒为 `menu_item_width`(与 Dozer 常宽菜单一致),高按条目数估算(分隔线只占一条),
 /// 供 [`MenuAnchor::clamped`] 用。
-#[allow(dead_code)] // 保留给需要预先量尺寸的调用方;菜单视图走 byteui 的 `rows_size`。
 pub fn menu_size<M>(items: &[dozer_panel_files::menu::MenuItem<M>]) -> (f32, f32) {
     let rows: Vec<byteui::interaction::menu::OverlayRow<()>> = items
         .iter()

@@ -974,31 +974,6 @@ fn agent_cache_dir(kind: &'static str, repo: &Path) -> PathBuf {
     }
 }
 
-/// 项目的 git 快照:`(当前分支, 是否有改动, 去重后的 remote URL 列表)`。不是仓库时 `(None, false, [])`。
-#[cfg(test)]
-fn git_snapshot(repo_path: &Path) -> (Option<String>, bool, Vec<String>) {
-    let repo = bytegit::Repo::discover_workdir(repo_path).ok();
-    let branch = repo
-        .as_ref()
-        .and_then(|repo| repo.head().ok())
-        .and_then(|head| head.branch);
-    let dirty = repo.as_ref().is_some_and(|repo| {
-        repo.is_dirty(bytegit::StatusOptions::default())
-            .unwrap_or(false)
-    });
-    let remotes = bytegit::Repo::discover(repo_path)
-        .and_then(|repo| repo.remotes())
-        .unwrap_or_default();
-    let mut seen = std::collections::HashSet::new();
-    let mut urls = Vec::new();
-    for remote in remotes {
-        if seen.insert(remote.url.clone()) {
-            urls.push(remote.url);
-        }
-    }
-    (branch, dirty, urls)
-}
-
 impl PanelDisplay<Msg> for ProjectPanel {
     fn wrap(&self, message: ProjectMessage) -> Msg {
         // 库消息不带项目 id(除了 `AsyncResult` 的回包 token);产品分支按当前聚焦项目路由,

@@ -188,7 +188,6 @@ impl ProjectsState {
     }
 
     /// 当前项目 id(只读)。依赖 `project_id` 的面板(S3b 的 todo)从这里取。
-    #[allow(dead_code)] // 第一个调用方是 S3b 的 todo 面板;在此之前只有测试用它
     pub fn current_project_id(&self) -> Option<i64> {
         self.current_project().map(|p| p.id)
     }
@@ -225,7 +224,6 @@ impl ProjectsState {
 
     /// 此刻是否有顶栏可交互控件被悬停。原生拖窗覆写读的是进程级原子量(由 [`Self::set_hovered`] 维护),
     /// 这个读取器给测试用。
-    #[allow(dead_code)] // 只有测试读它
     pub fn topbar_control_hovered(&self) -> bool {
         self.hovered.is_some()
     }
@@ -462,7 +460,6 @@ impl ProjectsState {
 
     /// 测试用:直接开页签(`Opened` 的后续步骤是异步任务,单元测试跑不到)。
     #[cfg(test)]
-    #[allow(dead_code)] // 只在测试里调用
     pub fn open_tab_for_test(&mut self, id: i64) {
         self.tabs.open_tab(id);
         self.save_tabs();
@@ -470,7 +467,6 @@ impl ProjectsState {
 
     /// 测试用:`open_tab` 会顺带把新页签变成当前;要单独摆布"当前项目"时用它。
     #[cfg(test)]
-    #[allow(dead_code)] // 只在测试里调用
     pub fn add_tab_for_test(&mut self, id: i64) {
         self.tabs.add_tab(id);
         self.save_tabs();

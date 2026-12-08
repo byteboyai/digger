@@ -16,7 +16,7 @@
 //! 与 Dozer 不同:Dozer 的队列只在内存里(它的重启不复活已删数据这一条靠运行时目录语义),Digger
 //! 明确要求"退出重启后可恢复",所以这里在内存队列外再加一层落盘台账。
 //!
-//! **为什么带 `#![allow(dead_code)]`**:一期 Digger 尚无应用视口,`remove_app_data_store` 的真实调用
+//! **尚未接入视口**:一期 Digger 尚无应用视口,`remove_app_data_store` 的真实调用
 //! 需要窗口线程 + 事件循环(与 Task 16 Surface 创建同一约束),归入 Task 17 的真人验收项;本模块的
 //! 决策逻辑(排队/完成/重试/失败/重启恢复)全部有表格测试,等在窗口线程里驱动。
 
@@ -124,7 +124,6 @@ impl StoreCleanup {
     ///
     /// `webview_in_pool` 由组合根按"该应用是否还有 Surface"回答;只有离池的才会被取出。
     /// 返回 `Vec<(app_id, [u8;16])>`:存储标识由 [`data_store_identifier`] 确定性派生(与创建时一致)。
-    #[allow(dead_code)]
     pub fn take_ready(
         &mut self,
         now: std::time::Instant,
@@ -141,31 +140,26 @@ impl StoreCleanup {
     }
 
     /// 下一次该醒来重试的时刻(没有待重试则 `None`);组合根据此挂一个延后任务。
-    #[allow(dead_code)]
     pub fn next_wake(&self, now: std::time::Instant) -> Option<std::time::Duration> {
         self.queue.next_wake(now)
     }
 
     /// 是否仍欠某应用的清除(任何状态)。
-    #[allow(dead_code)]
     pub fn is_pending(&self, app_id: &str) -> bool {
         self.ledger.is_pending(app_id)
     }
 
     /// 当前状态(`None` = 不欠清除)。
-    #[allow(dead_code)]
     pub fn state(&self, app_id: &str) -> Option<&CleanupState> {
         self.ledger.state(app_id)
     }
 
     /// 终态失败的应用及原因(设置页展示:重装后可能仍看到旧数据)。
-    #[allow(dead_code)]
     pub fn failures(&self) -> Vec<(&str, &str)> {
         self.ledger.failed()
     }
 
     /// 仍在自动重试/待驱动的应用数(诊断/测试)。
-    #[allow(dead_code)]
     pub fn pending_count(&self) -> usize {
         self.ledger.pending().len()
     }

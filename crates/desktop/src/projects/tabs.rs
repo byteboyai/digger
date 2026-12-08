@@ -51,7 +51,6 @@ impl ProjectTabs {
 
     /// 加一个页签但**不**把它变成当前(当前页签是第一张新开的页签时除外)。
     #[cfg(test)]
-    #[allow(dead_code)] // 只在测试里调用
     pub fn add_tab(&mut self, id: i64) {
         if !self.open.contains(&id) {
             self.open.push(id);

@@ -189,7 +189,6 @@ impl DiggerHooks {
     }
 
     /// 测试/嵌入用:显式给路径与上限。
-    #[allow(dead_code)] // 测试用;产品路径走 `new`。
     pub fn with_exe(hook_exe: PathBuf, timeout: Duration) -> Self {
         let mcp_exe = hook_exe.with_file_name("digger-mcp");
         Self {
@@ -203,7 +202,6 @@ impl DiggerHooks {
     }
 
     /// 测试用:显式给 hook / MCP 两个路径与上限。
-    #[allow(dead_code)]
     pub fn with_exes(
         hook_exe: PathBuf,
         mcp_exe: PathBuf,
@@ -225,7 +223,6 @@ impl DiggerHooks {
         Arc::clone(&self.warnings)
     }
 
-    #[allow(dead_code)] // 测试直接读;产品路径用 `warnings_handle`。
     pub fn take_warnings(&self) -> Vec<String> {
         self.warnings
             .lock()

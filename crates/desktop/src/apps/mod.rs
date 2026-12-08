@@ -835,31 +835,26 @@ impl AppsState {
     }
 
     /// 应用 Surface 登记(只读):产品视口据此决定渲染哪些应用、显示哪些创建失败。
-    #[allow(dead_code)]
     pub fn surfaces(&self) -> &AppSurfaces {
         &self.surfaces
     }
 
     /// 应用停止/移除/切走:销毁其 Surface 并丢弃地址。返回产品要执行的窗口动作。
-    #[allow(dead_code)]
     pub fn surface_close(&mut self, app: &str) -> Vec<SurfaceAction> {
         self.surfaces.close(app)
     }
 
     /// 视口几何就绪/变化:把待创建地址转成真实创建动作(换地址会先销毁旧 Surface)。
-    #[allow(dead_code)]
     pub fn surface_open_pending(&mut self, app: &str, rect: LogicalRect) -> Vec<SurfaceAction> {
         self.surfaces.open_pending(app, rect)
     }
 
     /// 视口尺寸变化。
-    #[allow(dead_code)]
     pub fn surface_resize(&mut self, app: &str, rect: LogicalRect) -> Vec<SurfaceAction> {
         self.surfaces.resize(app, rect)
     }
 
     /// 退出/停服务/端口重置:撤掉**所有**应用 Surface,不保留任何地址。
-    #[allow(dead_code)]
     pub fn surface_close_all(&mut self) -> Vec<SurfaceAction> {
         self.surfaces.close_all()
     }
@@ -868,7 +863,6 @@ impl AppsState {
     ///
     /// 组合根在窗口线程调 [`store_removal_task`] 把它翻成真实的 `remove_data_store` 调用。返回空表示
     /// 没有可清的(要么仍在池里,要么已到重试次数上限)。公开给集成测试断言"排队/离池/取回"。
-    #[allow(dead_code)]
     pub fn store_take_ready(&mut self) -> Vec<(String, [u8; 16])> {
         let now = std::time::Instant::now();
         let surfaces = &self.surfaces;
@@ -876,13 +870,11 @@ impl AppsState {
     }
 
     /// 仍欠清除的应用(任何状态:待重试或终态失败);诊断/设置页展示。
-    #[allow(dead_code)]
     pub fn store_is_pending(&self, app: &str) -> bool {
         self.store.is_pending(app)
     }
 
     /// 终态失败的应用数据存储清除(`(app, reason)`);设置页据此提示"重装后可能仍看到旧数据"。
-    #[allow(dead_code)]
     pub fn store_failures(&self) -> Vec<(&str, &str)> {
         self.store.failures()
     }
@@ -908,7 +900,6 @@ impl AppsState {
     }
 
     /// 台账落到产品状态目录下(测试断言路径用)。
-    #[allow(dead_code)]
     pub fn store_ledger_path(&self) -> &std::path::Path {
         self.store.ledger_path()
     }
@@ -917,13 +908,11 @@ impl AppsState {
     ///
     /// 窗口层据此挂一个延后任务,到点再调 [`store_removal_task`] 驱动;清除是异步的且可能被占用,
     /// 所以"排一拍再试"由窗口层负责(本层不持有窗口 id,不能自己排原生任务)。
-    #[allow(dead_code)]
     pub fn store_next_wake(&self) -> Option<std::time::Duration> {
         self.store.next_wake(std::time::Instant::now())
     }
 
     /// 取走"地址到手、等待视口几何"的应用(产品在渲染视口时调用)。
-    #[allow(dead_code)]
     pub fn take_pending_surfaces(&mut self) -> Vec<(String, String)> {
         self.surfaces.take_pending()
     }
@@ -931,12 +920,6 @@ impl AppsState {
     /// 面板查询接口(视图用)。
     pub(crate) fn flow(&self) -> &InstallFlowState {
         &self.flow
-    }
-
-    /// 服务是否已被「应用」面板的首次可见触发启动。
-    #[cfg(test)]
-    pub(crate) fn opened(&self) -> bool {
-        self.opened
     }
 
     pub(crate) fn startup(&self) -> &Startup {
@@ -1008,7 +991,6 @@ pub(crate) fn log_scroll_id(app_id: &str) -> iced::widget::Id {
 ///
 /// 一期无应用视口(计划 Task 16 只做机制),`on_ipc`/`on_ready` 暂为 no-op;接入视口后改为经
 /// 一条 `UnboundedSender<Message>` 把上行事件投回窗口线程(与后台结果回流同型)。
-#[allow(dead_code)]
 pub fn surface_task(window: iced::window::Id, action: SurfaceAction) -> iced::Task<Message> {
     match action {
         SurfaceAction::Create {
@@ -1073,7 +1055,6 @@ pub fn surface_task(window: iced::window::Id, action: SurfaceAction) -> iced::Ta
 /// 这里用一条**一次性** `futures` 通道把它接回窗口线程,产出 [`Message::StoreRemovalResult`]。
 ///
 /// 一期 Digger 尚无应用视口,`store_take_ready` 一般返回空;真实调用归 Task 17 真人验收项。
-#[allow(dead_code)]
 pub fn store_removal_task(
     window: iced::window::Id,
     ready: Vec<(String, [u8; 16])>,

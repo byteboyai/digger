@@ -10,9 +10,7 @@
 //! 所有 wry 调用都必须在窗口线程上(`iced::window::run` 内)发生;`sync` 与
 //! `Event` 的投递通道就是为此服务的。
 //!
-//! P3 只交付宿主本身:产品壳接线是后续任务,当前唯一消费者是
-//! `examples/preview_smoke.rs`,所以整模块对 `digger` bin 是死代码。
-#![allow(dead_code)]
+//! 产品壳与 `examples/preview_smoke.rs` 共用本模块。
 
 mod plan;
 
