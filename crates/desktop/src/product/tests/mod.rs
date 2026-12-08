@@ -8,6 +8,7 @@ const PRODUCTION_SOURCES: &[(&str, &str)] = &[
     ("agent.rs", include_str!("../agent.rs")),
     ("preview.rs", include_str!("../preview.rs")),
     ("panels.rs", include_str!("../panels.rs")),
+    ("windowing.rs", include_str!("../windowing.rs")),
     ("routing.rs", include_str!("../routing.rs")),
     ("subscriptions.rs", include_str!("../subscriptions.rs")),
 ];
