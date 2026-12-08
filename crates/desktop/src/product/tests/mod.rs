@@ -6,6 +6,7 @@ const PRODUCTION_SOURCES: &[(&str, &str)] = &[
     ("product.rs", include_str!("../../product.rs")),
     ("settings.rs", include_str!("../settings.rs")),
     ("agent.rs", include_str!("../agent.rs")),
+    ("preview.rs", include_str!("../preview.rs")),
     ("routing.rs", include_str!("../routing.rs")),
     ("subscriptions.rs", include_str!("../subscriptions.rs")),
 ];
@@ -443,12 +444,10 @@ async fn repeated_turn_ended_events_do_not_stack_refreshes() {
 /// 原地 `Cell::set`;`preview_pane` 里不该再出现任何 leak 写法。
 #[test]
 fn preview_display_is_not_leaked_every_frame() {
-    let source = include_str!("../../product.rs");
+    let source = include_str!("../preview.rs");
     let start = source.find("fn preview_pane").expect("找不到 preview_pane");
     let rest = &source[start..];
-    let end = rest
-        .find("\n    fn markdown_view")
-        .expect("找不到下一个函数");
+    let end = rest.find("fn markdown_view").expect("找不到下一个函数");
     let body = &rest[..end];
     assert!(
         !body.contains("leak"),
@@ -1135,12 +1134,14 @@ fn native_menu_calls_use_the_explicit_window_path() {
 #[test]
 fn the_preview_overflow_toggle_is_intercepted_into_a_native_menu_on_macos() {
     // 不拦截,库的溢出按钮(锚点 `(0,0)`)会出一个锚在左上角的 iced 下拉,并且藏掉页面。
-    let source = include_str!("../../product.rs");
+    let source = include_str!("../preview.rs");
     let start = source
-        .find("Msg::Preview(panel, project_id, epoch, message) => {")
+        .find("fn on_preview(")
         .expect("找不到 Msg::Preview 分支");
     let rest = &source[start..];
-    let end = rest.find("Msg::Lifecycle(phase)").expect("找不到下一分支");
+    let end = rest
+        .find("fn on_preview_commands_fetched(")
+        .expect("找不到下一分支");
     let arm = &rest[..end];
     assert!(arm.contains("TabOverflowToggle"));
     assert!(arm.contains("show_native_preview_overflow"));
@@ -1208,13 +1209,13 @@ fn a_hover_is_dropped_when_the_tab_count_changes() {
 
 #[test]
 fn sync_native_asks_preview_project_before_desiring_anything() {
-    let source = include_str!("../../product.rs");
+    let source = include_str!("../preview.rs");
     let start = source
         .find("fn sync_preview_native(")
         .expect("找不到 sync_preview_native");
     let rest = &source[start..];
     let end = rest
-        .find("\n    fn preview_native_tasks(")
+        .find("fn preview_native_tasks(")
         .expect("找不到下一个函数");
     let body = &rest[..end];
     assert!(
