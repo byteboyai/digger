@@ -1882,7 +1882,8 @@ fn native_failure_keeps_a_readable_fallback_and_existing_collapsed_notice() {
 
 /// Resolve the dedicated probe binary without forking the full libtest
 /// harness. Integration tests get `CARGO_BIN_EXE_*`; unit-test builds do not,
-/// so fall back to the sibling of `target/<profile>/deps/<test-binary>`.
+/// so search upwards from the test binary. How deep it sits below
+/// `target/<profile>` differs between Cargo build-dir layouts.
 fn icon_scale_probe_path() -> std::path::PathBuf {
     if let Some(path) = option_env!("CARGO_BIN_EXE_icon_scale_widget_probe") {
         let path = std::path::PathBuf::from(path);
@@ -1890,15 +1891,15 @@ fn icon_scale_probe_path() -> std::path::PathBuf {
             return path;
         }
     }
+    let name = format!("icon_scale_widget_probe{}", std::env::consts::EXE_SUFFIX);
     let test_binary = std::env::current_exe().expect("test binary path");
-    let target_profile = test_binary
-        .parent()
-        .and_then(|deps| deps.parent())
-        .expect("target profile directory");
-    target_profile.join(format!(
-        "icon_scale_widget_probe{}",
-        std::env::consts::EXE_SUFFIX
-    ))
+    test_binary
+        .ancestors()
+        .skip(1)
+        .map(|dir| dir.join(&name))
+        .find(|candidate| candidate.is_file())
+        // Not built: let the spawn error name it and how to build it.
+        .unwrap_or_else(|| name.into())
 }
 
 #[test]
