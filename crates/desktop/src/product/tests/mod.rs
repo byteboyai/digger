@@ -9,6 +9,7 @@ const PRODUCTION_SOURCES: &[(&str, &str)] = &[
     ("preview.rs", include_str!("../preview.rs")),
     ("panels.rs", include_str!("../panels.rs")),
     ("windowing.rs", include_str!("../windowing.rs")),
+    ("boot.rs", include_str!("../boot.rs")),
     ("routing.rs", include_str!("../routing.rs")),
     ("subscriptions.rs", include_str!("../subscriptions.rs")),
 ];
@@ -795,7 +796,7 @@ fn pane_snapshot_does_not_outlive_the_frame() {
 /// 排出的库侧效果(`SaveFile` / `BuildLineIndex` / 恢复页签)会被静默丢弃。
 #[test]
 fn boot_attaches_the_runtime_handle_before_touching_the_preview_hub() {
-    let src = include_str!("../../product.rs");
+    let src = include_str!("../boot.rs");
     // 只看 `boot()` 这一段(`Msg::Projects` 的处理里也有 set_current_project)。
     let boot = src
         .split_once("pub fn boot() -> (ProductShell, Task<Msg>) {")

@@ -1,7 +1,7 @@
 # product.rs 拆分设计
 
 - 日期:2026-12-08
-- 状态:待审阅
+- 状态:已实现(待合入与远端 CI)
 - 基线:`6c5939f`
 
 ## 1. 意图
@@ -127,3 +127,14 @@ CI 按名字过滤:`product::tests::usage_route`、`product::tests::writing_tran
 ## 8. 留给实施者
 
 各函数的具体归属、`on_*` 方法命名、每个子模块的 `use` 列表、源码读取辅助函数的写法。
+
+## 9. 实施结果
+
+行数:`product.rs` 1291;`product/` 下 settings 830、preview 1050、windowing 600、panels 531、agent 476、boot 245。
+
+与上文的出入:
+
+- 窗口模块叫 `windowing.rs`(`window` 与 `iced::window` 重名)。
+- 三个焦点探针结构体的字段为 `pub(super)`(`subscriptions.rs` 构造它们)。
+- 同一变体的多个分支合并为一个方法,方法内对载荷再 `match`。
+- 本机原生场景 harness / lifecycle 在基线与本分支上都偶发失败,重复运行通过。
