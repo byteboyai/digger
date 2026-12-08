@@ -1229,6 +1229,7 @@ dependencies = [
 name = "digger-desktop"
 version = "0.1.7"
 dependencies = [
+ "block2 0.6.2",
  "bytegit",
  "bytehost-apps",
  "bytehost-chrome",
