@@ -30,6 +30,7 @@ use crate::{paths, shell};
 
 mod agent;
 mod boot;
+mod modal_window;
 mod panels;
 mod preview;
 mod routing;
@@ -222,6 +223,11 @@ pub enum Msg {
     SettingsEscape(window::Id),
     /// 设置窗口的产品消息。
     Settings(crate::settings::Message),
+    /// 模态对话框窗口:创建完成 / 绑定结果 / 第一帧已画 / 显示结果(带窗口 id,迟到的旧窗口结果会被丢弃)。
+    ModalCreated(window::Id),
+    ModalBound(window::Id, Result<(), String>),
+    ModalFirstFrame(window::Id),
+    ModalPresented(window::Id, Result<bool, String>),
     Exit,
 }
 
@@ -252,6 +258,8 @@ pub struct ProductShell {
     apps: crate::apps::AppsState,
     /// 设置窗口(共享导航状态 + 主题偏好显示状态)。
     settings: crate::settings::State,
+    /// 模态对话框的独立窗口(见 `modal_window`)。
+    modal: modal_window::ModalWindow,
     settings_button_hovered: bool,
     /// 「用量」面板适配(共享 `dozer-panel-usage` 库 + 注入的真实用量服务)。
     usage: crate::adapters::usage::UsagePanel,
@@ -446,6 +454,7 @@ impl ProductShell {
             project_shell_blocked: None,
             apps,
             settings: crate::settings::State::new(),
+            modal: modal_window::ModalWindow::default(),
             settings_button_hovered: false,
             usage,
             todo,
@@ -630,6 +639,8 @@ impl ProductShell {
     pub fn view_window(&self, id: window::Id) -> Element<'_, Msg> {
         if self.settings.window == Some(id) {
             self.settings_overlay_view()
+        } else if self.is_modal_window(id) {
+            self.modal_window_view(id)
         } else if self.window.is_some_and(|main| main != id) {
             iced::widget::Space::new()
                 .width(Length::Fill)
@@ -840,6 +851,7 @@ impl Product<Msg> for ProductShell {
                         task,
                         self.query_window_state(),
                         self.sync_settings_overlay(),
+                        self.sync_modal_overlay(),
                     ])
                 } else {
                     task
@@ -1005,6 +1017,10 @@ impl Product<Msg> for ProductShell {
             Msg::CloseRequested(id) => self.on_close_requested(id),
             Msg::WindowClosed(id) => self.on_window_closed(id),
             Msg::SettingsEscape(id) => self.on_settings_escape(id),
+            Msg::ModalCreated(id) => self.on_modal_created(id),
+            Msg::ModalBound(id, result) => self.on_modal_bound(id, result),
+            Msg::ModalFirstFrame(id) => self.on_modal_first_frame(id),
+            Msg::ModalPresented(id, result) => self.on_modal_presented(id, result),
             Msg::Settings(msg) => self.update_settings(msg),
             Msg::Exit => self.begin_exit(),
         }
@@ -1075,7 +1091,7 @@ impl Product<Msg> for ProductShell {
                 };
                 // 「文件」面板的对话框(删除确认 / 移动重命名):居中卡片 + 半透明遮罩,
                 // 压在右键菜单之下、正文之上。
-                let body = if self.panel_visible(&shell::files_id()) {
+                let body = if !modal_window::enabled() && self.panel_visible(&shell::files_id()) {
                     let dialog = self.files.delete_confirm().map(|spec| {
                         let spec = byteui::feedback::dialog::ConfirmDialog {
                             icon: spec.icon,
@@ -1140,9 +1156,14 @@ impl Product<Msg> for ProductShell {
                     Some(overlay) => iced::widget::stack![body, overlay].into(),
                     None => body,
                 };
-                let body: Element<'_, Msg> = match self
-                    .group_chat
-                    .group_create_overlay(self.projects.current_project(), self.shell.window().0)
+                let body: Element<'_, Msg> = match (!modal_window::enabled())
+                    .then(|| {
+                        self.group_chat.group_create_overlay(
+                            self.projects.current_project(),
+                            self.shell.window().0,
+                        )
+                    })
+                    .flatten()
                 {
                     Some(overlay) => iced::widget::stack![body, overlay].into(),
                     None => body,
@@ -1253,11 +1274,13 @@ pub fn update_host(shell: &mut ProductShell, msg: HostMessage<Msg>) -> Task<Msg>
         }
         _ => Task::none(),
     };
+    // 模态对话框的独立窗口:每条消息之后按状态对账(该开就开、不该开就关)。
+    let modal = shell.sync_modal_window();
     if shell.closing && !shell.shutdown_started && shell.apps.native_idle() {
         shell.shutdown_started = true;
         let drain = shell.agent.drain_critical();
         let apps = shell.apps.shutdown();
-        Task::batch([task, native, grid, enter_agent]).chain(Task::perform(
+        Task::batch([task, native, grid, enter_agent, modal]).chain(Task::perform(
             async move {
                 let (apps, ()) = tokio::join!(apps, drain);
                 apps
@@ -1265,7 +1288,7 @@ pub fn update_host(shell: &mut ProductShell, msg: HostMessage<Msg>) -> Task<Msg>
             Msg::ShutdownFinished,
         ))
     } else {
-        Task::batch([task, native, grid, enter_agent])
+        Task::batch([task, native, grid, enter_agent, modal])
     }
 }
 

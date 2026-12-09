@@ -335,7 +335,8 @@ impl ProductShell {
         overflow(ViewerPanel::Files)
             || overflow(ViewerPanel::Project)
             || self.files.menu().is_some()
-            || self.files.has_modal()
+            // 文件的移动 / 删除确认是独立弹窗窗口,不再停放网页;只有退回窗内弹窗的平台才要停放。
+            || (!super::modal_window::enabled() && self.files.has_modal())
             || self.project.delete_card(project.id).is_some()
     }
 
@@ -353,8 +354,7 @@ impl ProductShell {
         let Some(window) = self.window else {
             return Vec::new();
         };
-        // 预览自己的浮层,加上盖在界面上的弹窗(新建群聊、确认框……):原生页面都要停放。
-        let overlay_open = self.preview_overlay_open() || self.chat_overlay_open();
+        let overlay_open = self.preview_overlay_open();
         let Some(mut preview) = self.preview.take() else {
             return Vec::new();
         };

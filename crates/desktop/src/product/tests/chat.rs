@@ -87,25 +87,30 @@ fn the_first_frame_is_parked_and_only_a_ready_page_is_shown() {
     ready(&mut shell);
 }
 
+/// 新建群聊是独立弹窗窗口(天然在网页之上),打开它**不能**把聊天页停放;关闭后页面照常显示。
 #[test]
-fn opening_the_new_group_dialog_parks_the_page_and_closing_it_restores_it() {
+fn opening_the_new_group_dialog_does_not_hide_the_page() {
     let (mut shell, _rt, _) = chat_shell("chat-dialog");
     ready(&mut shell);
     shell.group_chat.native.scheduled_actions.clear();
     let _ = host(&mut shell, Msg::GroupChat(G::NewGroupDialogToggle(1)));
-    let hidden = actions(&shell);
-    assert!(hidden.contains(&"Park".into()), "{hidden:?}");
-    assert!(!hidden.contains(&"Destroy".into()), "alive, only hidden: {hidden:?}");
-    assert!(!shell.group_chat.native.scheduled_target.as_ref().unwrap().1);
-    shell.group_chat.native.scheduled_actions.clear();
+    assert_eq!(
+        shell.desired_modal(),
+        Some(super::super::modal_window::ModalKind::GroupCreate(1)),
+        "群聊弹窗该开成独立窗口"
+    );
+    assert!(!shell.chat_overlay_open(), "弹窗窗口不停放网页");
+    let acts = actions(&shell);
+    assert!(!acts.contains(&"Park".into()), "{acts:?}");
+    assert!(shell.group_chat.native.scheduled_target.as_ref().unwrap().1, "页面仍然显示");
     let _ = host(&mut shell, Msg::GroupChat(G::NewGroupDialogCancel(1)));
-    let back = actions(&shell);
-    assert!(back.contains(&"SetBounds".into()) && back.contains(&"Show".into()), "{back:?}");
+    assert_eq!(shell.desired_modal(), None);
     assert!(shell.group_chat.native.scheduled_target.as_ref().unwrap().1);
 }
 
+/// Agent 选择器下拉不是模态对话框,仍然停放网页(Dozer 同样如此);关闭 Agent 确认是独立弹窗窗口,不停放。
 #[test]
-fn the_agent_picker_and_close_confirm_hide_it_too() {
+fn the_agent_picker_hides_the_page_but_the_close_confirm_does_not() {
     let (mut shell, rt, _) = chat_shell("chat-agent-overlays");
     let _ = host(&mut shell, Msg::Shell(ShellMsg::PanelPress { panel: shell::agent_id() }));
     let _ = host(&mut shell, Msg::Shell(ShellMsg::RailDragMove { side: Side::Left, index: 0 }));
@@ -129,8 +134,13 @@ fn the_agent_picker_and_close_confirm_hide_it_too() {
     assert!(actions(&shell).contains(&"Show".into()));
     let _ = host(&mut shell, Msg::Agent(1, dozer_panel_agent::update::Message::CloseTab(0)));
     assert!(shell.agent.states[&1].pending_close_tab.is_some());
-    assert!(shell.chat_overlay_open());
-    assert!(!shell.group_chat.native.scheduled_target.as_ref().unwrap().1);
+    assert_eq!(
+        shell.desired_modal(),
+        Some(super::super::modal_window::ModalKind::AgentClose(1)),
+        "关闭确认该开成独立窗口"
+    );
+    assert!(!shell.chat_overlay_open(), "弹窗窗口不停放网页");
+    assert!(shell.group_chat.native.scheduled_target.as_ref().unwrap().1);
 }
 
 #[test]
@@ -441,3 +451,116 @@ fn window_closing_waits_for_the_page_destruction_before_shutdown_finishes() {
     });
     assert!(!pending_callbacks.is_empty(), "destroy reaches the runtime before shutdown");
 }
+
+use super::super::modal_window::{ModalKind, Slot};
+
+fn open_group_dialog(name: &str) -> (ProductShell, tokio::runtime::Runtime) {
+    let (mut shell, rt, _) = chat_shell(name);
+    ready(&mut shell);
+    let _ = host(&mut shell, Msg::GroupChat(G::NewGroupDialogToggle(1)));
+    (shell, rt)
+}
+
+/// 一个弹窗对应一个窗口,而且只开一个:状态一变就对账,再来无关的消息也不会再开第二个。
+#[test]
+fn a_wanted_modal_gets_exactly_one_window_and_loses_it_when_cancelled() {
+    let (mut shell, _rt) = open_group_dialog("modal-one-window");
+    let Slot::Opening(id) = shell.modal.slot else {
+        panic!("该开弹窗窗口: {:?}", shell.modal.slot)
+    };
+    let _ = host(&mut shell, Msg::Tick);
+    assert_eq!(shell.modal.slot, Slot::Opening(id), "无关消息不会再开第二个");
+    assert!(shell.is_modal_window(id));
+    // 取消:槽位进入 Closing,等 iced 确认销毁后才清空。
+    let _ = host(&mut shell, Msg::GroupChat(G::NewGroupDialogCancel(1)));
+    assert_eq!(shell.modal.slot, Slot::Closing(id));
+    let _ = shell.on_modal_closed(id);
+    assert_eq!(shell.modal.slot, Slot::None);
+}
+
+/// 迟到的旧窗口结果不能认领槽位。
+#[test]
+fn a_late_result_for_another_window_never_takes_over_the_slot() {
+    let (mut shell, _rt) = open_group_dialog("modal-late-result");
+    let Slot::Opening(id) = shell.modal.slot else { panic!() };
+    let stale = iced::window::Id::unique();
+    let _ = shell.on_modal_created(stale);
+    let _ = shell.on_modal_bound(stale, Ok(()));
+    let _ = shell.on_modal_first_frame(stale);
+    let _ = shell.on_modal_presented(stale, Ok(true));
+    let _ = shell.on_modal_closed(stale);
+    assert_eq!(shell.modal.slot, Slot::Opening(id));
+}
+
+/// 绑定失败:窗口要关掉,而且弹窗要被取消,不能让状态停在"弹窗开着、却没有窗口"。
+#[test]
+fn a_failed_binding_closes_the_window_and_cancels_the_dialog() {
+    let (mut shell, _rt) = open_group_dialog("modal-bind-fail");
+    let Slot::Opening(id) = shell.modal.slot else { panic!() };
+    let _ = shell.on_modal_bound(id, Err("no parent".into()));
+    assert_eq!(shell.modal.slot, Slot::Closing(id));
+    assert!(
+        matches!(
+            shell.dismiss_message(),
+            Some(Msg::GroupChat(dozer_panel_group_chat::Message::NewGroupDialogCancel(1)))
+        ),
+        "取消的是群聊弹窗"
+    );
+}
+
+/// Esc 取消的是当前弹窗对应的那一条消息;别的窗口的 Esc 不管。
+#[test]
+fn escape_cancels_the_dialog_that_owns_the_window() {
+    let (shell, _rt) = open_group_dialog("modal-escape");
+    assert!(matches!(
+        shell.dismiss_message(),
+        Some(Msg::GroupChat(dozer_panel_group_chat::Message::NewGroupDialogCancel(1)))
+    ));
+    let (mut shell, rt, _) = chat_shell("modal-escape-agent");
+    let _ = host(&mut shell, Msg::Shell(ShellMsg::PanelPress { panel: shell::agent_id() }));
+    let _ = host(&mut shell, Msg::Shell(ShellMsg::RailDragMove { side: Side::Left, index: 0 }));
+    let _ = host(&mut shell, Msg::Shell(ShellMsg::PointerReleased));
+    ready(&mut shell);
+    let mut state = dozer_panel_agent::state::AgentPanelState::new();
+    {
+        let _guard = rt.enter();
+        crate::adapters::agent::tests::insert_tab(&mut state, "running", dozer_model::AgentKind::Claude);
+    }
+    state.tabs[0].agent_state = dozer_model::AgentState::Running;
+    shell.agent.states.insert(1, state);
+    let _ = host(&mut shell, Msg::Agent(1, dozer_panel_agent::update::Message::CloseTab(0)));
+    assert_eq!(shell.desired_modal(), Some(ModalKind::AgentClose(1)));
+    assert!(matches!(
+        shell.dismiss_message(),
+        Some(Msg::Agent(1, dozer_panel_agent::update::Message::CloseCancel))
+    ));
+}
+
+/// 弹窗窗口里真的画了卡片(不是空白),卡片是宽度受限的居中卡片。
+#[test]
+fn the_modal_window_draws_the_card_inside_the_bounded_width() {
+    use crate::adapters::scale_widget_checks::layout;
+    let (shell, _rt) = open_group_dialog("modal-window-view");
+    let Slot::Opening(id) = shell.modal.slot else { panic!() };
+    let width = shell.shell.window().0;
+    let mut view = shell.modal_window_view(id);
+    let texts = layout(&mut view, width).2 .0;
+    assert!(
+        texts.iter().any(|(t, _)| t.contains("群聊") || t.to_lowercase().contains("group")),
+        "群聊卡片的文字在弹窗窗口里: {:?}",
+        texts.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>()
+    );
+    // 文字都落在窗口宽度的中间一段,没有铺满整个窗口。
+    let card_w = super::super::modal_card_width(width);
+    let left = (width - card_w) / 2.;
+    for (t, rect) in &texts {
+        assert!(
+            rect.x >= left - 1. && rect.x + rect.width <= left + card_w + 1.,
+            "{t:?} 超出卡片宽度: x={} w={} 卡片 {left}..{}",
+            rect.x,
+            rect.width,
+            left + card_w
+        );
+    }
+}
+

@@ -244,11 +244,8 @@ impl GroupChatPanel {
             );
         }
     }
-    pub fn group_create_overlay(
-        &self,
-        project: Option<&ProjectInfo>,
-        window_width: f32,
-    ) -> Option<Element<'_, Msg>> {
+    /// 新建群聊的卡片(表单 + 只读说明),不带窗口层的遮罩;弹窗窗口和旧的窗内覆盖层共用它。
+    pub fn group_create_card(&self, project: Option<&ProjectInfo>) -> Option<Element<'_, Msg>> {
         let project = project?;
         let state = self.states.get(&project.id)?;
         if !state.new_group_dialog_open() {
@@ -258,15 +255,28 @@ impl GroupChatPanel {
         let card =
             dozer_panel_group_chat::dialog::new_group_dialog_card(state, display, project.id)?;
         let tokens = byteui::theme::color::current();
-        let card = column![
-            card.map(Msg::GroupChat),
-            text(MENTION_READ_ONLY_NOTE)
-                .size(byteui::theme::font::body())
-                .color(tokens.dim),
-        ]
-        .spacing(8);
+        Some(
+            column![
+                card.map(Msg::GroupChat),
+                text(MENTION_READ_ONLY_NOTE)
+                    .size(byteui::theme::font::body())
+                    .color(tokens.dim),
+            ]
+            .spacing(8)
+            .into(),
+        )
+    }
+
+    /// 旧办法:画在主窗口里的覆盖层(只给不支持独立弹窗窗口的平台用)。
+    pub fn group_create_overlay(
+        &self,
+        project: Option<&ProjectInfo>,
+        window_width: f32,
+    ) -> Option<Element<'_, Msg>> {
+        let project = project?;
+        let card = self.group_create_card(Some(project))?;
         Some(super::group_chat_overlay::dialog_overlay(
-            card.into(),
+            card,
             Msg::GroupChat(dozer_panel_group_chat::Message::NewGroupDialogCancel(
                 project.id,
             )),

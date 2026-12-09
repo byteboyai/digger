@@ -12,6 +12,7 @@ const PRODUCTION_SOURCES: &[(&str, &str)] = &[
     ("boot.rs", include_str!("../boot.rs")),
     ("routing.rs", include_str!("../routing.rs")),
     ("subscriptions.rs", include_str!("../subscriptions.rs")),
+    ("modal_window.rs", include_str!("../modal_window.rs")),
     ("zoom.rs", include_str!("../zoom.rs")),
 ];
 
@@ -3107,43 +3108,4 @@ fn a_modal_card_is_a_bounded_share_of_the_window_not_the_whole_width() {
     let (_, node, _) = layout(&mut view, 1290.);
     assert_eq!(node.bounds().width, modal_card_width(1290.));
     assert!(node.bounds().width < 1290. / 2.);
-}
-
-/// 弹窗(新建群聊、移动 / 删除确认、关闭 Agent 确认)盖在界面上,而原生网页视图永远在界面绘制之上:
-/// 任何一块原生视图留在弹窗下面,都会把弹窗截出一个洞。所以有弹窗时,**每一块**原生面板都要停放,
-/// 不只是浏览器和群聊。
-#[test]
-fn every_native_panel_is_parked_while_a_modal_is_open() {
-    // 有区域、没关闭、没弹窗:显示。
-    assert!(native_panel_shown(true, false, false));
-    // 弹窗打开:停放。
-    assert!(!native_panel_shown(true, false, true));
-    // 没区域 / 正在关闭:本来就不显示。
-    assert!(!native_panel_shown(false, false, false));
-    assert!(!native_panel_shown(true, true, false));
-}
-
-/// 钉住 `sync_native_panels` 里用量 / 写字台 / 待办 / 预览都读同一个弹窗判断(`chat_overlay_open`),
-/// 防止以后再有一块原生视图漏掉它。
-#[test]
-fn the_native_panels_all_read_the_shared_modal_flag() {
-    let windowing = include_str!("../windowing.rs");
-    for needle in ["usage_task", "markdown_task", "todo_task", "review_task"] {
-        let at = windowing
-            .find(&format!("let {needle}"))
-            .unwrap_or_else(|| panic!("{needle}"));
-        // 只看这一块自己的调用:到它第一个 `.map(Msg::` 为止,别处的 `modal_open` 不算。
-        let rest = &windowing[at..];
-        let end = rest.find(".map(Msg::").expect("每块都有自己的 map");
-        let block = &rest[..end];
-        assert!(
-            block.contains("native_panel_shown(") || block.contains("modal_open"),
-            "{needle} 要按弹窗停放"
-        );
-    }
-    let preview = include_str!("../preview.rs");
-    assert!(
-        preview.contains("self.chat_overlay_open()"),
-        "预览的原生页面要按弹窗停放"
-    );
 }

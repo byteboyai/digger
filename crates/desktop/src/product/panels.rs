@@ -217,16 +217,18 @@ impl ProductShell {
     pub(super) fn chat_overlay_open(&self) -> bool {
         self.preview_overlay_open()
             || self.agent.overlay_is_open()
-            || self
-                .group_chat
-                .state(self.projects.current_project_id().unwrap_or_default())
-                .is_some_and(|s| s.new_group_dialog_open())
-            || self.projects.current_project().is_some_and(|p| {
-                self.agent
-                    .states
-                    .get(&p.id)
-                    .is_some_and(|s| s.pending_close_tab.is_some())
-            })
+            // 新建群聊和关闭 Agent 确认是独立弹窗窗口,不停放网页;只有退回窗内弹窗的平台才要停放。
+            || (!modal_window::enabled()
+                && (self
+                    .group_chat
+                    .state(self.projects.current_project_id().unwrap_or_default())
+                    .is_some_and(|s| s.new_group_dialog_open())
+                    || self.projects.current_project().is_some_and(|p| {
+                        self.agent
+                            .states
+                            .get(&p.id)
+                            .is_some_and(|s| s.pending_close_tab.is_some())
+                    })))
     }
 
     /// Review also yields to Agent and Conversations overlays.
