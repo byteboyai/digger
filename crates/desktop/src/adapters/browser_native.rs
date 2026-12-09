@@ -21,13 +21,23 @@ use dozer_panel_browser::{Message, NavAction, chrome_top_px};
 use iced::{Padding, Task, window};
 
 /// 收藏夹侧栏竖分隔线的宽度(与 `byteui::layout::divider::vertical` 的 1px 线同值)。
-const DIVIDER_WIDTH: f32 = 1.0;
+pub const DIVIDER_WIDTH: f32 = 1.0;
 
-/// 收藏夹侧栏展开时的布局(与库视图里的 `FillPortion` 分法同式)。
+/// 收藏夹侧栏的最小宽度(与 Dozer 同值)。
+pub const MIN_BOOKMARKS_WIDTH: f32 = 160.0;
+
+/// 收藏夹侧栏的实际像素宽度:取设定值;面板很窄时让步,给网页至少留 40%。`pair_w` 是扣掉分隔线后
+/// 的两栏总宽。库的 `view` 要的是这个像素宽度(不是占比),原生网页摆位也读它,两边必须是同一个数。
+pub fn sidebar_width(pair_w: f32, preferred: f32) -> f32 {
+    let max = (pair_w * 0.6).max(0.0);
+    preferred.max(MIN_BOOKMARKS_WIDTH).min(max)
+}
+
+/// 收藏夹侧栏展开时的布局(与库视图里的固定宽度侧栏同式)。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sidebar {
-    /// 网页区占扣掉分隔线后宽度的比例。
-    pub content_fraction: f32,
+    /// 侧栏想要的像素宽度;实际宽度见 [`sidebar_width`]。
+    pub preferred_width: f32,
     /// 镜像:收藏夹在网页**前面**(左边)。
     pub mirrored: bool,
 }
@@ -88,9 +98,10 @@ pub fn webview_rect(content: Rect, pad: Padding, above: f32, sidebar: Option<Sid
         None => (0., inner_w),
         Some(side) => {
             let avail = (inner_w - DIVIDER_WIDTH).max(0.);
-            let web = avail * side.content_fraction.clamp(0., 1.);
+            let bookmarks = sidebar_width(avail, side.preferred_width);
+            let web = (avail - bookmarks).max(0.);
             let offset = if side.mirrored {
-                avail - web + DIVIDER_WIDTH
+                bookmarks + DIVIDER_WIDTH
             } else {
                 0.
             };
@@ -560,7 +571,7 @@ mod tests {
         let r = webview_rect(tiny, pad(), 30., None);
         assert!(r.w >= 0. && r.h >= 0. && r.w.is_finite() && r.h.is_finite());
         let side = Sidebar {
-            content_fraction: 0.72,
+            preferred_width: 280.,
             mirrored: true,
         };
         let r = webview_rect(tiny, pad(), 0., Some(side));
@@ -572,7 +583,7 @@ mod tests {
     fn the_sidebar_takes_width_from_the_page_on_the_side_it_is_drawn() {
         let plain = webview_rect(content(), pad(), 0., None);
         let side = |mirrored| Sidebar {
-            content_fraction: 0.5,
+            preferred_width: 200.,
             mirrored,
         };
         let right = webview_rect(content(), pad(), 0., Some(side(false)));
@@ -580,11 +591,31 @@ mod tests {
         assert_eq!(right.x, plain.x, "侧栏在网页后面:网页起点不动");
         assert_eq!(right.w, left.w);
         assert!(right.w < plain.w);
-        // 网页 + 分隔线 + 侧栏正好铺满内宽。
+        // 网页 + 分隔线 + 侧栏正好铺满内宽;侧栏是固定像素宽,不随面板缩放。
         let avail = plain.w - DIVIDER_WIDTH;
-        assert_eq!(right.w, avail * 0.5);
-        assert_eq!(left.x, plain.x + (avail - left.w) + DIVIDER_WIDTH);
+        assert_eq!(right.w, avail - 200.);
+        assert_eq!(left.x, plain.x + 200. + DIVIDER_WIDTH);
         assert!(left.x + left.w <= plain.x + plain.w + 0.001);
+    }
+
+    /// 回归:面板的 `view` 现在要的是侧栏**像素宽度**,不是占比。把 0.72 当宽度传进去,侧栏只有 0.72 像素,
+    /// 收藏夹一片空白。视图与原生几何必须用同一个宽度函数。
+    #[test]
+    fn the_sidebar_width_is_pixels_and_yields_when_the_panel_is_narrow() {
+        assert_eq!(sidebar_width(1000., 280.), 280.);
+        assert_eq!(sidebar_width(1000., 50.), MIN_BOOKMARKS_WIDTH);
+        assert_eq!(sidebar_width(300., 280.), 180., "窄面板最多占 60%");
+        assert!(sidebar_width(10., 280.) <= 6.);
+        let content = content();
+        let side = Sidebar {
+            preferred_width: 280.,
+            mirrored: false,
+        };
+        let page = webview_rect(content, pad(), 0., Some(side));
+        let plain = webview_rect(content, pad(), 0., None);
+        // 视图画的侧栏宽度 = 原生几何让出的宽度。
+        let drawn = sidebar_width(plain.w - DIVIDER_WIDTH, 280.);
+        assert_eq!(page.w, plain.w - DIVIDER_WIDTH - drawn);
     }
 
     #[test]
