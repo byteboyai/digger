@@ -279,15 +279,11 @@ impl ProductShell {
             height: 1.0,
         };
         let closing = self.closing;
-        // 有弹窗(新建群聊、移动 / 删除确认、关闭 Agent 确认……)时,每一块原生视图都要停放,
-        // 否则留在弹窗下面的那块会把弹窗截出一个洞(原生视图永远在界面绘制之上)。
-        let modal_open = self.chat_overlay_open();
-
         let usage_task = self
             .usage
             .sync_native(
                 window,
-                native_panel_shown(usage_rect.is_some(), closing, modal_open),
+                usage_rect.is_some() && !closing,
                 usage_rect
                     .map(|r| {
                         logical(safe_native(
@@ -304,7 +300,7 @@ impl ProductShell {
         } else {
             self.markdown.sync_native(
                 window,
-                markdown_rect.is_some() && !modal_open,
+                markdown_rect.is_some(),
                 markdown_rect.map(logical).unwrap_or(hidden),
                 native_radius,
             )
@@ -314,7 +310,7 @@ impl ProductShell {
             .todo
             .sync_native(
                 window,
-                native_panel_shown(todo_rect.is_some(), closing, modal_open),
+                todo_rect.is_some() && !closing,
                 todo_rect
                     .map(|r| logical(safe_native(r, &shell::todo_id())))
                     .unwrap_or(hidden),
@@ -327,15 +323,14 @@ impl ProductShell {
                 review_rect.is_some()
                     && !closing
                     && !self.window_minimized
-                    && !self.review_overlay_open()
-                    && !modal_open,
+                    && !self.review_overlay_open(),
                 review_rect
                     .map(|r| logical(safe_native(r, &shell::conversations_id())))
                     .unwrap_or(hidden),
                 self.projects.current_project_id(),
             )
             .map(Msg::ReviewNative);
-        let chat_overlay = modal_open;
+        let chat_overlay = self.chat_overlay_open();
         let chat_task = self
             .group_chat
             .sync_native(
@@ -359,7 +354,7 @@ impl ProductShell {
                 content: content_of(&shell::browser_id()),
                 corner_radius: native_radius,
                 window_active: !closing && !self.window_minimized,
-                overlay_open: modal_open,
+                overlay_open: self.chat_overlay_open(),
             },
         );
         let preview_tasks = self.sync_preview_native(&rects, closing);
@@ -384,7 +379,9 @@ impl ProductShell {
         // 关窗口只 detach:abort 转发,会话随 `diggerd` 存活。
         self.agent.prepare_shutdown();
         let parent_closed = self.settings.parent_closed();
-        self.apply_settings_effects(parent_closed)
+        let settings = self.apply_settings_effects(parent_closed);
+        // 退出时弹窗窗口不能留下:`desired_modal` 在 `closing` 时为空,对账会把它关掉。
+        Task::batch([settings, self.sync_modal_window()])
     }
 
     pub(super) fn finish_shutdown_if_safe(&mut self) -> Task<Msg> {
@@ -467,6 +464,7 @@ impl ProductShell {
                 self.restyle_window(),
                 self.query_window_state(),
                 self.sync_settings_overlay(),
+                self.sync_modal_overlay(),
             ])
         } else {
             Task::none()
@@ -514,7 +512,8 @@ impl ProductShell {
             }
             task
         } else {
-            Task::none()
+            // 模态对话框窗口真的销毁了。
+            self.on_modal_closed(id)
         }
     }
 
@@ -601,9 +600,4 @@ impl ProductShell {
         }
         Task::none()
     }
-}
-
-/// 一块原生面板这一帧要不要显示:有区域、没在关闭、没有弹窗盖着。
-pub(super) fn native_panel_shown(has_rect: bool, closing: bool, modal_open: bool) -> bool {
-    has_rect && !closing && !modal_open
 }

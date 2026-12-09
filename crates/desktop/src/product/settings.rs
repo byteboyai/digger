@@ -807,7 +807,8 @@ impl ProductShell {
         if self.settings.window == Some(id) {
             self.escape_settings()
         } else {
-            Task::none()
+            // 模态对话框窗口的 Esc:取消这个弹窗。
+            self.on_modal_escape(id)
         }
     }
 

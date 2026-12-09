@@ -259,7 +259,7 @@ impl ProductShell {
                     )
                 },
             );
-        match confirm {
+        match confirm.filter(|_| !super::modal_window::enabled()) {
             Some(card) => iced::widget::stack![body, card].into(),
             None => body,
         }
