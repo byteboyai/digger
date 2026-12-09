@@ -551,9 +551,36 @@ mod tests {
 
     struct NoBookmarks;
     impl BookmarkService for NoBookmarks {
-    fn list_browser_domains(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<String>, dozer_services::ServiceError>> + Send>> { Box::pin(async { Ok(vec![]) }) }
-    fn list_browser_history(&self, _: i64) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<String>, dozer_services::ServiceError>> + Send>> { Box::pin(async { Ok(vec![]) }) }
-    fn record_browser_visit(&self, _: i64, _: String) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), dozer_services::ServiceError>> + Send>> { Box::pin(async { Ok(()) }) }
+        fn list_browser_domains(
+            &self,
+        ) -> std::pin::Pin<
+            Box<
+                dyn std::future::Future<Output = Result<Vec<String>, dozer_services::ServiceError>>
+                    + Send,
+            >,
+        > {
+            Box::pin(async { Ok(vec![]) })
+        }
+        fn list_browser_history(
+            &self,
+            _: i64,
+        ) -> std::pin::Pin<
+            Box<
+                dyn std::future::Future<Output = Result<Vec<String>, dozer_services::ServiceError>>
+                    + Send,
+            >,
+        > {
+            Box::pin(async { Ok(vec![]) })
+        }
+        fn record_browser_visit(
+            &self,
+            _: i64,
+            _: String,
+        ) -> std::pin::Pin<
+            Box<dyn std::future::Future<Output = Result<(), dozer_services::ServiceError>> + Send>,
+        > {
+            Box::pin(async { Ok(()) })
+        }
 
         fn list_bookmarks(
             &self,
