@@ -168,6 +168,8 @@ pub enum Msg {
     /// 浏览器网页子视图池的回传(页面加载 / 标题 / 新窗口请求 / 导航无响应)。
     BrowserNative(crate::adapters::browser_native::Event),
     BrowserNoticeDismiss,
+    /// 内容区的"无法打开页面"错误页:关闭。
+    BrowserPageErrorDismiss,
     /// 应用主菜单里的「Find…」(⌘F)被触发(菜单项只在浏览器的 webview 有焦点时启用):打开当前项目的浏览器查找条。
     BrowserFindShortcut,
     /// 「项目」面板的库消息(共享 `dozer-panel-project` 库)。
@@ -969,6 +971,10 @@ impl Product<Msg> for ProductShell {
             Msg::BrowserFindShortcut => self.on_browser_find_shortcut(),
             Msg::BrowserNoticeDismiss => {
                 self.browser.dismiss_notice();
+                self.sync_native()
+            }
+            Msg::BrowserPageErrorDismiss => {
+                self.browser.dismiss_page_error();
                 self.sync_native()
             }
             Msg::BrowserAddrEdit(pid, edit) => self.on_browser_addr_edit(pid, edit),
