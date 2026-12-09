@@ -1092,12 +1092,12 @@ impl Product<Msg> for ProductShell {
                         centered_modal(
                             byteui::feedback::dialog::confirm(spec),
                             Msg::FilesMenuDismiss,
+                            self.shell.window().0,
                         )
                     });
-                    let move_card = self
-                        .files
-                        .move_card()
-                        .map(|card| centered_modal(card, Msg::FilesMenuDismiss));
+                    let move_card = self.files.move_card().map(|card| {
+                        centered_modal(card, Msg::FilesMenuDismiss, self.shell.window().0)
+                    });
                     match dialog.or(move_card) {
                         Some(card) => iced::widget::stack![body, card].into(),
                         None => body,
@@ -1142,7 +1142,7 @@ impl Product<Msg> for ProductShell {
                 };
                 let body: Element<'_, Msg> = match self
                     .group_chat
-                    .group_create_overlay(self.projects.current_project())
+                    .group_create_overlay(self.projects.current_project(), self.shell.window().0)
                 {
                     Some(overlay) => iced::widget::stack![body, overlay].into(),
                     None => body,
@@ -1270,7 +1270,24 @@ pub fn update_host(shell: &mut ProductShell, msg: HostMessage<Msg>) -> Task<Msg>
 }
 
 /// 订阅:窗口关闭请求、骨架需要的鼠标 / 缩放事件,以及仅在有动画时才开的 ~60fps 动画拍。
-fn centered_modal<'a>(card: Element<'a, Msg>, on_dismiss: Msg) -> Element<'a, Msg> {
+/// 弹窗卡片的宽度:窗口宽度的 40%(与 Dozer 的独立弹窗同比例),限在 360..=640。
+fn modal_card_width(window_width: f32) -> f32 {
+    (window_width * 0.4).clamp(360., 640.)
+}
+
+/// 把"撑满"的卡片收进弹窗宽度。
+pub(crate) fn bounded_card<'a>(card: Element<'a, Msg>, window_width: f32) -> Element<'a, Msg> {
+    container(card)
+        .width(Length::Fixed(modal_card_width(window_width)))
+        .into()
+}
+
+fn centered_modal<'a>(
+    card: Element<'a, Msg>,
+    on_dismiss: Msg,
+    window_width: f32,
+) -> Element<'a, Msg> {
+    let card = bounded_card(card, window_width);
     let scrim: Element<'a, Msg> = iced_widget::mouse_area(
         container(iced_widget::Space::new())
             .width(Length::Fill)

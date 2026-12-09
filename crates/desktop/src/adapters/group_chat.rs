@@ -244,7 +244,11 @@ impl GroupChatPanel {
             );
         }
     }
-    pub fn group_create_overlay(&self, project: Option<&ProjectInfo>) -> Option<Element<'_, Msg>> {
+    pub fn group_create_overlay(
+        &self,
+        project: Option<&ProjectInfo>,
+        window_width: f32,
+    ) -> Option<Element<'_, Msg>> {
         let project = project?;
         let state = self.states.get(&project.id)?;
         if !state.new_group_dialog_open() {
@@ -266,6 +270,7 @@ impl GroupChatPanel {
             Msg::GroupChat(dozer_panel_group_chat::Message::NewGroupDialogCancel(
                 project.id,
             )),
+            window_width,
         ))
     }
     /// The chat page itself is a native child above this area. What iced draws here
@@ -538,9 +543,9 @@ pub(crate) mod tests {
         panel.attach_handle(rt.handle().clone());
         let p = project(1);
         panel.ensure_state(&p);
-        assert!(panel.group_create_overlay(Some(&p)).is_none());
+        assert!(panel.group_create_overlay(Some(&p), 1290.).is_none());
         let _ = panel.update(GcMessage::NewGroupDialogToggle(1), |_| true);
-        assert!(panel.group_create_overlay(Some(&p)).is_some());
+        assert!(panel.group_create_overlay(Some(&p), 1290.).is_some());
     }
 
     #[test]
@@ -738,10 +743,10 @@ pub(crate) mod tests {
         panel.ensure_state(&p);
         let _ = panel.update(GcMessage::NewGroupDialogToggle(1), |_| true);
         assert!(panel.state(1).unwrap().new_group_dialog_open());
-        assert!(panel.group_create_overlay(Some(&p)).is_some());
+        assert!(panel.group_create_overlay(Some(&p), 1290.).is_some());
         let _ = panel.update(GcMessage::NewGroupDialogCancel(1), |_| true);
         assert!(!panel.state(1).unwrap().new_group_dialog_open());
-        assert!(panel.group_create_overlay(Some(&p)).is_none());
+        assert!(panel.group_create_overlay(Some(&p), 1290.).is_none());
         assert!(
             fake.calls
                 .lock()

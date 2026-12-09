@@ -255,6 +255,7 @@ impl ProductShell {
                     centered_modal(
                         byteui::feedback::dialog::confirm(spec),
                         Msg::Agent(pid, dozer_panel_agent::update::Message::CloseCancel),
+                        self.shell.window().0,
                     )
                 },
             );
