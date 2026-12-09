@@ -67,6 +67,7 @@ async fn daemon() -> &'static Daemon {
 
 fn features() -> McpFeatures {
     McpFeatures {
+        browser: false,
         memory: false,
         summary: false,
         todos: true,

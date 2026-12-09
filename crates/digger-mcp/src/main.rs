@@ -5,6 +5,7 @@ fn main() {
     dozer_mcp::server::run_main(
         digger_paths::product(),
         dozer_mcp::McpFeatures {
+            browser: false,
             memory: true,
             summary: false,
             todos: true,

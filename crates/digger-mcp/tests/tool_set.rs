@@ -4,6 +4,7 @@ use dozer_mcp::McpFeatures;
 
 fn digger_features() -> McpFeatures {
     McpFeatures {
+        browser: false,
         memory: true,
         summary: false,
         todos: true,

@@ -11,6 +11,7 @@ use std::time::Duration;
 
 fn features() -> McpFeatures {
     McpFeatures {
+        browser: false,
         memory: true,
         summary: false,
         todos: true,
