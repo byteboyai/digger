@@ -1142,7 +1142,7 @@ impl Product<Msg> for ProductShell {
                 };
                 let body: Element<'_, Msg> = match self
                     .group_chat
-                    .group_create_overlay(self.projects.current_project())
+                    .group_create_overlay(self.projects.current_project(), self.shell.window().0)
                 {
                     Some(overlay) => iced::widget::stack![body, overlay].into(),
                     None => body,
@@ -1276,7 +1276,7 @@ fn modal_card_width(window_width: f32) -> f32 {
 }
 
 /// 把"撑满"的卡片收进弹窗宽度。
-fn bounded_card<'a>(card: Element<'a, Msg>, window_width: f32) -> Element<'a, Msg> {
+pub(crate) fn bounded_card<'a>(card: Element<'a, Msg>, window_width: f32) -> Element<'a, Msg> {
     container(card)
         .width(Length::Fixed(modal_card_width(window_width)))
         .into()

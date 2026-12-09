@@ -4,7 +4,13 @@ use iced::{Element, Length};
 
 use crate::product::Msg;
 
-pub fn dialog_overlay<'a>(card: Element<'a, Msg>, _cancel: Msg) -> Element<'a, Msg> {
+pub fn dialog_overlay<'a>(
+    card: Element<'a, Msg>,
+    _cancel: Msg,
+    window_width: f32,
+) -> Element<'a, Msg> {
+    // 卡片本身是"撑满"的:收进弹窗宽度(与其他弹窗同一个函数)。
+    let card = crate::product::bounded_card(card, window_width);
     let scrim: Element<'a, Msg> = mouse_area(
         container(iced::widget::Space::new())
             .width(Length::Fill)

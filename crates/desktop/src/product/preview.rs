@@ -353,7 +353,8 @@ impl ProductShell {
         let Some(window) = self.window else {
             return Vec::new();
         };
-        let overlay_open = self.preview_overlay_open();
+        // 预览自己的浮层,加上盖在界面上的弹窗(新建群聊、确认框……):原生页面都要停放。
+        let overlay_open = self.preview_overlay_open() || self.chat_overlay_open();
         let Some(mut preview) = self.preview.take() else {
             return Vec::new();
         };
