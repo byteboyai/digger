@@ -10,7 +10,7 @@ use bytehost_chrome::{BodyArea, Rect};
 use bytehost_core::LogicalRect;
 use bytehost_desktop::web_child::WebTabSpec;
 use dozer_model::ProjectInfo;
-use dozer_panel_browser::{FindRequest, Message, NavAction, State, addr_field_id};
+use dozer_panel_browser::{FindRequest, Message, NavAction, State, addr_field_id, chrome_top_px};
 use dozer_services::BookmarkService;
 use iced::widget::{column, container, operation};
 use iced::{Border, Element, Length, Task, window};
@@ -56,6 +56,8 @@ pub struct BrowserPanel {
     find_rx: Option<tokio::sync::mpsc::UnboundedReceiver<()>>,
     /// 页面没响应 / 网址被挡这类一次性提示。显示在页签栏上方,所以占的高度要从网页矩形里扣掉。
     pub notice: NoticeBar,
+    /// 页面打不开时的错误页(项目 id + 文案),盖在网页区域上;网页同时被停放。
+    page_error: Option<(i64, String)>,
     /// 主窗口 id;原生右键菜单经 `window::run` 借用这扇窗口。
     native_window: Option<window::Id>,
 }
@@ -102,6 +104,7 @@ impl BrowserPanel {
             find_tx,
             find_rx: Some(find_rx),
             notice: NoticeBar::default(),
+            page_error: None,
             native_window: None,
         }
     }
@@ -145,12 +148,26 @@ impl BrowserPanel {
     }
 
     pub fn close_project(&mut self, pid: i64) {
+        if self.page_error_text(pid).is_some() {
+            self.page_error = None;
+        }
         self.states.remove(&pid);
         self.nav.retain(|(id, _)| *id != pid);
     }
 
     pub fn dismiss_notice(&mut self) {
         self.notice.dismiss();
+    }
+
+    /// 这个项目当前的错误页文案(没有为 `None`)。
+    pub fn page_error_text(&self, pid: i64) -> Option<&str> {
+        self.page_error
+            .as_ref()
+            .and_then(|(id, text)| (*id == pid).then_some(text.as_str()))
+    }
+
+    pub fn dismiss_page_error(&mut self) {
+        self.page_error = None;
     }
 
     /// 提示条占的高度(没有提示为 0)。网页矩形要整体下移这么多。
@@ -220,7 +237,11 @@ impl BrowserPanel {
             // 项目还没建状态(面板从没激活过)等同没有项目:不建池。
             project_id: state.and(inputs.project_id),
             shown: inputs.content.is_some() && inputs.window_active,
-            overlay_open: inputs.overlay_open,
+            // 错误页盖住网页区域,网页要停放(原生视图总在 iced 内容之上)。
+            overlay_open: inputs.overlay_open
+                || inputs
+                    .project_id
+                    .is_some_and(|pid| self.page_error_text(pid).is_some()),
             rect,
             tabs: state
                 .map(|s| {
@@ -322,8 +343,17 @@ impl BrowserPanel {
     ) -> Task<Msg> {
         match self.native.update(event) {
             Some(Outcome::Lib(pid, message)) => {
+                // 页面加载成功:错误页没用了。
+                if matches!(message, Message::Loaded(..)) && self.page_error_text(pid).is_some() {
+                    self.page_error = None;
+                }
                 let project = project_of(pid);
                 self.update(pid, message, project.as_ref())
+            }
+            Some(Outcome::PageError(pid, text)) => {
+                eprintln!("digger: {text}");
+                self.page_error = Some((pid, text));
+                Task::none()
             }
             Some(Outcome::Notice(text)) => {
                 self.notice.push(text);
@@ -352,6 +382,19 @@ impl BrowserPanel {
         let mut inner = &msg;
         while let Message::AsyncResult(_, message) = inner {
             inner = message;
+        }
+        // 用户要去别处(打开网址、前进后退刷新、换页签、地址栏提交):错误页让位给新的页面。
+        if matches!(
+            inner,
+            Message::OpenUrl(_)
+                | Message::Nav(_)
+                | Message::AddrSubmit
+                | Message::AddrSuggestionAccept(_)
+                | Message::SelectTab(_)
+                | Message::CloseTab(_)
+        ) && self.page_error_text(pid).is_some()
+        {
+            self.page_error = None;
         }
         match inner {
             // 库对这条消息什么也不做;右键菜单由宿主自己弹。
@@ -533,6 +576,10 @@ impl BrowserPanel {
             SIDEBAR_MIRRORED,
         )
         .map(move |message| Msg::Browser(pid, message));
+        let page = match self.page_error_text(pid) {
+            Some(text) => self.with_error_page(page, text, area),
+            None => page,
+        };
         match self.notice.view(Msg::BrowserNoticeDismiss) {
             Some(notice) => column![
                 container(notice)
@@ -543,6 +590,55 @@ impl BrowserPanel {
             .into(),
             None => page,
         }
+    }
+}
+
+impl BrowserPanel {
+    /// 错误页:盖在网页区域上(页签栏与地址栏照常露在上面,可以点刷新、前进后退、换地址)。
+    /// 位置与原生网页的矩形一致:顶边是 `chrome_top_px`,左右下用面板的内边距。
+    fn with_error_page<'a>(
+        &self,
+        page: Element<'a, Msg>,
+        text: &'a str,
+        _area: &BodyArea,
+    ) -> Element<'a, Msg> {
+        use iced::widget::{Space, button, stack, text as label};
+        let tokens = byteui::theme::color::current();
+        let padding = self.display_padding();
+        let body = column![
+            label("无法打开页面")
+                .size(byteui::theme::font::subtitle())
+                .color(tokens.red),
+            label(text)
+                .size(byteui::theme::font::caption())
+                .color(tokens.dim),
+            label("可以点上方的刷新重试,或输入别的网址。")
+                .size(byteui::theme::font::caption())
+                .color(tokens.dim),
+            Space::new().height(Length::Fixed(8.)),
+            button(label("关闭").size(byteui::theme::font::caption()))
+                .padding([6, 14])
+                .on_press(Msg::BrowserPageErrorDismiss),
+        ]
+        .spacing(8)
+        .align_x(iced::Alignment::Center);
+        let overlay = container(body)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .center_x(Length::Fill)
+            .center_y(Length::Fill)
+            .style(move |_| container::Style {
+                background: Some(tokens.bg.into()),
+                ..container::Style::default()
+            });
+        let placed = container(overlay)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding(iced::Padding {
+                top: chrome_top_px() + self.notice_height(),
+                ..padding
+            });
+        stack![page, placed].into()
     }
 }
 
@@ -864,8 +960,110 @@ mod tests {
             }),
             lookup,
         );
-        assert!(panel.notice.text().unwrap().contains("slow.com"));
+        // 打不开页面:进内容区的错误页(不是页签栏上方的提示条),不改页签。
+        assert!(panel.notice.text().is_none());
+        assert!(panel.page_error_text(2).unwrap().contains("slow.com"));
         assert_eq!(displayed_addr(&panel.states[&2]), "https://fresh.com/");
+    }
+
+    /// 错误页盖住网页区域:原生网页停放(同打开浮层),别的项目不受影响;换页签、导航、页面加载成功或手动关闭都会撤掉它。
+    #[tokio::test]
+    async fn a_page_error_parks_the_page_and_clears_on_navigation() {
+        use bytehost_desktop::web_child::WebEvent;
+        let mut panel = panel();
+        let p = project(2);
+        panel.ensure_state(&p);
+        panel.ensure_state(&project(1));
+        // 原生层要先"有活项目"才会翻译事件(同上一个测试)。
+        let _ = panel
+            .native
+            .prepare(&panel.desired(&inputs(Some(2), Some(content()))));
+        let lookup = |_| Some(project(2));
+        let tab = panel.states[&2].active_webview_id().unwrap();
+        let _ = panel.update_native(
+            browser_native::Event::Web(WebEvent::NavigationStalled {
+                generation: panel.native.generation_for_tests(),
+                id: tab,
+                url: "https://slow.com/".into(),
+            }),
+            lookup,
+        );
+        // 这一帧的期望状态里网页被停放。
+        let shown = panel.desired(&inputs(Some(2), Some(content())));
+        assert!(shown.overlay_open, "错误页盖住网页:停放");
+        let other = panel.desired(&inputs(Some(1), Some(content())));
+        assert!(!other.overlay_open, "别的项目的网页不受影响");
+        // 每种会导航的消息都撤掉错误页。
+        for message in [
+            Message::OpenUrl("https://a.com/".into()),
+            Message::Nav(NavAction::Refresh),
+            Message::AddrSubmit,
+            Message::SelectTab(0),
+            Message::CloseTab(0),
+            Message::AddrSuggestionAccept("https://b.com/".into()),
+        ] {
+            panel.page_error = Some((2, "x".into()));
+            let _ = panel.update(2, message, Some(&p));
+            assert!(panel.page_error_text(2).is_none());
+        }
+        // 页面加载成功也撤掉;手动关闭也撤掉。
+        panel.page_error = Some((2, "x".into()));
+        let _ = panel.update_native(
+            browser_native::Event::Web(WebEvent::PageLoaded {
+                generation: panel.native.generation_for_tests(),
+                id: tab,
+                url: "https://ok.com/".into(),
+            }),
+            lookup,
+        );
+        assert!(panel.page_error_text(2).is_none());
+        panel.page_error = Some((2, "x".into()));
+        panel.dismiss_page_error();
+        assert!(panel.page_error_text(2).is_none());
+        // 与项目无关的消息(悬停等)不撤。
+        panel.page_error = Some((2, "x".into()));
+        let _ = panel.update(2, Message::BookmarksToggle, Some(&p));
+        assert!(panel.page_error_text(2).is_some());
+    }
+
+    /// 错误页真的画在内容区里,带文案和「关闭」;点「关闭」发出关闭消息;没有错误时不出现。
+    #[tokio::test]
+    async fn the_page_error_is_drawn_in_the_content_area_with_a_close_button() {
+        use crate::adapters::scale_widget_checks::{area, click, layout};
+        let mut panel = panel();
+        let p = project(2);
+        panel.ensure_state(&p);
+        let width = 800.;
+        let texts = |panel: &BrowserPanel| {
+            let mut view = panel.view(Some(&p), &area(width, false));
+            layout(&mut view, width).2.0.into_iter().collect::<Vec<_>>()
+        };
+        assert!(
+            !texts(&panel)
+                .iter()
+                .any(|(t, _)| t.contains("无法打开页面")),
+            "没有错误时不画错误页"
+        );
+        panel.page_error = Some((2, "页面没有响应,无法打开:https://slow.com/".into()));
+        let drawn = texts(&panel);
+        let find = |needle: &str| drawn.iter().find(|(t, _)| t.contains(needle));
+        assert!(find("无法打开页面").is_some());
+        assert!(find("slow.com").is_some(), "错误原因在内容区里");
+        let (_, close) = find("关闭").expect("有关闭按钮");
+        let chrome = f32::from(chrome_top_px() as u16);
+        assert!(close.y > chrome, "错误页在页签栏与地址栏下面,不遮住它们");
+        let mut view = panel.view(Some(&p), &area(width, false));
+        let messages = click(
+            &mut view,
+            iced::Point::new(close.x + close.width / 2., close.y + close.height / 2.),
+            width,
+        );
+        assert!(
+            messages
+                .iter()
+                .any(|m| matches!(m, Msg::BrowserPageErrorDismiss)),
+            "点关闭发出关闭消息"
+        );
     }
 
     /// 只有收藏夹侧栏展开时才会向宿主要分隔条。
