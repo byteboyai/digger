@@ -83,11 +83,11 @@ mod native {
                 for sidebar in [
                     None,
                     Some(Sidebar {
-                        content_fraction: 0.7,
+                        preferred_width: 280.,
                         mirrored: false,
                     }),
                     Some(Sidebar {
-                        content_fraction: 0.7,
+                        preferred_width: 280.,
                         mirrored: true,
                     }),
                 ] {

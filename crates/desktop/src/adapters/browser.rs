@@ -21,8 +21,9 @@ use super::browser_native::{self, BrowserNative, Desired, Outcome, Sidebar, webv
 use super::notice::NoticeBar;
 use crate::product::Msg;
 
-/// 收藏夹侧栏展开时网页区占的比例(v1 固定,分隔条不可拖,见 `browser_display`)。
-const BOOKMARKS_CONTENT_SPLIT: f32 = 0.72;
+/// 收藏夹侧栏想要的像素宽度(v1 固定,分隔条不可拖,见 `browser_display`;与 Dozer 的默认值相同)。
+/// 注意库的 `view` 要的是**像素宽度**:曾把占比 0.72 传进去,侧栏只有 0.72 像素,收藏夹一片空白。
+const BOOKMARKS_WIDTH: f32 = 280.0;
 
 /// 浏览器是单栏面板(没有配对规则),骨架给的 `mirrored` 恒为假:收藏夹在网页后面。
 /// 视图与网页几何共用这一个值,免得两边对"侧栏在哪"各算各的。
@@ -167,7 +168,7 @@ impl BrowserPanel {
         let rect = match (state, inputs.content) {
             (Some(state), Some(content)) => {
                 let sidebar = state.bookmarks_open().then_some(Sidebar {
-                    content_fraction: BOOKMARKS_CONTENT_SPLIT,
+                    preferred_width: BOOKMARKS_WIDTH,
                     mirrored: SIDEBAR_MIRRORED,
                 });
                 // 提示条在页签栏上方,查找条在地址栏下方:都要让网页再往下。
@@ -211,7 +212,7 @@ impl BrowserPanel {
                             .map(|_| dozer_panel_browser::find_bar_extra_px(self.display_gap()))
                             .unwrap_or(0.),
                     sidebar: state.filter(|s| s.bookmarks_open()).map(|_| Sidebar {
-                        content_fraction: BOOKMARKS_CONTENT_SPLIT,
+                        preferred_width: BOOKMARKS_WIDTH,
                         mirrored: SIDEBAR_MIRRORED,
                     }),
                     corner_radius: inputs.corner_radius,
@@ -504,7 +505,7 @@ impl BrowserPanel {
         }
     }
 
-    pub fn view<'a>(&'a self, project: Option<&ProjectInfo>, _area: &BodyArea) -> Element<'a, Msg> {
+    pub fn view<'a>(&'a self, project: Option<&ProjectInfo>, area: &BodyArea) -> Element<'a, Msg> {
         let empty = || {
             container(iced::widget::Space::new())
                 .width(Length::Fill)
@@ -518,11 +519,15 @@ impl BrowserPanel {
             return empty();
         };
         let pid = project.id;
+        // 与原生网页摆位(`webview_rect`)算同一个宽度:内容宽扣内边距与分隔线。
+        let padding = self.display_padding();
+        let pair_w =
+            (area.rect.w - padding.left - padding.right - browser_native::DIVIDER_WIDTH).max(0.);
         let page: Element<'a, Msg> = dozer_panel_browser::view(
             &self.display,
             state,
             Some(pid),
-            BOOKMARKS_CONTENT_SPLIT,
+            browser_native::sidebar_width(pair_w, BOOKMARKS_WIDTH),
             Length::Fill,
             Border::default(),
             SIDEBAR_MIRRORED,
@@ -907,7 +912,7 @@ mod tests {
                 &display,
                 &panel.states[&1],
                 Some(1),
-                BOOKMARKS_CONTENT_SPLIT,
+                BOOKMARKS_WIDTH,
                 Length::Fill,
                 Border::default(),
                 false,
