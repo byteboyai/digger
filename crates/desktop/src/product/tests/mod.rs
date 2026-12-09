@@ -3089,3 +3089,22 @@ fn group_chat_poll_is_off_by_default_and_when_closing() {
     shell.closing = true;
     assert!(!group_chat_poll_active(&shell));
 }
+
+/// 弹窗卡片(移动 / 重命名、删除确认、关闭 Agent 确认)的宽度跟窗口走(40%,限在 360..=640),不能撑满整个窗口:
+/// 共享库和 byteui 的卡片本身是"撑满"的,Dozer 把它们放进按窗口 40% 算好的独立弹窗,Digger 盖在界面上,
+/// 宽度要自己限。`centered_modal` 统一做这件事,所以调用它必须给窗口宽度。
+#[test]
+fn a_modal_card_is_a_bounded_share_of_the_window_not_the_whole_width() {
+    assert_eq!(modal_card_width(1000.), 400.);
+    assert_eq!(modal_card_width(500.), 360., "窄窗口不小于下限");
+    assert_eq!(modal_card_width(3000.), 640., "宽窗口不超过上限");
+    // 真正排版:一张"撑满"的卡片被收进这个宽度。
+    use crate::adapters::scale_widget_checks::layout;
+    let card: Element<'_, Msg> = iced::widget::container(iced::widget::text("x"))
+        .width(Length::Fill)
+        .into();
+    let mut view = bounded_card(card, 1290.);
+    let (_, node, _) = layout(&mut view, 1290.);
+    assert_eq!(node.bounds().width, modal_card_width(1290.));
+    assert!(node.bounds().width < 1290. / 2.);
+}
