@@ -137,4 +137,5 @@ CI 按名字过滤:`product::tests::usage_route`、`product::tests::writing_tran
 - 窗口模块叫 `windowing.rs`(`window` 与 `iced::window` 重名)。
 - 三个焦点探针结构体的字段为 `pub(super)`(`subscriptions.rs` 构造它们)。
 - 同一变体的多个分支合并为一个方法,方法内对载荷再 `match`。
+- 应用面板分支(`on_apps`)放在 `settings.rs` 而不是 `panels.rs`:它主要打开和驱动设置页。
 - 本机原生场景 harness / lifecycle 在基线与本分支上都偶发失败,重复运行通过。

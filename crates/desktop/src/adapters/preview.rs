@@ -11,10 +11,11 @@
 //! - 产品才有的效果(白名单、宿主脚本、外部打开、页签选中/关闭)在这里落地;
 //! - `Effect::PersistTabs` 走 [`DiggerPersistence`],落 `preview_state/<id>.json`。
 //!
-//! 库消息里带不了项目 id,调用方(`product.rs`)必须先按当前项目路由;这里再
+//! 库消息里带不了项目 id,调用方(`product/preview.rs`)必须先按当前项目路由;这里再
 //! 用 `project_id` 做一次迟到消息过滤:项目对不上就整条丢弃,不 panic。
 //!
-//! 产品壳接线见 `product.rs`(`sync_native` / `body` / `Msg::Preview`)。
+//! 产品壳接线见 `product/windowing.rs`(`sync_native`)、`product.rs`(`body`)与
+//! `product/preview.rs`(`Msg::Preview`)。
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -49,7 +50,7 @@ pub struct PreviewHub {
     project_root: Option<PathBuf>,
     /// digger 已确认启动完成之前,库里不调度索引 / 快照类后台任务。
     safe_startup: bool,
-    /// 页签条的真实可用宽度;由 `product.rs` 在算配对几何后每帧写回。
+    /// 页签条的真实可用宽度;由 `product/preview.rs` 在算配对几何后每帧写回。
     tab_bar_px: (f32, f32),
     persistence: Arc<DiggerPersistence>,
     /// 原生宿主:Diger 只用一个共享实例,白名单/脚本注入都走它。
@@ -592,7 +593,7 @@ impl PreviewHub {
                 &path,
             ),
             // S6e-3a:库用 `ContextChanged { immediate }` 告诉产品何时推上下文;
-            // 只记一个待办标记,由 `product.rs` 排空后调 `sync_preview_context`。
+            // 只记一个待办标记,由 `product/preview.rs` 排空后调 `sync_preview_context`。
             Effect::ContextChanged { immediate } => {
                 self.context_push = Some(self.context_push.unwrap_or(false) || immediate);
             }

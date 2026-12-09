@@ -977,7 +977,7 @@ fn agent_cache_dir(kind: &'static str, repo: &Path) -> PathBuf {
 impl PanelDisplay<Msg> for ProjectPanel {
     fn wrap(&self, message: ProjectMessage) -> Msg {
         // 库消息不带项目 id(除了 `AsyncResult` 的回包 token);产品分支按当前聚焦项目路由,
-        // 这里给一个占位 0,由 `resolve_project` 在 `product.rs` 换成聚焦项目。
+        // 这里给一个占位 0,由 `resolve_project` 在 `product/preview.rs` 换成聚焦项目。
         Msg::Project(message)
     }
 

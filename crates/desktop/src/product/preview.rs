@@ -728,38 +728,35 @@ impl ProductShell {
     }
 
     pub(super) fn on_preview_commands_fetched(&mut self, message: PreviewCommands) -> Task<Msg> {
-        match message {
-            (pid, commands) => {
-                let Some(bridge) = self.preview_bridge.clone() else {
-                    return Task::none();
-                };
-                let mut applied = false;
-                for cmd in commands {
-                    let outcome = if self.projects.current_project_id() == Some(pid) {
-                        self.preview
-                            .as_mut()
-                            .map(|hub| hub.apply_preview_command(pid, &cmd))
-                            .unwrap_or_else(|| dozer_model::PreviewCommandOutcome::NotFound {
-                                request_id: cmd.request_id.clone(),
-                                detail: "没有预览状态".into(),
-                            })
-                    } else {
-                        // Review Focus 1:非当前项目立刻回 NotFound,不挂起。
-                        dozer_model::PreviewCommandOutcome::NotFound {
-                            request_id: cmd.request_id.clone(),
-                            detail: "项目不在前台".into(),
-                        }
-                    };
-                    bridge.report_outcome(outcome);
-                    applied = true;
+        let (pid, commands) = message;
+        let Some(bridge) = self.preview_bridge.clone() else {
+            return Task::none();
+        };
+        let mut applied = false;
+        for cmd in commands {
+            let outcome = if self.projects.current_project_id() == Some(pid) {
+                self.preview
+                    .as_mut()
+                    .map(|hub| hub.apply_preview_command(pid, &cmd))
+                    .unwrap_or_else(|| dozer_model::PreviewCommandOutcome::NotFound {
+                        request_id: cmd.request_id.clone(),
+                        detail: "没有预览状态".into(),
+                    })
+            } else {
+                // Review Focus 1:非当前项目立刻回 NotFound,不挂起。
+                dozer_model::PreviewCommandOutcome::NotFound {
+                    request_id: cmd.request_id.clone(),
+                    detail: "项目不在前台".into(),
                 }
-                self.sync_preview_context_from_hub();
-                if applied {
-                    self.sync_native()
-                } else {
-                    Task::none()
-                }
-            }
+            };
+            bridge.report_outcome(outcome);
+            applied = true;
+        }
+        self.sync_preview_context_from_hub();
+        if applied {
+            self.sync_native()
+        } else {
+            Task::none()
         }
     }
 
@@ -923,10 +920,10 @@ impl ProductShell {
 
     pub(super) fn on_project_link_picked(
         &mut self,
-        field0: dozer_panel_project::links::LinkTarget,
-        field1: Option<PathBuf>,
+        target: dozer_panel_project::links::LinkTarget,
+        picked: Option<PathBuf>,
     ) -> Task<Msg> {
-        match (field0, field1) {
+        match (target, picked) {
             (target, Some(path)) => {
                 let Some(project) = self.projects.current_project().cloned() else {
                     return Task::none();

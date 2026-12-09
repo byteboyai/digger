@@ -33,23 +33,21 @@ mod boot;
 mod panels;
 mod preview;
 mod routing;
-pub use boot::{boot, default_window_size_for_boot};
+mod settings;
+mod subscriptions;
 mod windowing;
+
 pub use agent::agent_key_message;
+pub use boot::{boot, default_window_size_for_boot};
+pub use subscriptions::subscription;
+
 use agent::*;
 use panels::*;
 use preview::*;
+pub(crate) use routing::*;
 use windowing::*;
-/// 预览展示上下文的常量部分:Digger 面板外观固定(无悬停动画 D2、列表恒在左 D3)。
-/// 页签条宽度与项目 id 每帧随当前状态构造,见 [`preview_display`]。
 
 /// 产品消息。**不进入**宿主 enum(宿主只认 `HostMessage<M>`)。
-mod settings;
-mod subscriptions;
-
-pub(crate) use routing::*;
-pub use subscriptions::subscription;
-
 #[derive(Clone)]
 pub enum Msg {
     WindowReady(window::Id, Size),
@@ -973,7 +971,7 @@ impl Product<Msg> for ProductShell {
             }
             Msg::ProjectFocusFrame(id) => self.on_project_focus_frame(id),
             Msg::Project(m) => self.on_project(m),
-            Msg::ProjectLinkPicked(field0, field1) => self.on_project_link_picked(field0, field1),
+            Msg::ProjectLinkPicked(target, picked) => self.on_project_link_picked(target, picked),
             Msg::ProjectPointerDown => self.on_project_pointer_down(),
             Msg::ProjectDeleteDone {
                 project_id,

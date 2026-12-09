@@ -1,6 +1,6 @@
 //! Digger 对共享窗口骨架(`bytehost-chrome`)的适配:面板 id、清单、默认布局、图标与标题、落盘路径。
 //!
-//! 骨架以 `PanelId` 为键、不理解任何具体面板;这里是产品给它的全部输入。面板 body 的渲染在 `product.rs`
+//! 骨架以 `PanelId` 为键、不理解任何具体面板;这里是产品给它的全部输入。面板 body 的渲染在 `product.rs` 与 `product/`
 //! (`ShellHost` 实现),因为 body 要读各面板自己的状态。
 
 use std::path::Path;

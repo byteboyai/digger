@@ -5,6 +5,8 @@
 
 use super::*;
 
+/// 预览展示上下文:Digger 面板外观固定(无悬停动画 D2、列表恒在左 D3),
+/// 页签条宽度与项目 id 每帧随当前状态构造。
 pub(crate) fn preview_display(
     tab_bar_px: f32,
     project_id: i64,
