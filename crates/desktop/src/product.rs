@@ -36,6 +36,7 @@ mod routing;
 mod settings;
 mod subscriptions;
 mod windowing;
+mod zoom;
 
 pub use agent::agent_key_message;
 pub use boot::{boot, default_window_size_for_boot};
@@ -205,6 +206,8 @@ pub enum Msg {
     LeftButton(bool),
     /// 修饰键变化(全局事件):树内单击的 Shift / Cmd 多选读它。
     Modifiers(iced::keyboard::Modifiers),
+    /// Ctrl+加 / Ctrl+减 / Ctrl+1:整个界面缩放(见 `zoom`)。
+    Zoom(zoom::ZoomAction),
     /// 双击顶栏空白处:缩放窗口(系统标题栏没了,这个手势要自己补)。
     ZoomToggle,
     ShutdownFinished(Result<(), String>),
@@ -889,6 +892,10 @@ impl Product<Msg> for ProductShell {
                 Task::none()
             }
             Msg::AgentEscape => self.on_agent_escape(),
+            Msg::Zoom(action) => {
+                zoom::apply(action, &paths::ui_scale_path());
+                Task::none()
+            }
             Msg::ZoomToggle => self
                 .window
                 .map(window::toggle_maximize)

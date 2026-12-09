@@ -9,6 +9,8 @@ pub fn boot() -> (ProductShell, Task<Msg>) {
         // (转为可见提示由产品壳承载。)
         eprintln!("digger: 数据根不可用: {e}"); // cli-output
     }
+    // 读回上次退出前的界面缩放;`BYTEUI_ICON_SCALE` 环境变量仍是显式覆盖(自检与探针靠它)。
+    icon_size::init_scale(&paths::ui_scale_path());
     color::set_theme(color::ColorTokens::byteboy2077());
     font::set_theme(font::FontTokens::byteboy2077());
 
