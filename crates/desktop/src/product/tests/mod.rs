@@ -12,6 +12,7 @@ const PRODUCTION_SOURCES: &[(&str, &str)] = &[
     ("boot.rs", include_str!("../boot.rs")),
     ("routing.rs", include_str!("../routing.rs")),
     ("subscriptions.rs", include_str!("../subscriptions.rs")),
+    ("zoom.rs", include_str!("../zoom.rs")),
 ];
 
 fn production_source() -> String {

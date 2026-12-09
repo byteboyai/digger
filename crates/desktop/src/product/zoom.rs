@@ -26,6 +26,19 @@ pub(super) fn zoom_chord(modifiers: iced::keyboard::Modifiers, key: &str) -> Opt
     }
 }
 
+/// 键盘事件是缩放快捷键就给出缩放消息。纯函数:不读任何全局状态,测试可以直接调。
+pub(super) fn zoom_message(event: &iced::keyboard::Event) -> Option<Msg> {
+    let iced::keyboard::Event::KeyPressed {
+        key: iced::keyboard::Key::Character(key),
+        modifiers,
+        ..
+    } = event
+    else {
+        return None;
+    };
+    zoom_chord(*modifiers, key).map(Msg::Zoom)
+}
+
 /// 改缩放并落盘。布局每帧按新缩放重排;Agent 终端网格在每条消息里重新比较,所以不用另外同步。
 pub(super) fn apply(action: ZoomAction, path: &std::path::Path) {
     match action {
@@ -46,8 +59,8 @@ mod tests {
     use super::*;
     use iced::keyboard::{Event, Key, Modifiers, key::Named};
 
-    fn press(key: &str, modifiers: Modifiers) -> iced::Event {
-        iced::Event::Keyboard(Event::KeyPressed {
+    fn press(key: &str, modifiers: Modifiers) -> iced::keyboard::Event {
+        Event::KeyPressed {
             key: Key::Character(key.into()),
             modified_key: Key::Character(key.into()),
             physical_key: iced::keyboard::key::Physical::Unidentified(
@@ -57,7 +70,7 @@ mod tests {
             modifiers,
             text: None,
             repeat: false,
-        })
+        }
     }
 
     #[test]
@@ -80,30 +93,28 @@ mod tests {
         assert_eq!(zoom_chord(Modifiers::ALT, "="), None);
     }
 
-    /// 缩放键必须在终端收到它之前被拦下:Ctrl+- 在终端里是 0x1f,Ctrl+1 也不该漏进去;
-    /// 输入框占着焦点(终端输入被屏蔽)时同样要能缩放。
+    /// 缩放键要在终端收到它之前被拦下(Ctrl+- 在终端里是 0x1f)。拦截是纯函数 `zoom_message`,
+    /// 不依赖任何全局状态;`agent_event` 里它必须排在"终端输入被屏蔽"的判断之前,下面一条钉住这个顺序。
     #[test]
-    fn the_zoom_chord_wins_over_the_terminal_and_a_blocked_agent() {
-        for blocked in [false, true] {
-            crate::AGENT_KEYS_BLOCKED.store(blocked, std::sync::atomic::Ordering::Relaxed);
-            let msg = agent::agent_event(
-                press("-", Modifiers::CTRL),
-                iced::event::Status::Ignored,
-                iced::window::Id::unique(),
-            );
-            assert!(
-                matches!(msg, Some(Msg::Zoom(ZoomAction::Out))),
-                "blocked={blocked}"
-            );
-        }
-        crate::AGENT_KEYS_BLOCKED.store(false, std::sync::atomic::Ordering::Relaxed);
-        // 不是缩放键的 Ctrl 组合照常进终端。
-        let msg = agent::agent_event(
-            press("c", Modifiers::CTRL),
-            iced::event::Status::Ignored,
-            iced::window::Id::unique(),
-        );
-        assert!(!matches!(msg, Some(Msg::Zoom(_))));
+    fn the_zoom_message_is_built_from_the_chord_only() {
+        assert!(matches!(
+            zoom_message(&press("-", Modifiers::CTRL)),
+            Some(Msg::Zoom(ZoomAction::Out))
+        ));
+        assert!(zoom_message(&press("c", Modifiers::CTRL)).is_none());
+        assert!(zoom_message(&Event::ModifiersChanged(Modifiers::CTRL)).is_none());
         let _ = Named::Escape;
+    }
+
+    #[test]
+    fn agent_event_takes_the_zoom_chord_before_the_blocked_agent_check() {
+        let source = include_str!("agent.rs");
+        let zoom = source
+            .find("zoom_message(")
+            .expect("agent_event 拦截缩放键");
+        let blocked = source
+            .find("AGENT_KEYS_BLOCKED.load")
+            .expect("agent_event 判断终端输入是否被屏蔽");
+        assert!(zoom < blocked, "缩放键必须先于屏蔽判断");
     }
 }

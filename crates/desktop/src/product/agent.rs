@@ -38,14 +38,8 @@ pub(super) fn agent_event(
     match event {
         iced::Event::Keyboard(event) => {
             // 缩放快捷键先于终端输入与"终端输入被屏蔽"的判断:任何面板里都能缩放,也不会漏进终端。
-            if let iced::keyboard::Event::KeyPressed {
-                key: iced::keyboard::Key::Character(key),
-                modifiers,
-                ..
-            } = &event
-                && let Some(action) = super::zoom::zoom_chord(*modifiers, key)
-            {
-                return Some(Msg::Zoom(action));
+            if let Some(zoom) = super::zoom::zoom_message(&event) {
+                return Some(zoom);
             }
             if let iced::keyboard::Event::KeyPressed {
                 key: iced::keyboard::Key::Character(key),
