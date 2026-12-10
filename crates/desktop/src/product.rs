@@ -723,13 +723,28 @@ impl ShellHost<Msg> for ProductShell {
     }
 
     fn footbar<'a>(&'a self) -> El<'a, Msg> {
-        // 底栏占位槽:S1 里没有内容,但高度与 Dozer 一致,窗口结构不变。
-        iced::widget::Space::new().into()
+        // 底栏:高度与 Dozer 一致;右下角显示应用版本号(取 crate 版本,与 Cargo.toml 同步)。
+        container(
+            text(app_version_label())
+                .size(font::caption_sm())
+                .color(color::current().dim),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding([0, 12])
+        .align_x(iced::alignment::Horizontal::Right)
+        .align_y(iced::alignment::Vertical::Center)
+        .into()
     }
 
     fn on_top_bar_double_click(&self) -> Msg {
         Msg::ZoomToggle
     }
+}
+
+/// 底栏右下角的版本号文案,如 `v0.1.7`。
+fn app_version_label() -> String {
+    format!("v{}", env!("CARGO_PKG_VERSION"))
 }
 
 /// 某面板在骨架 `PaneStore` 里是否被收起(配对面板专有;无条目视为未收起)。
