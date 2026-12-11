@@ -793,6 +793,7 @@ impl ShellHost<Msg> for ProductShell {
         top_bar_slots(
             &self.projects,
             self.settings_button_hovered,
+            self.home_button_hovered,
             self.page == Page::Home,
         )
     }

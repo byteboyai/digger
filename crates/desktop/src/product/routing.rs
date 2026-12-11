@@ -292,11 +292,17 @@ pub(crate) fn hide_for_overlay(
 pub(crate) fn top_bar_slots<'a>(
     projects: &'a crate::projects::ProjectsState,
     settings_hovered: bool,
+    home_hovered: bool,
     home_active: bool,
 ) -> TopBarSlots<'a, Msg> {
     let tokens = color::current();
     let dim = tokens.dim;
-    let title_color = if home_active { tokens.cream } else { dim };
+    // 当前页恒为 cream;普通态 dim,悬停提亮成 cream(点击进入首页)。
+    let title_color = if home_active || home_hovered {
+        tokens.cream
+    } else {
+        dim
+    };
     // home 图标 + 标题是按钮:点它进入首页;首页时整组用 cream 着色(当前页)。
     let title = button(
         row![
