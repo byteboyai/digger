@@ -610,6 +610,12 @@ impl ProductShell {
         Task::none()
     }
 
+    /// 最小化中、或尺寸不可用的 `Resized`:工作区与首页两个骨架都不该收到。
+    pub(super) fn resize_rejected(&self, msg: &ShellMsg) -> bool {
+        matches!(msg, ShellMsg::Resized { w, h }
+            if self.window_minimized || !w.is_finite() || !h.is_finite() || *w <= 0. || *h <= 0.)
+    }
+
     fn on_shell(&mut self, msg: ShellMsg) -> Task<Msg> {
         if self.closing {
             return Task::none();
@@ -619,9 +625,7 @@ impl ProductShell {
         // (mapped events, WindowReady, samples) pass this boundary before the shared
         // model or persistence. Msg::Shell still queries the OS after rejection;
         // a restore sample clears minimized state before applying its dimensions.
-        if let ShellMsg::Resized { w, h } = &msg
-            && (self.window_minimized || !w.is_finite() || !h.is_finite() || *w <= 0. || *h <= 0.)
-        {
+        if self.resize_rejected(&msg) {
             return Task::none();
         }
         if let ShellMsg::Resized { w, h } = &msg {
@@ -957,6 +961,7 @@ impl Product<Msg> for ProductShell {
                 }
             }
             Msg::HomeShell(m) => self.on_home_shell(m),
+            Msg::GoHome if self.page == Page::Home => Task::none(),
             Msg::GoHome => self.enter_home(),
             Msg::Home(m) => self.on_home(m),
             Msg::AgentShell(m) => self.on_agent_shell(m),

@@ -104,6 +104,12 @@ fn more_projects_adds_a_page_and_entering_home_resets_everything() {
         }),
     );
     assert_eq!(shell.home.left, HomeLeftView::Recents);
+    // 离开再进入才重置(已在首页时再点首页什么都不做)。
+    shell.projects.seed_for_test(info(1));
+    send(
+        &mut shell,
+        Msg::Projects(crate::projects::Message::Activate(1)),
+    );
     send(&mut shell, Msg::GoHome);
     assert_eq!(shell.home.pages, 1);
     assert!(shell.home.search.is_empty());
@@ -189,6 +195,11 @@ fn entering_home_requests_recents_for_the_five_latest_projects() {
     let mut shell = fresh("home-recents-generation");
     send(&mut shell, Msg::GoHome);
     let first = shell.home.recents_generation;
+    shell.projects.seed_for_test(info(1));
+    send(
+        &mut shell,
+        Msg::Projects(crate::projects::Message::Activate(1)),
+    );
     send(&mut shell, Msg::GoHome);
     assert!(shell.home.recents_generation > first);
     assert!(shell.home.recents.is_none());
@@ -447,4 +458,124 @@ fn agent_keys_are_blocked_on_home() {
     let mut shell = fresh("home-keys-blocked");
     send(&mut shell, Msg::GoHome);
     assert!(shell.agent_keys_blocked());
+}
+
+#[test]
+fn the_preview_webviews_serve_no_project_while_home_is_showing() {
+    let mut shell = fresh("home-preview-hidden");
+    shell.projects.seed_for_test(info(1));
+    assert!(shell.preview_project_now(false).is_some());
+    send(&mut shell, Msg::GoHome);
+    assert!(
+        shell.preview_project_now(false).is_none(),
+        "首页上要同步空清单,销毁文件/项目面板的预览页面"
+    );
+    send(
+        &mut shell,
+        Msg::Projects(crate::projects::Message::Activate(1)),
+    );
+    assert!(shell.preview_project_now(false).is_some());
+    assert!(
+        shell.preview_project_now(true).is_none(),
+        "关闭中仍然不服务"
+    );
+}
+
+#[test]
+fn a_resize_while_minimized_or_unusable_is_ignored_on_home_too() {
+    let mut shell = fresh("home-resize-guard");
+    send(
+        &mut shell,
+        Msg::Shell(ShellMsg::Resized { w: 1200., h: 800. }),
+    );
+    send(&mut shell, Msg::GoHome);
+    let size = shell.shell.window();
+    shell.window_minimized = true;
+    send(
+        &mut shell,
+        Msg::HomeShell(ShellMsg::Resized { w: 10., h: 10. }),
+    );
+    assert_eq!(shell.shell.window(), size, "最小化时的尺寸不进工作区骨架");
+    assert_eq!(shell.home_shell.window(), size, "也不进首页骨架");
+    shell.window_minimized = false;
+    for (w, h) in [(0., 600.), (800., -1.), (f32::NAN, 600.)] {
+        send(&mut shell, Msg::HomeShell(ShellMsg::Resized { w, h }));
+        assert_eq!(shell.shell.window(), size);
+        assert_eq!(shell.home_shell.window(), size);
+    }
+    send(
+        &mut shell,
+        Msg::HomeShell(ShellMsg::Resized { w: 1000., h: 700. }),
+    );
+    assert_eq!(shell.shell.window(), (1000., 700.));
+    assert_eq!(shell.home_shell.window(), (1000., 700.));
+}
+
+#[tokio::test]
+async fn returning_from_home_activates_the_panels_of_a_project_that_became_current_meanwhile() {
+    use crate::adapters::browser_scope::BrowserScope;
+    let mut shell = fresh("home-return-activates");
+    shell
+        .browser
+        .attach_handle(tokio::runtime::Handle::current());
+    shell.projects.seed_for_test(info(1));
+    shell.projects.seed_for_test(info(2));
+    send(
+        &mut shell,
+        Msg::Projects(crate::projects::Message::Activate(2)),
+    );
+    let _ = shell::update(&mut shell.shell, ShellMsg::ShowPanel(shell::browser_id()));
+    send(&mut shell, Msg::GoHome);
+    // 在首页上关掉当前页签:当前项目变成 1,但面板都不可见,没有任何切入动作。
+    send(
+        &mut shell,
+        Msg::Projects(crate::projects::Message::Close(2)),
+    );
+    assert_eq!(shell.projects.current_project_id(), Some(1));
+    assert!(shell.browser.state(BrowserScope::Project(1)).is_none());
+    send(
+        &mut shell,
+        Msg::Projects(crate::projects::Message::Activate(1)),
+    );
+    assert_eq!(shell.page, Page::Workspace);
+    assert!(shell.panel_visible(&shell::browser_id()));
+    assert!(
+        shell.browser.state(BrowserScope::Project(1)).is_some(),
+        "回到工作区时可见的浏览器面板要为项目 1 做切入动作"
+    );
+}
+
+#[test]
+fn the_workspace_hover_animation_settles_while_home_is_showing() {
+    let mut shell = fresh("home-tick-settles");
+    send(
+        &mut shell,
+        Msg::Shell(ShellMsg::Hover {
+            panel: shell::browser_id(),
+            hovered: true,
+        }),
+    );
+    assert!(shell.shell.animating());
+    send(&mut shell, Msg::GoHome);
+    for _ in 0..12 {
+        send(&mut shell, Msg::HomeShell(ShellMsg::Tick));
+    }
+    assert!(
+        !shell.shell.animating(),
+        "首页下的 Tick 也要推进工作区骨架,否则订阅一直转"
+    );
+}
+
+#[test]
+fn clicking_home_while_already_on_home_keeps_the_search_and_pages() {
+    let mut shell = fresh("home-reclick");
+    send(&mut shell, Msg::GoHome);
+    send(&mut shell, Msg::Home(HomeMsg::SearchInput("x".into())));
+    send(&mut shell, Msg::Home(HomeMsg::SearchSubmit));
+    send(&mut shell, Msg::Home(HomeMsg::MoreProjects));
+    let generation = shell.home.recents_generation;
+    send(&mut shell, Msg::GoHome);
+    assert_eq!(shell.home.pages, 2);
+    assert_eq!(shell.home.search, "x");
+    assert_eq!(shell.home.recents_generation, generation, "不重新加载最近");
 }

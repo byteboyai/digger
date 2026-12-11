@@ -615,10 +615,16 @@ impl ProductShell {
         if before != self.projects.current_project_id() {
             self.agent.reset_input_state();
         }
+        let was_home = leaves_home && self.page == Page::Home;
         if leaves_home {
             self.leave_home();
         }
         self.on_current_project_changed(before, true);
+        let task = if was_home {
+            Task::batch([task, self.activate_visible_after_home()])
+        } else {
+            task
+        };
         if maybe_enter_home && should_enter_home(self.projects.open_ids().len(), self.page) {
             return Task::batch([task, self.enter_home()]);
         }

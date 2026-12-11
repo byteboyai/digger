@@ -50,7 +50,7 @@ pub struct Sidebar {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResizeLayout {
     pub shell: bytehost_chrome::ShellModel,
-    /// 这份骨架里承载浏览器的面板(工作区是 `digger.browser`,首页是 `digger.home.browser`)。
+    /// 这份骨架里承载浏览器的面板(工作区是 `digger.browser`,首页是 `digger.home_browser`)。
     pub panel: PanelId,
     pub padding: Padding,
     pub above: f32,

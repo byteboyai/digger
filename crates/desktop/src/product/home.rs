@@ -124,10 +124,14 @@ impl ProductShell {
     /// "恒有一个 pane 显示"冲突;这里翻译成 `ShowPanel`(只切换、绝不收起),
     /// 也顺带不武装图标拖拽。
     pub(super) fn on_home_shell(&mut self, msg: ShellMsg) -> Task<Msg> {
-        if self.closing {
+        if self.closing || self.resize_rejected(&msg) {
             return Task::none();
         }
         // 窗口尺寸是两个骨架共有的属性:工作区那份也要跟上,切回去才是对的大小。
+        // `Tick` 同理:进首页时工作区若还有动画在跑,要靠这里推完,否则订阅一直转。
+        if matches!(msg, ShellMsg::Tick) {
+            let _ = shell::update(&mut self.shell, ShellMsg::Tick);
+        }
         if let ShellMsg::Resized { w, h } = &msg {
             let _ = shell::update(&mut self.shell, ShellMsg::Resized { w: *w, h: *h });
         }
@@ -238,6 +242,19 @@ impl ProductShell {
         Task::batch([menus, activate_browser, recents])
     }
 
+    /// 回到工作区之后:此刻可见、而进首页时不可见的面板都补一次切入动作(幂等)。
+    pub(super) fn activate_visible_after_home(&mut self) -> Task<Msg> {
+        let visible_now = visible_panels(self);
+        let entered: Vec<PanelId> = shell::all_panels()
+            .into_iter()
+            .zip(visible_now.iter().copied().zip(self.visible_before.clone()))
+            .filter_map(|(panel, (now, was))| (now && !was).then_some(panel))
+            .collect();
+        let tasks: Vec<_> = entered.iter().map(|p| self.on_visible(p)).collect();
+        self.visible_before = visible_now;
+        Task::batch(tasks)
+    }
+
     /// 离开首页(点项目页签 / 打开项目成功):回到工作区。
     pub(super) fn leave_home(&mut self) {
         if self.page != Page::Home {
@@ -245,7 +262,8 @@ impl ProductShell {
         }
         self.page = Page::Workspace;
         self.projects.set_home_active(false);
-        self.visible_before = visible_panels(self);
+        // `visible_before` 保持进首页时的"全不可见":回到工作区后由 `activate_visible_after_home`
+        // 对它做差,为首页期间换了当前项目的情形补上切入动作。
         let active_scope = self.visible_browser_scope();
         self.browser.reset_inactive_focus(active_scope);
     }

@@ -340,6 +340,16 @@ impl ProductShell {
             || self.project.delete_card(project.id).is_some()
     }
 
+    /// 预览原生页面此刻服务的项目。首页盖住整个窗口,工作区的预览页面不该留在上面:
+    /// 与"没有项目"同样处理,同步空清单把它们销毁。
+    pub(super) fn preview_project_now(&self, closing: bool) -> Option<dozer_model::ProjectInfo> {
+        let current = self
+            .projects
+            .current_project()
+            .filter(|_| self.page == Page::Workspace);
+        preview_project(current, closing)
+    }
+
     /// 预览面板的原生页面:配对第二块(预览)的位置 = 骨架算好的 slot 再扣掉页签条 +
     /// 内容区自己画出来的内边距(与库的 `view::pane` 同口径,见 [`preview_webview_rect`])。
     /// 面板不可见 / 没有当前项目 / 正在关闭时清单为空,宿主销毁全部页面(D4)。
@@ -360,7 +370,7 @@ impl ProductShell {
         };
         // G-C5:没有当前项目 / 正在关闭时不能直接返回——那会把上一次的页面
         // 留在窗口上。同步一个空清单,`plan()` 就会销毁所有活着的预览 webview。
-        let Some(project) = preview_project(self.projects.current_project(), closing) else {
+        let Some(project) = self.preview_project_now(closing) else {
             let host = preview.host().clone();
             self.preview = Some(preview);
             return vec![native_preview_task(window, host, Vec::new(), Vec::new())];

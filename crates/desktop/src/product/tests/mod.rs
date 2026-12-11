@@ -1230,8 +1230,8 @@ fn sync_native_asks_preview_project_before_desiring_anything() {
         .expect("找不到下一个函数");
     let body = &rest[..end];
     assert!(
-        body.contains("preview_project("),
-        "sync_preview_native 必须先过 preview_project(G-C5)"
+        body.contains("preview_project_now("),
+        "sync_preview_native 必须先过 preview_project_now(内部是 preview_project,G-C5;首页同样给空)"
     );
     // 空清单分支必须真的同步(否则旧页面留在窗口上)。
     assert!(
