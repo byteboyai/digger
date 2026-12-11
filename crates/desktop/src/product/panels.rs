@@ -253,6 +253,18 @@ impl ProductShell {
                     })))
     }
 
+    /// 首页上真正会被画出来的窗内浮层:工作区的 Files / Project / Agent 浮层
+    /// 在首页不渲染,只有"新建群聊"这类全局对话框可能残留一层;设置与删除确认
+    /// 是独立窗口,不参与停放。
+    pub(super) fn home_overlay_open(&self) -> bool {
+        !modal_window::enabled()
+            && self.projects.current_project().is_some_and(|project| {
+                self.group_chat
+                    .state(project.id)
+                    .is_some_and(|state| state.new_group_dialog_open())
+            })
+    }
+
     /// Review also yields to Agent and Conversations overlays.
     pub(super) fn review_overlay_open(&self) -> bool {
         self.preview_overlay_open()

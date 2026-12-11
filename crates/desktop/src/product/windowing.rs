@@ -254,7 +254,11 @@ impl ProductShell {
             content,
             corner_radius: native_radius,
             window_active: !closing && !self.window_minimized,
-            overlay_open: self.chat_overlay_open(),
+            overlay_open: if self.page == Page::Home {
+                self.home_overlay_open()
+            } else {
+                self.chat_overlay_open()
+            },
         }
     }
 
