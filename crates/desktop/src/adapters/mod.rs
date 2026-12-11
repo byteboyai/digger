@@ -18,6 +18,7 @@ pub mod hover;
 pub mod menu_overlay;
 #[cfg(target_os = "macos")]
 pub mod native_menu;
+pub mod page_zoom;
 pub mod project;
 pub(crate) mod shell_pointer;
 #[cfg(target_os = "macos")]

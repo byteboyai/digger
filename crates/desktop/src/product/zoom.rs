@@ -50,6 +50,13 @@ pub(super) fn action_of_ipc(ipc: bytehost_webview::AppIpc) -> Option<ZoomAction>
     }
 }
 
+/// 页面 IPC 的缩放请求变成要派发的缩放消息。
+pub(super) fn task_of_ipc(ipc: bytehost_webview::AppIpc) -> Task<Msg> {
+    action_of_ipc(ipc)
+        .map(|action| Task::done(Msg::Zoom(action)))
+        .unwrap_or_else(Task::none)
+}
+
 /// 改缩放并落盘。布局每帧按新缩放重排;Agent 终端网格在每条消息里重新比较,所以不用另外同步。
 pub(super) fn apply(action: ZoomAction, path: &std::path::Path) {
     match action {

@@ -400,10 +400,7 @@ impl ProductShell {
         event: crate::adapters::group_chat_native::Event,
     ) -> Task<Msg> {
         if let crate::adapters::group_chat_native::Event::Zoom(ipc) = &event {
-            return match super::zoom::action_of_ipc(*ipc) {
-                Some(action) => Task::done(Msg::Zoom(action)),
-                None => Task::none(),
-            };
+            return super::zoom::task_of_ipc(*ipc);
         }
         let (task, show_todo) = self.group_chat.update_native(event);
         if show_todo {

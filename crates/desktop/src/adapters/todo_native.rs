@@ -27,6 +27,8 @@ pub enum Event {
     Ready(u64),
     Built(u64, Result<(), String>),
     Todo(u64, TodoWebviewEvent),
+    /// 页面拿着键盘焦点时交还的缩放快捷键。
+    Zoom(bytehost_webview::AppIpc),
     Done,
 }
 
@@ -164,7 +166,9 @@ impl Native {
                     desired: self.desired(rect),
                 },
                 move |builder| {
+                    let zoom = super::page_zoom::PageZoom::new();
                     builder
+                        .with_initialization_script(zoom.init_script())
                         .with_custom_protocol("digger-todo".into(), |_, request| {
                             match super::todo_assets::serve(request.uri().path()) {
                                 Some((mime, body)) => wry::http::Response::builder()
@@ -177,15 +181,25 @@ impl Native {
                                     .unwrap(),
                             }
                         })
-                        .with_ipc_handler(move |request| match parse_todo_event(request.body()) {
-                            Ok(TodoWebviewEvent::Ready) => {
-                                let _ = tx.send(Event::Ready(generation));
+                        .with_ipc_handler(move |request| {
+                            match zoom.classify(request.body()) {
+                                super::page_zoom::Ipc::Zoom(ipc) => {
+                                    let _ = tx.send(Event::Zoom(ipc));
+                                    return;
+                                }
+                                super::page_zoom::Ipc::Swallow => return,
+                                super::page_zoom::Ipc::Page => {}
                             }
-                            Ok(event) => {
-                                let _ = tx.send(Event::Todo(generation, event));
-                            }
-                            Err(error) => {
-                                eprintln!("digger: 待办页面事件解析失败: {error}"); // cli-output
+                            match parse_todo_event(request.body()) {
+                                Ok(TodoWebviewEvent::Ready) => {
+                                    let _ = tx.send(Event::Ready(generation));
+                                }
+                                Ok(event) => {
+                                    let _ = tx.send(Event::Todo(generation, event));
+                                }
+                                Err(error) => {
+                                    eprintln!("digger: 待办页面事件解析失败: {error}"); // cli-output
+                                }
                             }
                         })
                 },

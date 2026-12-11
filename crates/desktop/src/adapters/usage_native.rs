@@ -14,6 +14,8 @@ use bytehost_desktop::native_child::{self, Host};
 pub enum Event {
     Ready(u64),
     Built(u64, Result<(), String>),
+    /// 页面拿着键盘焦点时交还的缩放快捷键。
+    Zoom(bytehost_webview::AppIpc),
     Done,
     /// 生命周期自检读到的真实 view 状态。
     Probed(Probe),
@@ -165,7 +167,9 @@ impl Native {
                     desired: self.desired(rect),
                 },
                 move |builder| {
+                    let zoom = super::page_zoom::PageZoom::new();
                     builder
+                        .with_initialization_script(zoom.init_script())
                         .with_custom_protocol("digger-usage".into(), |_, request| {
                             let (mime, body): (&str, &[u8]) = match request.uri().path() {
                                 "/host.html" => (
@@ -193,6 +197,14 @@ impl Native {
                                 .unwrap()
                         })
                         .with_ipc_handler(move |request| {
+                            match zoom.classify(request.body()) {
+                                super::page_zoom::Ipc::Zoom(ipc) => {
+                                    let _ = tx.send(Event::Zoom(ipc));
+                                    return;
+                                }
+                                super::page_zoom::Ipc::Swallow => return,
+                                super::page_zoom::Ipc::Page => {}
+                            }
                             if dozer_panel_usage::parse_usage_event(request.body()).is_ok() {
                                 let _ = tx.send(Event::Ready(generation));
                             }

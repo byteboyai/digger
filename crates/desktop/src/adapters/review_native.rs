@@ -21,6 +21,8 @@ pub struct Desired {
 }
 #[derive(Clone, Debug)]
 pub enum Event {
+    /// 页面拿着键盘焦点时交还的缩放快捷键。
+    Zoom(bytehost_webview::AppIpc),
     Built(u64, Result<(), String>),
     Loaded {
         generation: u64,
@@ -366,8 +368,10 @@ impl ReviewNative {
                 },
                 move |builder| {
                     let errors = tx.clone();
+                    let zoom = super::page_zoom::PageZoom::new();
                     builder
                         .with_initialization_script(crate::settings::theme::review_script())
+                        .with_initialization_script(zoom.init_script())
                         .with_custom_protocol("digger-review".into(), move |_, request| {
                             let response = match serving.serve(request.uri().path()) {
                                 Ok(r) => r,
@@ -386,6 +390,14 @@ impl ReviewNative {
                                 .expect("fixed review response")
                         })
                         .with_ipc_handler(move |request| {
+                            match zoom.classify(request.body()) {
+                                super::page_zoom::Ipc::Zoom(ipc) => {
+                                    let _ = tx.send(Event::Zoom(ipc));
+                                    return;
+                                }
+                                super::page_zoom::Ipc::Swallow => return,
+                                super::page_zoom::Ipc::Page => {}
+                            }
                             let url = request.uri().to_string();
                             match parse_review_trace_event(request.body()) {
                                 Ok(_) => {

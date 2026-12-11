@@ -933,6 +933,9 @@ impl Product<Msg> for ProductShell {
             Msg::Usage(m) => self.on_usage(m),
             Msg::UsageResult(result) => self.on_usage_result(result),
             Msg::Tick => self.on_tick(),
+            Msg::NativeUsage(crate::adapters::usage_native::Event::Zoom(ipc)) => {
+                zoom::task_of_ipc(ipc)
+            }
             Msg::NativeUsage(event) => {
                 self.usage.native.update(event);
                 Task::none()
@@ -940,6 +943,9 @@ impl Product<Msg> for ProductShell {
             Msg::Conversations(pid, message) => self.on_conversations(pid, message),
             Msg::ConversationsSearchEdit(pid, edit) => self.on_conversations_search_edit(pid, edit),
             Msg::ConversationsImport(pid, event) => self.on_conversations_import(pid, event),
+            Msg::ReviewNative(crate::adapters::review_native::Event::Zoom(ipc)) => {
+                zoom::task_of_ipc(ipc)
+            }
             Msg::ReviewNative(event) => {
                 let project = self.projects.current_project();
                 self.conversations.update_native(event, project)
@@ -960,6 +966,9 @@ impl Product<Msg> for ProductShell {
             Msg::GroupChatNative(event) => self.on_group_chat_native(event),
             Msg::GroupChatTick => self.on_group_chat_tick(),
             Msg::Todo(message) => self.on_todo(message),
+            Msg::NativeTodo(crate::adapters::todo_native::Event::Zoom(ipc)) => {
+                zoom::task_of_ipc(ipc)
+            }
             Msg::NativeTodo(event) => self.on_native_todo(event),
             Msg::TodoPoll => {
                 self.todo.poll(std::time::Instant::now());
