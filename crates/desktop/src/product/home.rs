@@ -1,9 +1,10 @@
 //! 首页(项目中心)的页面状态与第二个窗口骨架。
 //!
-//! 首页是"第二个 `ShellModel`"(`home_shell`),由 [`HomeHost`] 实现 `ShellHost`
-//! 交给 `bytehost_chrome::view` 画出顶栏、两条图标栏、分隔线与底栏;骨架消息经
-//! [`home_lift`] 过滤后只剩"点图标 / 窗口尺寸",所以首页天然锁死(不能拖拽、
-//! 收起、放大、换位)。页面本身的状态(`Page`)不落盘。
+//! 首页是"第二个 `ShellModel`"(`home_shell`),交给 `bytehost_chrome::view` 画出
+//! 顶栏、两条图标栏、分隔线与底栏。宿主是 `ProductShell` 自己(按 `page` 分支),
+//! 因为返回的 `Element` 必须借用与 `&self` 同寿的数据;骨架消息经 [`home_lift`]
+//! 过滤后只剩"点图标 / 窗口尺寸",所以首页天然锁死(不能拖拽、收起、放大、换位)。
+//! 页面本身的状态(`Page`)不落盘。
 
 use bytehost_chrome::{ShellModel, ShellMsg};
 
