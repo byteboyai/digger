@@ -767,6 +767,10 @@ impl ProductShell {
     ) -> Task<Msg> {
         match event {
             crate::adapters::preview_native::Event::Ipc { message, .. } => {
+                // 预览页面拿着键盘焦点时 iced 收不到按键,页面脚本把 Ctrl+加 / 减 / 1 经 IPC 交还。
+                if let Some(action) = zoom_action_of(&message) {
+                    return Task::done(Msg::Zoom(action));
+                }
                 let Some(event) = crate::adapters::preview_native::host_event(&message).cloned()
                 else {
                     return Task::none();
@@ -1044,5 +1048,36 @@ impl ProductShell {
             .update(crate::markdown::Message::OpenFile(path))
             .map(Msg::Markdown);
         Task::batch([show, open])
+    }
+}
+
+/// 页面 IPC 里的缩放请求翻成产品的缩放动作。
+fn zoom_action_of(
+    message: &dozer_panel_preview::host_ipc::IpcMessage,
+) -> Option<super::zoom::ZoomAction> {
+    use dozer_panel_preview::host_ipc::IpcMessage;
+    match message {
+        IpcMessage::ZoomIn => Some(super::zoom::ZoomAction::In),
+        IpcMessage::ZoomOut => Some(super::zoom::ZoomAction::Out),
+        IpcMessage::ZoomReset => Some(super::zoom::ZoomAction::Reset),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod zoom_ipc_tests {
+    use super::*;
+    use dozer_panel_preview::host_ipc::IpcMessage;
+
+    #[test]
+    fn page_zoom_ipc_becomes_a_product_zoom_action() {
+        use super::super::zoom::ZoomAction;
+        assert_eq!(zoom_action_of(&IpcMessage::ZoomIn), Some(ZoomAction::In));
+        assert_eq!(zoom_action_of(&IpcMessage::ZoomOut), Some(ZoomAction::Out));
+        assert_eq!(
+            zoom_action_of(&IpcMessage::ZoomReset),
+            Some(ZoomAction::Reset)
+        );
+        assert_eq!(zoom_action_of(&IpcMessage::Focus), None);
     }
 }

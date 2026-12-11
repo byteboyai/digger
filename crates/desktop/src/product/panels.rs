@@ -399,6 +399,12 @@ impl ProductShell {
         &mut self,
         event: crate::adapters::group_chat_native::Event,
     ) -> Task<Msg> {
+        if let crate::adapters::group_chat_native::Event::Zoom(ipc) = &event {
+            return match super::zoom::action_of_ipc(*ipc) {
+                Some(action) => Task::done(Msg::Zoom(action)),
+                None => Task::none(),
+            };
+        }
         let (task, show_todo) = self.group_chat.update_native(event);
         if show_todo {
             return Task::batch([task, self.on_shell(ShellMsg::ShowPanel(shell::todo_id()))]);

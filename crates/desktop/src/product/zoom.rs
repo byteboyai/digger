@@ -39,6 +39,17 @@ pub(super) fn zoom_message(event: &iced::keyboard::Event) -> Option<Msg> {
     zoom_chord(*modifiers, key).map(Msg::Zoom)
 }
 
+/// 应用 webview 经共享注入脚本回传的缩放请求。
+pub(super) fn action_of_ipc(ipc: bytehost_webview::AppIpc) -> Option<ZoomAction> {
+    use bytehost_webview::AppIpc;
+    match ipc {
+        AppIpc::ZoomIn => Some(ZoomAction::In),
+        AppIpc::ZoomOut => Some(ZoomAction::Out),
+        AppIpc::ZoomReset => Some(ZoomAction::Reset),
+        AppIpc::Focus | AppIpc::MouseUp => None,
+    }
+}
+
 /// 改缩放并落盘。布局每帧按新缩放重排;Agent 终端网格在每条消息里重新比较,所以不用另外同步。
 pub(super) fn apply(action: ZoomAction, path: &std::path::Path) {
     match action {
@@ -83,6 +94,15 @@ mod tests {
         );
         assert_eq!(zoom_chord(ctrl, "-"), Some(ZoomAction::Out));
         assert_eq!(zoom_chord(ctrl, "1"), Some(ZoomAction::Reset));
+    }
+
+    #[test]
+    fn app_webview_zoom_ipc_maps_and_focus_ipc_does_not() {
+        use bytehost_webview::AppIpc;
+        assert_eq!(action_of_ipc(AppIpc::ZoomIn), Some(ZoomAction::In));
+        assert_eq!(action_of_ipc(AppIpc::ZoomOut), Some(ZoomAction::Out));
+        assert_eq!(action_of_ipc(AppIpc::ZoomReset), Some(ZoomAction::Reset));
+        assert_eq!(action_of_ipc(AppIpc::Focus), None);
     }
 
     #[test]

@@ -42,6 +42,8 @@ pub enum Event {
     Rejected(u64, String),
     Failed(u64, String),
     Probed(u64, Probe),
+    /// The page held keyboard focus and handed a zoom shortcut back (iced never sees those keys).
+    Zoom(bytehost_webview::AppIpc),
     Done,
 }
 
@@ -297,7 +299,11 @@ impl GroupChatNative {
                 },
                 move |builder| {
                     let pages = tx.clone();
+                    // 页面拿着键盘焦点时 iced 收不到 Ctrl+加 / 减 / 1:共享注入脚本把它们经带 nonce 的 IPC 交还。
+                    let nonce = bytehost_webview::new_ipc_nonce();
+                    let init = bytehost_webview::app_init_script(&nonce, false);
                     builder
+                        .with_initialization_script(init)
                         .with_custom_protocol(SCHEME.into(), move |_, request| {
                             let (status, mime, body) = serve(request.uri().path());
                             wry::http::Response::builder()
@@ -307,6 +313,20 @@ impl GroupChatNative {
                                 .expect("fixed group-chat response")
                         })
                         .with_ipc_handler(move |request| {
+                            if let Some(ipc) =
+                                bytehost_webview::AppIpc::parse(request.body(), &nonce)
+                            {
+                                // 焦点 / 鼠标松开在这里没有用处,只转缩放。
+                                if matches!(
+                                    ipc,
+                                    bytehost_webview::AppIpc::ZoomIn
+                                        | bytehost_webview::AppIpc::ZoomOut
+                                        | bytehost_webview::AppIpc::ZoomReset
+                                ) {
+                                    let _ = pages.send(Event::Zoom(ipc));
+                                }
+                                return;
+                            }
                             let page_url = request.uri().to_string();
                             match classify(&page_url, request.body()) {
                                 None => eprintln!(
