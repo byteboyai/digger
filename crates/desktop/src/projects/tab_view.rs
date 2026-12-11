@@ -5,6 +5,11 @@ use iced::widget::{Space, stack};
 use iced::{Color, Length, Padding};
 use iced_widget::core::{Border, border::Radius};
 
+/// 顶栏页签高度:项目页签与首页页签共用这一份,两者顶边才对得齐。
+pub(crate) fn tab_height() -> f32 {
+    (geometry::top_bar_height() + icon_size::rail() + 14.0) / 2.0
+}
+
 pub(super) fn view<'a>(
     id: i64,
     name: String,
@@ -15,7 +20,7 @@ pub(super) fn view<'a>(
     width: f32,
 ) -> Element<'a, Message> {
     let colors = color::current();
-    let height = (geometry::top_bar_height() + icon_size::rail() + 14.0) / 2.0;
+    let height = tab_height();
     let close_size = geometry::tab_button_size();
     let label = text(name)
         .font(font::top_bar_font())

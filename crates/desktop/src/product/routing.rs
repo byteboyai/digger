@@ -289,36 +289,117 @@ pub(crate) fn hide_for_overlay(
     }
 }
 
+/// 顶栏首页页签:house 图标 + "Digger"。视觉、高度、选中态与右侧项目页签
+/// (`projects::tab_view`)一致——同一份 `tab_h`、同款 hover 胶囊、选中实底(左上/右上圆角)
+/// + 底部 1px 强调线,只是没有关闭按钮、也不参与收窄。照 Dozer 的 `dozer_home_tab`。
+pub(crate) fn home_tab<'a>(active: bool, hovered: bool) -> Element<'a, Msg> {
+    use iced::widget::{Space, stack};
+    use iced::{Border, Padding};
+    let tokens = color::current();
+    let tab_h = crate::projects::tab_view::tab_height();
+    // 选中恒为金;未选中静止 dim,悬停变金(与项目页签标题同色规则)。
+    let title_color = if active || hovered {
+        tokens.gold
+    } else {
+        tokens.dim
+    };
+    let label = container(
+        row![
+            icons::view(IconKind::Home, icon_size::home(), title_color),
+            text("Digger")
+                .font(font::top_bar_font())
+                .size(font::body())
+                .color(title_color),
+        ]
+        .spacing(6)
+        .align_y(iced::Alignment::Center),
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_y(iced::Alignment::Center);
+    let select = button(label)
+        .on_press(Msg::GoHome)
+        .width(Length::Shrink)
+        .height(Length::Fixed(tab_h))
+        .padding(Padding {
+            left: 14.0,
+            right: 14.0,
+            ..Padding::ZERO
+        })
+        .style(move |_, status| {
+            let mut style = button::Style {
+                background: None,
+                text_color: title_color,
+                ..button::Style::default()
+            };
+            if !active && matches!(status, button::Status::Hovered | button::Status::Pressed) {
+                style.background = Some(tokens.tab_hover.into());
+                style.border = Border {
+                    radius: 8.0.into(),
+                    ..Border::default()
+                };
+            }
+            style
+        });
+    // 悬停提亮走 `mouse_area`(按下仍由按钮处理);顶栏空白是拖窗区,放行控件上的按下。
+    let select = iced::widget::mouse_area(select)
+        .on_enter(Msg::HomeButtonHover(true))
+        .on_exit(Msg::HomeButtonHover(false));
+    let inner: Element<'a, Msg> = if active {
+        container(stack![
+            select,
+            container(
+                container(Space::new())
+                    .width(Length::Fill)
+                    .height(1.)
+                    .style(move |_| container::Style {
+                        background: Some(tokens.tab_active_border.into()),
+                        ..container::Style::default()
+                    }),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_y(iced::Alignment::End),
+        ])
+        .into()
+    } else {
+        select.into()
+    };
+    let tab_box = container(inner)
+        .height(Length::Fixed(tab_h))
+        .clip(true)
+        .style(move |_| {
+            if active {
+                container::Style {
+                    background: Some(tokens.tab_active_bg.into()),
+                    border: Border {
+                        radius: iced::border::Radius {
+                            top_left: 8.,
+                            top_right: 8.,
+                            ..Default::default()
+                        },
+                        ..Border::default()
+                    },
+                    ..container::Style::default()
+                }
+            } else {
+                container::Style::default()
+            }
+        });
+    // 贴底对齐,与项目页签的顶边对齐。
+    container(tab_box)
+        .height(Length::Fill)
+        .align_y(iced::Alignment::End)
+        .into()
+}
+
 pub(crate) fn top_bar_slots<'a>(
     projects: &'a crate::projects::ProjectsState,
     settings_hovered: bool,
     home_hovered: bool,
     home_active: bool,
 ) -> TopBarSlots<'a, Msg> {
-    let tokens = color::current();
-    let dim = tokens.dim;
-    // 当前页恒为 cream;普通态 dim,悬停提亮成 cream(点击进入首页)。
-    let title_color = if home_active || home_hovered {
-        tokens.cream
-    } else {
-        dim
-    };
-    // home 图标 + 标题是按钮:点它进入首页;首页时整组用 cream 着色(当前页)。
-    let title = button(
-        row![
-            icons::view(IconKind::Home, icon_size::home(), title_color),
-            text("Digger").size(font::body()).color(title_color),
-        ]
-        .spacing(6)
-        .align_y(iced::Alignment::Center),
-    )
-    .style(button::text)
-    .padding(0)
-    .on_press(Msg::GoHome);
-    // 顶栏空白处是原生拖窗区:悬停在可交互控件上时要放行按下,否则点击会变成拖窗。
-    let title = iced::widget::mouse_area(title)
-        .on_enter(Msg::HomeButtonHover(true))
-        .on_exit(Msg::HomeButtonHover(false));
+    let title = home_tab(home_active, home_hovered);
     let tabs = projects.tabs_view().map(Msg::Projects);
     let settings = icons::icon_button_entry(
         IconKind::Settings,
@@ -334,7 +415,7 @@ pub(crate) fn top_bar_slots<'a>(
         "",
     );
     TopBarSlots {
-        title: title.into(),
+        title,
         tabs,
         right: settings.into(),
     }

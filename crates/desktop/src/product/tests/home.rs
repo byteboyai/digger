@@ -597,3 +597,12 @@ fn the_home_left_column_is_as_wide_as_dozers_fixed_sidebar() {
     // 工作区那份度量不受影响。
     assert!(metrics_from_theme().min_zone_width > metrics.min_zone_width);
 }
+
+#[test]
+fn the_home_tab_is_built_in_every_state_with_the_project_tab_height() {
+    // 两种页签共用同一份高度,顶边才对得齐;三种状态都能建出来。
+    assert!(crate::projects::tab_view::tab_height() > 0.0);
+    for (active, hovered) in [(false, false), (false, true), (true, false)] {
+        let _ = crate::product::routing::home_tab(active, hovered);
+    }
+}

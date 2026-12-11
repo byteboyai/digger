@@ -4,7 +4,7 @@
 //! `dozer-store-project`,由 `digger-store` 装配;这里只管 Digger 壳自己的事——哪些项目页签开着、哪个是当前、
 //! 顶栏页签行怎么画、"＋"怎么弹文件夹选择器。页签状态**不进**共享骨架(Dozer 迁到共享顶栏时再一起上提)。
 
-mod tab_view;
+pub(crate) mod tab_view;
 mod tabs;
 
 use std::collections::HashSet;
