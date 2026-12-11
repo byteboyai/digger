@@ -379,7 +379,7 @@ fn the_home_browser_native_rect_comes_from_the_home_shell() {
     assert_eq!(inputs.scope, Some(BrowserScope::Home));
     assert_eq!(inputs.panel, shell::home_browser_id());
     let expected = {
-        let metrics = metrics_from_theme();
+        let metrics = home_metrics();
         let side = shell.home_shell.side_of(&shell::home_browser_id()).unwrap();
         shell
             .home_shell
@@ -578,4 +578,22 @@ fn clicking_home_while_already_on_home_keeps_the_search_and_pages() {
     assert_eq!(shell.home.pages, 2);
     assert_eq!(shell.home.search, "x");
     assert_eq!(shell.home.recents_generation, generation, "不重新加载最近");
+}
+
+#[test]
+fn the_home_left_column_is_as_wide_as_dozers_fixed_sidebar() {
+    let mut shell = fresh("home-left-width");
+    send(
+        &mut shell,
+        Msg::Shell(ShellMsg::Resized { w: 1600., h: 900. }),
+    );
+    send(&mut shell, Msg::GoHome);
+    let metrics = home_metrics();
+    assert_eq!(
+        shell.home_shell.effective_left_width(&metrics),
+        byteui::theme::geometry::h0_sidebar_width(),
+        "和 Dozer 的 h0_sidebar_width 一致,不是工作区的 320 下限"
+    );
+    // 工作区那份度量不受影响。
+    assert!(metrics_from_theme().min_zone_width > metrics.min_zone_width);
 }

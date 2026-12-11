@@ -1188,7 +1188,7 @@ impl Product<Msg> for ProductShell {
                 // 产品壳自己就是 `ShellHost`:首页与工作区只是换一份 `ShellModel`,
                 // 面板语义按 `self.page` 分支(`lift` 由 `Msg::Shell` 的处理器再过滤)。
                 let body: Element<'_, Msg> = if self.page == Page::Home {
-                    bytehost_chrome::view(&self.home_shell, self, &metrics_from_theme())
+                    bytehost_chrome::view(&self.home_shell, self, &home::home_metrics())
                 } else {
                     bytehost_chrome::view(&self.shell, self, &metrics_from_theme())
                 };

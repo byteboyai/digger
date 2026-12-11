@@ -269,6 +269,15 @@ impl ProductShell {
     }
 }
 
+/// 首页的度量:与工作区相同,只把左区下限换成 Dozer 的 `h0_sidebar_width()`(248 × 缩放),
+/// 左栏固定这么宽(首页不支持拖拽调宽),其余宽度全给右侧浏览器。
+pub(super) fn home_metrics() -> bytehost_chrome::ChromeMetrics {
+    bytehost_chrome::ChromeMetrics {
+        min_zone_width: byteui::theme::geometry::h0_sidebar_width(),
+        ..metrics_from_theme()
+    }
+}
+
 /// 首页的固定骨架:左栏 [项目列表, 最近],右栏 [浏览器];选中项目列表与浏览器。
 pub(super) fn new_home_shell(window: (f32, f32)) -> ShellModel {
     ShellModel::new(
@@ -277,7 +286,8 @@ pub(super) fn new_home_shell(window: (f32, f32)) -> ShellModel {
             vec![shell::home_browser_id()],
         ],
         [shell::home_projects_id(), shell::home_browser_id()],
-        640.0,
+        // 0 = 恒取下限:`home_metrics()` 把下限设成 Dozer 的 `h0_sidebar_width`(随缩放变),左栏因此是固定宽。
+        0.0,
         window,
     )
     .expect("首页布局合法")

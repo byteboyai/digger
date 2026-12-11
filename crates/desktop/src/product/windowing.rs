@@ -214,7 +214,11 @@ impl ProductShell {
     /// 首页浏览器在 `home_shell` 的右区,工作区浏览器在 `shell` 的 `digger.browser`
     /// 面板里——这是"首页浏览器的网页位置对得上"的唯一来源,单独成函数方便钉死。
     pub(super) fn browser_native_inputs(&self) -> crate::adapters::browser::NativeInputs {
-        let metrics = metrics_from_theme();
+        let metrics = if self.page == Page::Home {
+            super::home::home_metrics()
+        } else {
+            metrics_from_theme()
+        };
         let content_of = |model: &ShellModel, panel: &PanelId| -> Option<Rect> {
             let side = model.side_of(panel)?;
             if model.selected(side) != panel {
