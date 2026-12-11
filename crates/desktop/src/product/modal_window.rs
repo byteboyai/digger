@@ -63,6 +63,8 @@ pub(super) fn plan(desired: Option<ModalKind>, slot: Slot) -> Plan {
 #[derive(Debug, Default)]
 pub(super) struct ModalWindow {
     pub(super) slot: Slot,
+    /// 第一帧探针只发一次,可能比"绑定完成"先到;先到的记在这里,绑定成功后再显示。
+    pub(super) first_frame_early: bool,
 }
 
 /// 这个平台能不能用独立弹窗窗口(目前只有 macOS);不能就退回画在主窗口里的旧办法。
@@ -254,6 +256,7 @@ impl ProductShell {
                 let (id, open) = window::open(window_settings());
                 // 视图可能先于 `Created` 被要求:先占位,它的第一份界面只能是弹窗。
                 self.modal.slot = Slot::Opening(id);
+                self.modal.first_frame_early = false;
                 open.map(move |_| Msg::ModalCreated(id))
             }
             Plan::Close(id) => {
@@ -310,6 +313,9 @@ impl ProductShell {
         match result {
             Ok(()) => {
                 self.modal.slot = Slot::Bound(id);
+                if std::mem::take(&mut self.modal.first_frame_early) {
+                    return self.on_modal_first_frame(id);
+                }
                 Task::none()
             }
             Err(error) => {
@@ -322,6 +328,11 @@ impl ProductShell {
 
     /// 第一帧画好了:显示窗口。
     pub(super) fn on_modal_first_frame(&mut self, id: window::Id) -> Task<Msg> {
+        if self.modal.slot == Slot::Opening(id) {
+            // 探针比绑定结果先到:记下来,`on_modal_bound` 成功后补做。
+            self.modal.first_frame_early = true;
+            return Task::none();
+        }
         if self.modal.slot != Slot::Bound(id) {
             return Task::none();
         }
