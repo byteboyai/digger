@@ -493,6 +493,7 @@ impl ProductShell {
             self.animation_focused = focused;
             if !focused {
                 self.settings_button_hovered = false;
+                self.home_button_hovered = false;
             }
             Task::batch([self.restyle_window(), self.query_window_state()])
         } else {

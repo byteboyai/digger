@@ -309,6 +309,10 @@ pub(crate) fn top_bar_slots<'a>(
     .style(button::text)
     .padding(0)
     .on_press(Msg::GoHome);
+    // 顶栏空白处是原生拖窗区:悬停在可交互控件上时要放行按下,否则点击会变成拖窗。
+    let title = iced::widget::mouse_area(title)
+        .on_enter(Msg::HomeButtonHover(true))
+        .on_exit(Msg::HomeButtonHover(false));
     let tabs = projects.tabs_view().map(Msg::Projects);
     let settings = icons::icon_button_entry(
         IconKind::Settings,

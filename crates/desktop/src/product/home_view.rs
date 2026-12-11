@@ -22,6 +22,8 @@ pub(super) fn home_projects_view(shell: &ProductShell) -> El<'_, Msg> {
 
     // 搜索框:有已提交的搜索词就高亮(焦点态由终端屏蔽兜底,不在这里追)。
     let highlight = !shell.home.search.is_empty();
+    // 提交按钮的悬停只回同一份草稿(无副作用);真正的提交只由回车 / 点击按钮触发。
+    let draft = shell.home.search_draft.clone();
     let search = byteui::form::search_box::view(
         "搜索项目…",
         &shell.home.search_draft,
@@ -30,7 +32,7 @@ pub(super) fn home_projects_view(shell: &ProductShell) -> El<'_, Msg> {
         |text| Msg::Home(HomeMsg::SearchInput(text)),
         Msg::Home(HomeMsg::SearchSubmit),
         0.0,
-        |_| Msg::Home(HomeMsg::SearchSubmit),
+        move |_| Msg::Home(HomeMsg::SearchInput(draft.clone())),
     );
 
     let filtered = filter_projects_by_search(shell.projects.registry(), &shell.home.search);

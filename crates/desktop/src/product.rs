@@ -60,6 +60,8 @@ pub enum Msg {
     WindowStateRefresh(window::Id),
     WindowAnimationFocus(window::Id, bool),
     SettingsButtonHover(bool),
+    /// 鼠标进入 / 离开顶栏 home 图标 + 标题:顶栏是原生拖窗区,可交互控件悬停时要放行按下。
+    HomeButtonHover(bool),
     WindowStateSample {
         id: window::Id,
         request: u64,
@@ -287,6 +289,7 @@ pub struct ProductShell {
     /// 模态对话框的独立窗口(见 `modal_window`)。
     modal: modal_window::ModalWindow,
     settings_button_hovered: bool,
+    home_button_hovered: bool,
     /// 「用量」面板适配(共享 `dozer-panel-usage` 库 + 注入的真实用量服务)。
     usage: crate::adapters::usage::UsagePanel,
     /// 「待办」面板适配(S3b-1):按项目状态 + `diggerd` 的 TodoService。
@@ -487,6 +490,7 @@ impl ProductShell {
             settings: crate::settings::State::new(),
             modal: modal_window::ModalWindow::default(),
             settings_button_hovered: false,
+            home_button_hovered: false,
             usage,
             todo,
             markdown,
@@ -742,7 +746,7 @@ impl ShellHost<Msg> for ProductShell {
 
     fn body<'a>(&'a self, panel: &PanelId, area: &BodyArea) -> El<'a, Msg> {
         if self.page == Page::Home {
-            return match panel.as_str() {
+            let content: El<'a, Msg> = match panel.as_str() {
                 "digger.home_projects" => home_view::home_projects_view(self),
                 "digger.home_recents" => home_view::home_recents_view(self),
                 "digger.home_browser" => self.browser.view(
@@ -752,6 +756,8 @@ impl ShellHost<Msg> for ProductShell {
                 ),
                 _ => column![].into(),
             };
+            // 首页没有放大态:只补面板区的圆角裁切(与工作区同一条外观路径)。
+            return crate::panel_surface::wrap(content, false, false);
         }
         let maximized = crate::panel_surface::is_maximized(&self.shell, area.side);
         let adjusted =
@@ -917,6 +923,10 @@ impl Product<Msg> for ProductShell {
             Msg::WindowReady(id, size) => self.on_window_ready(id, size),
             Msg::SettingsButtonHover(hovered) => {
                 self.settings_button_hovered = hovered;
+                Task::none()
+            }
+            Msg::HomeButtonHover(hovered) => {
+                self.home_button_hovered = hovered;
                 Task::none()
             }
             Msg::WindowAnimationFocus(id, focused) => self.on_window_animation_focus(id, focused),
@@ -1336,7 +1346,9 @@ pub fn update_host(shell: &mut ProductShell, msg: HostMessage<Msg>) -> Task<Msg>
     // (or vice versa) when mouse-area notifications arrive in either order.
     #[cfg(target_os = "macos")]
     bytehost_chrome::platform_macos::set_topbar_control_hovered(
-        shell.settings_button_hovered || shell.projects.topbar_control_hovered(),
+        shell.home_button_hovered
+            || shell.settings_button_hovered
+            || shell.projects.topbar_control_hovered(),
     );
     let search_project = shell.conversation_search_project();
     shell.conversations.reset_inactive_focus(search_project);
