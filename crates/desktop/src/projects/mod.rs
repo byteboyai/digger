@@ -127,6 +127,8 @@ pub struct ProjectsState {
     registry: Vec<ProjectInfo>,
     /// 目录已不存在的项目:页签标灰,不自动删除。
     missing: HashSet<i64>,
+    /// 首页正显示:顶栏不把任何项目页签画成"当前"(与 Dozer 一致)。
+    home_active: bool,
     /// 此刻悬停在顶栏可交互控件上的页签("＋"记为 [`ADD_TAB_HOVER`])。
     hovered: Option<i64>,
     hovered_tab: Option<i64>,
@@ -176,6 +178,7 @@ impl ProjectsState {
             tabs_blocked: loaded.save_blocked,
             registry: Vec::new(),
             missing: HashSet::new(),
+            home_active: false,
             hovered: None,
             hovered_tab: None,
             close_hovered: None,
@@ -216,6 +219,11 @@ impl ProjectsState {
     /// 已开页签的项目 id(顺序即页签顺序)。Agent 面板据此判断项目是否还开着。
     pub fn open_ids(&self) -> &[i64] {
         self.tabs.open()
+    }
+
+    /// 首页显示时为真:顶栏页签行不画选中态。
+    pub fn set_home_active(&mut self, on: bool) {
+        self.home_active = on;
     }
 
     /// "＋"菜单的数据:当前页签置顶(选中态),其后是还没开的历史项目(最近更新优先)。
@@ -560,7 +568,7 @@ impl ProjectsState {
             let tab = tab_view::view(
                 *id,
                 name,
-                self.tabs.active() == Some(*id),
+                !self.home_active && self.tabs.active() == Some(*id),
                 self.hovered_tab == Some(*id),
                 self.close_hovered == Some(*id),
                 missing,

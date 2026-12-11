@@ -10,6 +10,7 @@ const PRODUCTION_SOURCES: &[(&str, &str)] = &[
     ("panels.rs", include_str!("../panels.rs")),
     ("windowing.rs", include_str!("../windowing.rs")),
     ("boot.rs", include_str!("../boot.rs")),
+    ("home.rs", include_str!("../home.rs")),
     ("routing.rs", include_str!("../routing.rs")),
     ("subscriptions.rs", include_str!("../subscriptions.rs")),
     ("modal_window.rs", include_str!("../modal_window.rs")),
@@ -2726,6 +2727,7 @@ include!("writing.rs");
 include!("surface.rs");
 include!("settings_presentation.rs");
 include!("rail_pointer.rs");
+mod home;
 
 fn load_sample_rows(shell: &mut ProductShell) {
     let scope = PathBuf::from("/sample/project");

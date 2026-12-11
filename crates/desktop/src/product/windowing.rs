@@ -217,6 +217,10 @@ impl ProductShell {
         };
         let rects = self.shell.rects(&metrics_from_theme());
         let content_of = |panel: &PanelId| -> Option<Rect> {
+            // 首页盖住整个窗口:工作区面板的原生网页一律停放。
+            if self.page == Page::Home {
+                return None;
+            }
             let side = self.shell.side_of(panel)?;
             if self.shell.selected(side) != panel {
                 return None;
@@ -544,6 +548,15 @@ impl ProductShell {
         // (否则要等下一次切入才拉数据——用户刚打开的项目看着是空的)。
         let before = self.projects.current_project_id();
         let open_before: Vec<i64> = self.projects.open_ids().to_vec();
+        // 这些消息成功之后要离开首页;`Close` / 首次读回注册表之后可能反过来要进首页。
+        let leaves_home = matches!(
+            &m,
+            crate::projects::Message::Activate(_) | crate::projects::Message::Opened(Ok(Some(_)))
+        );
+        let maybe_enter_home = matches!(
+            &m,
+            crate::projects::Message::Close(_) | crate::projects::Message::Listed(Ok(_))
+        );
         let task = self.projects.update(m).map(Msg::Projects);
         // 消失的项目页签:abort 转发并 kill 该项目全部会话(会话语义同 Dozer)。
         self.close_agent_for(&open_before);
@@ -558,7 +571,13 @@ impl ProductShell {
         if before != self.projects.current_project_id() {
             self.agent.reset_input_state();
         }
+        if leaves_home {
+            self.leave_home();
+        }
         self.on_current_project_changed(before, true);
+        if maybe_enter_home && should_enter_home(self.projects.open_ids().len(), self.page) {
+            return Task::batch([task, self.enter_home()]);
+        }
         // 切到已开项目且 Agent 面板仍可见:恢复它的会话(同一项目只启动一次)。
         let mut enter = Task::none();
         if self.panel_visible(&shell::agent_id())

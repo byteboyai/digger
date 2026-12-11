@@ -292,15 +292,23 @@ pub(crate) fn hide_for_overlay(
 pub(crate) fn top_bar_slots<'a>(
     projects: &'a crate::projects::ProjectsState,
     settings_hovered: bool,
+    home_active: bool,
 ) -> TopBarSlots<'a, Msg> {
     let tokens = color::current();
     let dim = tokens.dim;
-    let title = row![
-        icons::view(IconKind::Home, icon_size::home(), dim),
-        text("Digger").size(font::body()).color(dim),
-    ]
-    .spacing(6)
-    .align_y(iced::Alignment::Center);
+    let title_color = if home_active { tokens.cream } else { dim };
+    // home 图标 + 标题是按钮:点它进入首页;首页时整组用 cream 着色(当前页)。
+    let title = button(
+        row![
+            icons::view(IconKind::Home, icon_size::home(), title_color),
+            text("Digger").size(font::body()).color(title_color),
+        ]
+        .spacing(6)
+        .align_y(iced::Alignment::Center),
+    )
+    .style(button::text)
+    .padding(0)
+    .on_press(Msg::GoHome);
     let tabs = projects.tabs_view().map(Msg::Projects);
     let settings = icons::icon_button_entry(
         IconKind::Settings,

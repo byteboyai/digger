@@ -57,6 +57,36 @@ pub fn browser_id() -> PanelId {
     id("digger.browser")
 }
 
+// ---- 首页(项目中心):第二个骨架模型自己的面板 id,不进工作区布局清单 ----
+
+/// 首页左栏:项目列表。
+pub fn home_projects_id() -> PanelId {
+    // `PanelId` 只允许一个分隔符:名字段用 `_`,不用 `digger.home.projects`。
+    id("digger.home_projects")
+}
+/// 首页左栏:最近(会话与文件)。
+pub fn home_recents_id() -> PanelId {
+    id("digger.home_recents")
+}
+/// 首页右栏:全局浏览器。
+pub fn home_browser_id() -> PanelId {
+    id("digger.home_browser")
+}
+
+/// 首页三个面板的图标与悬停标题。
+pub fn home_meta(panel: &PanelId) -> Option<PanelMeta> {
+    let (title, icon) = match panel.as_str() {
+        "digger.home_projects" => ("项目", IconKind::LayoutList),
+        "digger.home_recents" => ("最近", IconKind::History),
+        "digger.home_browser" => ("浏览器", IconKind::Globe),
+        _ => return None,
+    };
+    Some(PanelMeta {
+        title: title.to_owned(),
+        icon,
+    })
+}
+
 /// 产品的全部面板。落盘时清单里有而文件里没有的面板,会回到它的默认栏(新版本新增面板不会重置用户布局)。
 pub fn all_panels() -> Vec<PanelId> {
     vec![

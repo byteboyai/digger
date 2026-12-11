@@ -230,7 +230,7 @@ pub fn subscription(shell: &ProductShell) -> Subscription<Msg> {
             .then_some(Msg::AgentEscape)
         }));
     }
-    if shell.shell.animating() {
+    if shell.shell.animating() || (shell.page == Page::Home && shell.home_shell.animating()) {
         subs.push(
             iced::time::every(std::time::Duration::from_millis(16))
                 .map(|_| Msg::Shell(ShellMsg::Tick)),

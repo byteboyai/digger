@@ -30,6 +30,7 @@ use crate::{paths, shell};
 
 mod agent;
 mod boot;
+mod home;
 mod modal_window;
 mod panels;
 mod preview;
@@ -44,6 +45,7 @@ pub use boot::{boot, default_window_size_for_boot};
 pub use subscriptions::subscription;
 
 use agent::*;
+use home::*;
 use panels::*;
 use preview::*;
 pub(crate) use routing::*;
@@ -65,6 +67,10 @@ pub enum Msg {
     },
     /// 窗口骨架的消息(点图标、拖分隔线、窗口缩放……),由 `bytehost-chrome` 的 `ShellModel` 处理。
     Shell(ShellMsg),
+    /// 首页骨架的消息(只有点图标 / 悬停 / 尺寸;`home_lift` 已过滤掉其余)。
+    HomeShell(ShellMsg),
+    /// 点顶栏 home 图标 + 标题:进入首页。
+    GoHome,
     /// Rail hover produced by the UI (programmatic shell moves remain explicit).
     RailDragHover {
         side: Side,
@@ -258,6 +264,13 @@ pub struct ProductShell {
     catalog: PanelCatalog,
     /// 窗口骨架状态(布局、选中、收起、放大、尺寸……)。
     shell: ShellModel,
+    /// 首页是第二个固定骨架:只在启动时建一次,布局不落盘。
+    home_shell: ShellModel,
+    /// 当前显示哪一页(工作区 / 首页);不落盘。
+    page: Page,
+    /// 首页导航态(左栏视图、搜索词、分页);每次进入首页重置。
+    #[allow(dead_code)] // Task 3 起有字段,占位结构先留着。
+    home: HomeState,
     shell_path: PathBuf,
     /// 非 `None` 表示全局 `shell.json` 是**不支持的高版本**写的:内存默认布局仅用于显示,**禁止回写**该文件。
     /// 只在启动读全局文件时设定,换项目不会清掉它。
@@ -387,6 +400,8 @@ impl ProductShell {
             _ => None,
         };
         let mut model = loaded.into_model();
+        // 首页骨架的初始窗口尺寸跟工作区一致;之后 `Resized` 同时喂给两个模型。
+        let home_shell = home::new_home_shell(model.window());
 
         // 用量面板(Task 20 之后改接守护进程):数据来自 diggerd 的 transcripts 存储
         // (GetUsageSummary),与 Dozer 同口径;查询作用域 = 当前项目路径,在打开/切换
@@ -459,6 +474,9 @@ impl ProductShell {
             #[cfg(test)]
             catalog,
             shell: model,
+            home_shell,
+            page: Page::Workspace,
+            home: HomeState::default(),
             shell_path,
             shell_save_blocked,
             project_shell_blocked: None,
@@ -517,6 +535,10 @@ impl ProductShell {
 
     /// 面板此刻是否真的呈现在用户眼前:它是所在栏的选中面板、所在区没收起、也没被另一侧的放大态盖住。
     pub(crate) fn panel_visible(&self, panel: &PanelId) -> bool {
+        // 首页盖住整个窗口:工作区没有任何面板"呈现在用户眼前"。
+        if self.page == Page::Home {
+            return false;
+        }
         let Some(side) = self.shell.side_of(panel) else {
             return false;
         };
@@ -594,6 +616,10 @@ impl ProductShell {
             && (self.window_minimized || !w.is_finite() || !h.is_finite() || *w <= 0. || *h <= 0.)
         {
             return Task::none();
+        }
+        if let ShellMsg::Resized { w, h } = &msg {
+            // 首页骨架与工作区同窗:尺寸一起走,首页布局在切回来时就是对的大小。
+            let _ = shell::update(&mut self.home_shell, ShellMsg::Resized { w: *w, h: *h });
         }
         if let ShellMsg::CursorMoved { x, y } = msg {
             // 文件树的拖拽幽灵胶囊要跟着光标走(展示语义读这两个值)。
@@ -697,14 +723,29 @@ impl ShellHost<Msg> for ProductShell {
     }
 
     fn meta(&self, panel: &PanelId) -> Option<PanelMeta> {
+        if self.page == Page::Home {
+            return shell::home_meta(panel);
+        }
         shell::meta(panel)
     }
 
     fn rules(&self, panel: &PanelId) -> Option<PanelRules> {
+        // 首页三个面板全部锁定:没有配对(不能收起 / 拖宽),也不参与放大。
+        if self.page == Page::Home {
+            return None;
+        }
         shell::rules(panel)
     }
 
     fn body<'a>(&'a self, panel: &PanelId, area: &BodyArea) -> El<'a, Msg> {
+        if self.page == Page::Home {
+            return match panel.as_str() {
+                "digger.home_projects" | "digger.home_recents" | "digger.home_browser" => {
+                    home::home_panel_placeholder(panel)
+                }
+                _ => column![].into(),
+            };
+        }
         let maximized = crate::panel_surface::is_maximized(&self.shell, area.side);
         let adjusted =
             crate::panel_surface::area(*area, maximized, shell::pair_rects(&self.shell, area.side));
@@ -736,7 +777,11 @@ impl ShellHost<Msg> for ProductShell {
     }
 
     fn top_bar<'a>(&'a self) -> TopBarSlots<'a, Msg> {
-        top_bar_slots(&self.projects, self.settings_button_hovered)
+        top_bar_slots(
+            &self.projects,
+            self.settings_button_hovered,
+            self.page == Page::Home,
+        )
     }
 
     fn footbar<'a>(&'a self) -> El<'a, Msg> {
@@ -877,7 +922,11 @@ impl Product<Msg> for ProductShell {
             } => self.on_window_state_sample(id, request, minimized, size),
             Msg::Shell(m) => {
                 let resized = matches!(m, ShellMsg::Resized { .. });
-                let task = self.on_shell(m);
+                let task = if self.page == Page::Home {
+                    self.on_home_shell(m)
+                } else {
+                    self.on_shell(m)
+                };
                 if resized {
                     Task::batch([
                         task,
@@ -889,6 +938,8 @@ impl Product<Msg> for ProductShell {
                     task
                 }
             }
+            Msg::HomeShell(m) => self.on_home_shell(m),
+            Msg::GoHome => self.enter_home(),
             Msg::AgentShell(m) => self.on_agent_shell(m),
             Msg::Agent(pid, m) => self.on_agent(pid, m),
             Msg::AgentRestored(pid, payload) => self.on_agent_restored(pid, payload),
@@ -1110,8 +1161,13 @@ impl Product<Msg> for ProductShell {
                 // 名称编辑框的"失焦保存"钩子:库的 `text_input` 焦点态只能借 Operation 在渲染时读到,
                 // Digger 没有逐帧原生循环,于是每帧派一个一次性消息,由 `update` 在两帧之间读回
                 // (同 Dozer 的 `CaptureNameEditFocus`,只是搭在 "消息→重绘→消息" 的循环上)。
-                let body: Element<'_, Msg> =
-                    bytehost_chrome::view(&self.shell, self, &metrics_from_theme());
+                // 产品壳自己就是 `ShellHost`:首页与工作区只是换一份 `ShellModel`,
+                // 面板语义按 `self.page` 分支(`lift` 由 `Msg::Shell` 的处理器再过滤)。
+                let body: Element<'_, Msg> = if self.page == Page::Home {
+                    bytehost_chrome::view(&self.home_shell, self, &metrics_from_theme())
+                } else {
+                    bytehost_chrome::view(&self.shell, self, &metrics_from_theme())
+                };
                 // 「修复项目」进度卡:进行中盖住整个窗口(不可关闭),全部完成后库才放行 `ScaffoldPopupClose`。
                 // Dozer 用独立原生窗口承载,Digger 用同一窗口里的整窗覆盖层——卡片本体是库的同一份。
                 let card: Option<Element<'_, Msg>> = self
