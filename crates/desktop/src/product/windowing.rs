@@ -209,6 +209,55 @@ impl ProductShell {
         })
     }
 
+    /// 浏览器原生层这一帧的输入:范围、承载它的骨架与面板、以及面板内容矩形。
+    ///
+    /// 首页浏览器在 `home_shell` 的右区,工作区浏览器在 `shell` 的 `digger.browser`
+    /// 面板里——这是"首页浏览器的网页位置对得上"的唯一来源,单独成函数方便钉死。
+    pub(super) fn browser_native_inputs(&self) -> crate::adapters::browser::NativeInputs {
+        let metrics = metrics_from_theme();
+        let content_of = |model: &ShellModel, panel: &PanelId| -> Option<Rect> {
+            let side = model.side_of(panel)?;
+            if model.selected(side) != panel {
+                return None;
+            }
+            model.rects(&metrics).content(side).map(|rect| {
+                crate::panel_surface::content_rect(
+                    rect,
+                    crate::panel_surface::is_maximized(model, side),
+                )
+            })
+        };
+        let closing = self.closing;
+        let (shell, panel, content, native_radius) = if self.page == Page::Home {
+            let panel = shell::home_browser_id();
+            let content = content_of(&self.home_shell, &panel);
+            (
+                Some(self.home_shell.clone()),
+                panel,
+                content,
+                crate::panel_surface::native_radius(false),
+            )
+        } else {
+            let panel = shell::browser_id();
+            let content = content_of(&self.shell, &panel);
+            (
+                Some(self.shell.clone()),
+                panel,
+                content,
+                crate::panel_surface::native_radius(self.shell.maximized().is_some()),
+            )
+        };
+        crate::adapters::browser::NativeInputs {
+            shell,
+            panel,
+            scope: self.browser_scope(),
+            content,
+            corner_radius: native_radius,
+            window_active: !closing && !self.window_minimized,
+            overlay_open: self.chat_overlay_open(),
+        }
+    }
+
     /// 原生 webview 的位置与可见性:矩形取自骨架的面板内容矩形(外框 − 外边距 − 内边距;放大态是放大盒子),
     /// 再各自减掉面板自己头部占的高度。**骨架负责"在哪、看不看得见",面板只负责自己头部多高。**
     pub(super) fn sync_native(&mut self) -> Task<Msg> {
@@ -348,18 +397,8 @@ impl ProductShell {
                 std::time::Instant::now(),
             )
             .map(Msg::GroupChatNative);
-        let browser_task = self.browser.sync_native(
-            window,
-            crate::adapters::browser::NativeInputs {
-                shell: Some(self.shell.clone()),
-                panel: shell::browser_id(),
-                scope: self.browser_scope(),
-                content: content_of(&shell::browser_id()),
-                corner_radius: native_radius,
-                window_active: !closing && !self.window_minimized,
-                overlay_open: self.chat_overlay_open(),
-            },
-        );
+        let browser_inputs = self.browser_native_inputs();
+        let browser_task = self.browser.sync_native(window, browser_inputs);
         let preview_tasks = self.sync_preview_native(&rects, closing);
         Task::batch([
             browser_task,

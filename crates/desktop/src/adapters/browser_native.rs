@@ -725,6 +725,21 @@ mod tests {
     }
 
     #[test]
+    fn switching_between_home_and_a_project_bumps_the_generation_each_time() {
+        let mut n = native();
+        let gen_of = |p: &Prepared| match p {
+            Prepared::Sync { generation, .. } => *generation,
+            _ => panic!("expected a sync, got {p:?}"),
+        };
+        let home = n.prepare(&desired(Some(BrowserScope::Home), true, false));
+        let project = n.prepare(&desired(Some(scope(1)), true, false));
+        let home_again = n.prepare(&desired(Some(BrowserScope::Home), true, false));
+        assert_ne!(gen_of(&home), gen_of(&project));
+        assert_ne!(gen_of(&project), gen_of(&home_again));
+        assert_ne!(gen_of(&home), gen_of(&home_again));
+    }
+
+    #[test]
     fn no_project_destroys_once_and_then_stays_idle() {
         let mut n = native();
         assert_eq!(n.prepare(&desired(None, true, false)), Prepared::Idle);

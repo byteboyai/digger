@@ -148,24 +148,34 @@ impl ProductShell {
             .flatten()
     }
 
-    /// 浏览器此刻该服务哪个范围;正在关闭时为 `None`。
-    /// 目前只有工作区(项目);首页范围在首页页面上线时接进来。
+    /// 浏览器此刻该服务哪个范围:正在关闭为 `None`;首页为 `Home`;
+    /// 工作区为当前项目,没有项目时 `None`。
     pub(super) fn browser_scope(&self) -> Option<crate::adapters::browser_scope::BrowserScope> {
-        (!self.closing)
-            .then(|| {
-                self.projects
-                    .current_project_id()
-                    .map(crate::adapters::browser_scope::BrowserScope::Project)
-            })
-            .flatten()
+        use crate::adapters::browser_scope::BrowserScope;
+        if self.closing {
+            return None;
+        }
+        if self.page == Page::Home {
+            return Some(BrowserScope::Home);
+        }
+        self.projects
+            .current_project_id()
+            .map(BrowserScope::Project)
     }
 
-    /// 浏览器面板此刻可见(没收起、没被放大的另一侧盖住)时,它所属的当前项目;否则 `None`。
-    pub(super) fn browser_project(&self) -> Option<i64> {
-        (self.panel_visible(&shell::browser_id())
-            && !self.pane_collapsed(&shell::browser_id())
-            && !self.closing)
-            .then(|| self.projects.current_project_id())
+    /// 当前屏幕上真正看得见的浏览器范围(首页右栏恒为浏览器;工作区看面板可见性)。
+    /// 地址栏焦点探针、⌘F 与"重置看不见的焦点"都只认它。
+    pub(super) fn visible_browser_scope(
+        &self,
+    ) -> Option<crate::adapters::browser_scope::BrowserScope> {
+        if self.closing {
+            return None;
+        }
+        if self.page == Page::Home {
+            return Some(crate::adapters::browser_scope::BrowserScope::Home);
+        }
+        (self.panel_visible(&shell::browser_id()) && !self.pane_collapsed(&shell::browser_id()))
+            .then(|| self.browser_scope())
             .flatten()
     }
 
@@ -506,9 +516,8 @@ impl ProductShell {
     }
 
     pub(super) fn on_browser_find_shortcut(&mut self) -> Task<Msg> {
-        if let Some(pid) = self.browser_project() {
-            self.browser
-                .open_find(crate::adapters::browser_scope::BrowserScope::Project(pid));
+        if let Some(scope) = self.visible_browser_scope() {
+            self.browser.open_find(scope);
         }
         self.sync_native()
     }
@@ -533,7 +542,7 @@ impl ProductShell {
         &mut self,
         scope: crate::adapters::browser_scope::BrowserScope,
     ) -> Task<Msg> {
-        if self.browser_project() != scope.project_id() {
+        if self.visible_browser_scope() != Some(scope) {
             return Task::none();
         }
         // 同一个 16ms 探针顺带检查"导航迟迟没有开始"(池只在这里被问,面板不可见时不问)。
@@ -547,9 +556,7 @@ impl ProductShell {
         token: bytehost_core::request::RequestToken,
         focused: bool,
     ) -> Task<Msg> {
-        let active = self
-            .browser_project()
-            .map(crate::adapters::browser_scope::BrowserScope::Project);
+        let active = self.visible_browser_scope();
         self.browser.reset_inactive_focus(active);
         let still_open = scope
             .project_id()

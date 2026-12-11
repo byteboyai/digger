@@ -5,7 +5,7 @@
 //! [`home_lift`] 过滤后只剩"点图标 / 窗口尺寸",所以首页天然锁死(不能拖拽、
 //! 收起、放大、换位)。页面本身的状态(`Page`)不落盘。
 
-use bytehost_chrome::{El, ShellModel, ShellMsg};
+use bytehost_chrome::{ShellModel, ShellMsg};
 
 use crate::adapters::home_recents::{HomeRecents, load_home_recents, recent_projects_for_home};
 
@@ -221,13 +221,18 @@ impl ProductShell {
         // 首页盖住整个窗口:工作区面板全部不可见,重置快照,回来时不会误触发"切入动作"。
         self.visible_before = visible_panels(self);
         self.sync_preview_context(true);
+        // 首页浏览器首次进入时懒建(初始网址 `HOME_URL`);之后一直留在内存里。
+        let activate_browser = self.browser.activate_home();
+        let active_scope = self.visible_browser_scope();
+        self.browser.reset_inactive_focus(active_scope);
         // "最近"是异步的:取最近 5 个项目的文件与会话,结果带代次回来。
         let projects = recent_projects_for_home(self.projects.registry());
         let service = self.conversations.conversation_service();
-        Task::perform(
+        let recents = Task::perform(
             async move { load_home_recents(service, &projects).await },
             move |recents| Msg::Home(HomeMsg::RecentsLoaded(generation, recents)),
-        )
+        );
+        Task::batch([activate_browser, recents])
     }
 
     /// 离开首页(点项目页签 / 打开项目成功):回到工作区。
@@ -238,6 +243,8 @@ impl ProductShell {
         self.page = Page::Workspace;
         self.projects.set_home_active(false);
         self.visible_before = visible_panels(self);
+        let active_scope = self.visible_browser_scope();
+        self.browser.reset_inactive_focus(active_scope);
     }
 }
 
@@ -253,21 +260,4 @@ pub(super) fn new_home_shell(window: (f32, f32)) -> ShellModel {
         window,
     )
     .expect("首页布局合法")
-}
-
-/// 首页面板的占位 body(Task 3/4/5 换成真内容)。
-pub(super) fn home_panel_placeholder<'a>(panel: &bytehost_core::id::PanelId) -> El<'a, Msg> {
-    let title = shell::home_meta(panel)
-        .map(|meta| meta.title)
-        .unwrap_or_default();
-    iced::widget::container(
-        iced::widget::text(title)
-            .size(font::subtitle())
-            .color(color::current().dim),
-    )
-    .width(iced::Length::Fill)
-    .height(iced::Length::Fill)
-    .center_x(iced::Length::Fill)
-    .center_y(iced::Length::Fill)
-    .into()
 }

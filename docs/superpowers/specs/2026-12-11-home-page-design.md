@@ -110,7 +110,7 @@ enum BrowserScope { Project(i64), Home }
 - `BrowserPanel`:`states: HashMap<BrowserScope, State>`,`Home` 的 `State` 用 `State::with_initial_url("https://byteboy.ai")` 建,首次进入首页时懒建,之后一直留在内存里。
 - `BrowserNative`:原来以项目 id 标识"当前存活的是谁",改为 `BrowserScope`。事件回流 `Outcome::Lib(scope, msg)`。
 - 收藏夹 / 浏览历史服务:`Project(id)` 走现有按项目接口;`Home` 只用**全局收藏夹**,不记项目历史(Dozer 首页浏览器同样没有项目)。浏览器库的 `State` 里"全局 / 项目"两层收藏夹的范围徽标,在 `Home` 范围下只有全局层。
-- 范围切换规则:同一时刻只有一个范围的网页存活并可见;切页(工作区 ⇄ 首页)时,把另一个范围的网页**停放**(沿用现有停放路径,不销毁),保持页签与滚动位置。
+- 范围切换规则:同一时刻只有一个范围的网页存活并可见;切页(工作区 ⇄ 首页)时,按库的页签清单**重建网页池**——页签与网址保留,页面内状态(如滚动位置)不保留(与项目之间切换一致)。
 - 页签不落盘:`Home` 范围不进 `shell-projects` 之类的任何持久化文件,启动时总是新的。
 
 ### 4.6 创建项目

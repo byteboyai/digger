@@ -745,7 +745,11 @@ impl ShellHost<Msg> for ProductShell {
             return match panel.as_str() {
                 "digger.home_projects" => home_view::home_projects_view(self),
                 "digger.home_recents" => home_view::home_recents_view(self),
-                "digger.home_browser" => home::home_panel_placeholder(panel),
+                "digger.home_browser" => self.browser.view(
+                    crate::adapters::browser_scope::BrowserScope::Home,
+                    None,
+                    area,
+                ),
                 _ => column![].into(),
             };
         }

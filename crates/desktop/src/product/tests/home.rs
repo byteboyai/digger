@@ -255,6 +255,153 @@ async fn clicking_a_recent_card_opens_its_project() {
 }
 
 #[test]
+fn the_browser_scope_follows_the_page() {
+    use crate::adapters::browser_scope::BrowserScope;
+    let mut shell = fresh("home-browser-scope");
+    assert_eq!(shell.browser_scope(), None, "工作区且没有项目");
+    shell.projects.seed_for_test(info(7));
+    assert_eq!(shell.browser_scope(), Some(BrowserScope::Project(7)));
+    send(&mut shell, Msg::GoHome);
+    assert_eq!(shell.browser_scope(), Some(BrowserScope::Home));
+    send(
+        &mut shell,
+        Msg::Projects(crate::projects::Message::Activate(7)),
+    );
+    assert_eq!(shell.browser_scope(), Some(BrowserScope::Project(7)));
+    shell.closing = true;
+    assert_eq!(shell.browser_scope(), None, "关闭中不给任何范围");
+}
+
+#[tokio::test]
+async fn entering_home_creates_the_home_browser_once() {
+    use crate::adapters::browser_scope::BrowserScope;
+    let mut shell = fresh("home-browser-once");
+    shell
+        .browser
+        .attach_handle(tokio::runtime::Handle::current());
+    send(&mut shell, Msg::GoHome);
+    let before = shell
+        .browser
+        .state(BrowserScope::Home)
+        .expect("首页浏览器已建")
+        .tab_count();
+    assert_eq!(before, 1, "初始只有一个 byteboy.ai 页签");
+    send(
+        &mut shell,
+        Msg::Browser(
+            BrowserScope::Home,
+            dozer_panel_browser::Message::OpenUrl("https://example.com/".into()),
+        ),
+    );
+    send(&mut shell, Msg::GoHome);
+    assert_eq!(
+        shell.browser.state(BrowserScope::Home).unwrap().tab_count(),
+        2,
+        "两次进入之间用户开的页签还在"
+    );
+}
+
+#[tokio::test]
+async fn the_home_browser_is_never_written_to_disk() {
+    use crate::adapters::browser_scope::{BrowserScope, HOME_URL};
+    let dir = test_temp_dir("home-browser-disk");
+    let mut shell = ProductShell::with_shell_path(dir.join("shell.json"));
+    shell
+        .browser
+        .attach_handle(tokio::runtime::Handle::current());
+    send(&mut shell, Msg::GoHome);
+    let unique = "https://unique-home-tab.example/";
+    send(
+        &mut shell,
+        Msg::Browser(
+            BrowserScope::Home,
+            dozer_panel_browser::Message::OpenUrl(unique.into()),
+        ),
+    );
+    assert_eq!(
+        shell.browser.state(BrowserScope::Home).unwrap().tab_count(),
+        2,
+        "首页浏览器确实开了新页签"
+    );
+    // 保存布局与项目页签:首页浏览器的页签不得出现在任何落盘文件里。
+    shell.save_shell();
+    send(
+        &mut shell,
+        Msg::Projects(crate::projects::Message::Listed(Ok(
+            crate::projects::Listing::scan(Vec::new()),
+        ))),
+    );
+    fn all_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                all_files(&path, out);
+            } else {
+                out.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    all_files(&dir, &mut files);
+    for path in files {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            !text.contains(HOME_URL),
+            "{} 不该包含首页浏览器网址",
+            path.display()
+        );
+        assert!(
+            !text.contains(unique),
+            "{} 不该包含首页浏览器的页签",
+            path.display()
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_home_browser_native_rect_comes_from_the_home_shell() {
+    use crate::adapters::browser_scope::BrowserScope;
+    let mut shell = fresh("home-browser-rect");
+    send(&mut shell, Msg::GoHome);
+    let inputs = shell.browser_native_inputs();
+    assert_eq!(inputs.scope, Some(BrowserScope::Home));
+    assert_eq!(inputs.panel, shell::home_browser_id());
+    let expected = {
+        let metrics = metrics_from_theme();
+        let side = shell.home_shell.side_of(&shell::home_browser_id()).unwrap();
+        shell
+            .home_shell
+            .rects(&metrics)
+            .content(side)
+            .expect("首页右区内容矩形")
+    };
+    assert_eq!(inputs.content, Some(expected));
+    assert_eq!(
+        shell.home_shell.selected(bytehost_chrome::Side::Right),
+        &shell::home_browser_id()
+    );
+
+    // 工作区:输入取工作区骨架里的浏览器面板矩形。
+    let mut workspace = fresh("home-browser-rect-workspace");
+    workspace.projects.seed_for_test(info(1));
+    press(&mut workspace, &shell::browser_id());
+    let inputs = workspace.browser_native_inputs();
+    assert_eq!(inputs.scope, Some(BrowserScope::Project(1)));
+    assert_eq!(inputs.panel, shell::browser_id());
+    let expected = {
+        let metrics = metrics_from_theme();
+        let side = workspace.shell.side_of(&shell::browser_id()).unwrap();
+        workspace
+            .shell
+            .rects(&metrics)
+            .content(side)
+            .expect("工作区浏览器面板矩形")
+    };
+    assert_eq!(inputs.content, Some(expected));
+}
+
+#[test]
 fn clicking_home_enters_it_and_resets_the_navigation_state() {
     let mut shell = fresh("home-enter");
     send(&mut shell, Msg::GoHome);

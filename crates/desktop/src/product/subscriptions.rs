@@ -132,8 +132,7 @@ pub fn subscription(shell: &ProductShell) -> Subscription<Msg> {
             },
         ));
     }
-    if let Some(pid) = shell.browser_project() {
-        let scope = crate::adapters::browser_scope::BrowserScope::Project(pid);
+    if let Some(scope) = shell.visible_browser_scope() {
         subs.push(Subscription::run_with(BrowserFocusProbe(scope), |probe| {
             let scope = probe.0;
             iced::stream::channel(
