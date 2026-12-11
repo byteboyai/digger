@@ -348,9 +348,8 @@ impl ProductShell {
             window,
             crate::adapters::browser::NativeInputs {
                 shell: Some(self.shell.clone()),
-                project_id: (!closing)
-                    .then(|| self.projects.current_project_id())
-                    .flatten(),
+                panel: shell::browser_id(),
+                scope: self.browser_scope(),
                 content: content_of(&shell::browser_id()),
                 corner_radius: native_radius,
                 window_active: !closing && !self.window_minimized,

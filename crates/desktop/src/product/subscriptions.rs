@@ -133,15 +133,16 @@ pub fn subscription(shell: &ProductShell) -> Subscription<Msg> {
         ));
     }
     if let Some(pid) = shell.browser_project() {
-        subs.push(Subscription::run_with(BrowserFocusProbe(pid), |probe| {
-            let pid = probe.0;
+        let scope = crate::adapters::browser_scope::BrowserScope::Project(pid);
+        subs.push(Subscription::run_with(BrowserFocusProbe(scope), |probe| {
+            let scope = probe.0;
             iced::stream::channel(
                 1,
                 move |mut out: iced::futures::channel::mpsc::Sender<Msg>| async move {
                     use iced::futures::SinkExt;
                     loop {
                         tokio::time::sleep(std::time::Duration::from_millis(16)).await;
-                        if out.send(Msg::BrowserFocusFrame(pid)).await.is_err() {
+                        if out.send(Msg::BrowserFocusFrame(scope)).await.is_err() {
                             break;
                         }
                     }

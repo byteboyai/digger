@@ -139,8 +139,8 @@ pub fn boot() -> (ProductShell, Task<Msg>) {
     let browser_find_task = boot_receiver_task(shell.browser.take_find_shortcut_receiver(), |()| {
         Msg::BrowserFindShortcut
     });
-    let browser_task = boot_receiver_task(shell.browser.take_receiver(), |(pid, m)| {
-        Msg::Browser(pid, m)
+    let browser_task = boot_receiver_task(shell.browser.take_receiver(), |(scope, m)| {
+        Msg::Browser(scope, m)
     });
     let group_chat_native_task =
         boot_receiver_task(shell.group_chat.native.take_receiver(), |event| {

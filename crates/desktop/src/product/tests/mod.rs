@@ -341,6 +341,10 @@ fn info(id: i64) -> dozer_model::ProjectInfo {
     }
 }
 
+fn scope(id: i64) -> crate::adapters::browser_scope::BrowserScope {
+    crate::adapters::browser_scope::BrowserScope::Project(id)
+}
+
 fn fake_host(calls: MemoryCalls) -> digger_store::ProjectHost {
     digger_store::ProjectHost {
         projects: Arc::new(FakeProjects),
@@ -1910,21 +1914,24 @@ fn browser_state_follows_the_visible_panel_and_the_current_project() {
     shell.projects.add_tab_for_test(a.id);
     shell.projects.add_tab_for_test(b.id);
     send(&mut shell, Msg::Projects(P::Activate(a.id)));
-    assert!(shell.browser.state(a.id).is_none(), "面板没显示:不建状态");
+    assert!(
+        shell.browser.state(scope(a.id)).is_none(),
+        "面板没显示:不建状态"
+    );
     press(&mut shell, &shell::browser_id());
     assert!(shell.panel_visible(&shell::browser_id()));
     assert!(
-        shell.browser.state(a.id).is_some(),
+        shell.browser.state(scope(a.id)).is_some(),
         "切入面板:当前项目有状态"
     );
-    assert!(shell.browser.state(b.id).is_none());
+    assert!(shell.browser.state(scope(b.id)).is_none());
     send(&mut shell, Msg::Projects(P::Activate(b.id)));
     assert!(
-        shell.browser.state(b.id).is_some(),
+        shell.browser.state(scope(b.id)).is_some(),
         "面板已显示时切项目:新项目立刻有状态"
     );
     // 项目 A 的页签保留(切回来还在),不因为切走就丢。
-    assert!(shell.browser.state(a.id).is_some());
+    assert!(shell.browser.state(scope(a.id)).is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1944,12 +1951,12 @@ fn browser_messages_route_to_the_project_that_sent_them() {
     send(
         &mut shell,
         Msg::Browser(
-            1,
+            scope(1),
             dozer_panel_browser::Message::OpenUrl("https://x.com/".into()),
         ),
     );
-    assert_eq!(shell.browser.state(1).unwrap().tab_count(), 1);
-    assert_eq!(shell.browser.state(2).unwrap().tab_count(), 1);
+    assert_eq!(shell.browser.state(scope(1)).unwrap().tab_count(), 1);
+    assert_eq!(shell.browser.state(scope(2)).unwrap().tab_count(), 1);
 }
 
 /// 关掉项目时,浏览器状态与排队的导航一并清掉。
@@ -1959,7 +1966,7 @@ fn closing_a_project_clears_its_browser_state() {
     let a = info(1);
     shell.browser.ensure_state(&a);
     shell.browser.close_project(a.id);
-    assert!(shell.browser.state(a.id).is_none());
+    assert!(shell.browser.state(scope(a.id)).is_none());
 }
 
 /// ⌘F:启动时装一次菜单项;信号通道接进事件流;更新里打开当前项目的查找条并同步原生层。
@@ -1970,7 +1977,8 @@ fn the_find_shortcut_is_installed_once_and_handled() {
     for required in [
         "take_find_shortcut_receiver()",
         "Msg::BrowserFindShortcut",
-        "self.browser.open_find(pid)",
+        "self.browser",
+        ".open_find(",
     ] {
         assert!(prod.contains(required), "缺少 {required}");
     }

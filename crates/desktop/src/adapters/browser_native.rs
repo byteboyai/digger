@@ -14,11 +14,14 @@ use std::sync::mpsc::channel;
 
 use bytehost_chrome::Rect;
 use bytehost_core::LogicalRect;
+use bytehost_core::id::PanelId;
 use bytehost_desktop::native_child::Probe;
 use bytehost_desktop::web_child::{WebEvent, WebNav, WebPool, WebTabSpec};
 use bytehost_webview::browse::allows_new_tab;
 use dozer_panel_browser::{Message, NavAction, chrome_top_px};
 use iced::{Padding, Task, window};
+
+use super::browser_scope::BrowserScope;
 
 /// 收藏夹侧栏竖分隔线的宽度(与 `byteui::layout::divider::vertical` 的 1px 线同值)。
 pub const DIVIDER_WIDTH: f32 = 1.0;
@@ -47,6 +50,8 @@ pub struct Sidebar {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResizeLayout {
     pub shell: bytehost_chrome::ShellModel,
+    /// 这份骨架里承载浏览器的面板(工作区是 `digger.browser`,首页是 `digger.home.browser`)。
+    pub panel: PanelId,
     pub padding: Padding,
     pub above: f32,
     pub sidebar: Option<Sidebar>,
@@ -66,9 +71,8 @@ impl ResizeLayout {
                 h: height,
             },
         );
-        let panel = crate::shell::browser_id();
-        let side = shell.side_of(&panel)?;
-        if shell.selected(side) != &panel {
+        let side = shell.side_of(&self.panel)?;
+        if shell.selected(side) != &self.panel {
             return None;
         }
         let body = shell
@@ -119,8 +123,8 @@ pub fn webview_rect(content: Rect, pad: Padding, above: f32, sidebar: Option<Sid
 /// 本帧期望的原生状态(纯数据)。
 #[derive(Debug, Clone, PartialEq)]
 pub struct Desired {
-    /// 有当前项目且没在关闭;`None` 销毁全部。
-    pub project_id: Option<i64>,
+    /// 当前存活的范围(项目或首页)且没在关闭;`None` 销毁全部。
+    pub scope: Option<BrowserScope>,
     /// 面板可见、窗口没最小化。
     pub shown: bool,
     /// 有 iced 浮层会被 webview 盖住:停放并隐藏(原生菜单是独立窗口,不算)。
@@ -163,12 +167,12 @@ pub enum Event {
 /// 事件对宿主的含义。(库的 `Message` 没有 `PartialEq`,测试里比较它的 `Debug` 形式。)
 #[derive(Debug, Clone)]
 pub enum Outcome {
-    /// 交给库 `update` 的消息(项目 id 是**这一代所属**的项目,不是此刻聚焦的项目)。
-    Lib(i64, Message),
+    /// 交给库 `update` 的消息(范围是**这一代所属**的范围,不是此刻聚焦的项目)。
+    Lib(BrowserScope, Message),
     /// 要给用户看的一行提示。
     Notice(String),
-    /// 页面打不开(没响应 / 网址被挡):在**内容区**显示整块错误页。项目 id 是这一代所属的项目。
-    PageError(i64, String),
+    /// 页面打不开(没响应 / 网址被挡):在**内容区**显示整块错误页。范围是这一代所属的范围。
+    PageError(BrowserScope, String),
 }
 
 pub struct BrowserNative {
@@ -177,7 +181,7 @@ pub struct BrowserNative {
     last_desired: Option<(Desired, f64)>,
     epoch: Arc<AtomicU64>,
     generation: u64,
-    live: Option<i64>,
+    live: Option<BrowserScope>,
     last_probe: Option<Probe>,
     rx: Option<tokio::sync::mpsc::UnboundedReceiver<Event>>,
 }
@@ -236,7 +240,7 @@ impl BrowserNative {
 
     /// 决定这一帧要对池做什么(纯状态机,不碰 wry)。
     pub fn prepare(&mut self, d: &Desired) -> Prepared {
-        match d.project_id {
+        match d.scope {
             None => {
                 if self.live.take().is_some() {
                     self.bump();
@@ -245,10 +249,10 @@ impl BrowserNative {
                     Prepared::Idle
                 }
             }
-            Some(pid) => {
-                if self.live != Some(pid) {
+            Some(scope) => {
+                if self.live != Some(scope) {
                     self.bump();
-                    self.live = Some(pid);
+                    self.live = Some(scope);
                 }
                 Prepared::Sync {
                     generation: self.generation,
@@ -365,7 +369,7 @@ impl BrowserNative {
 
     /// 校验并翻译一个事件。不属于当前这一代(或没有活着的项目)的一律丢弃。
     pub fn update(&mut self, event: Event) -> Option<Outcome> {
-        let pid = self.live?;
+        let scope = self.live?;
         match event {
             Event::Probed(generation, _, probe) => {
                 if generation == self.generation {
@@ -382,20 +386,20 @@ impl BrowserNative {
                     id,
                     url,
                 } if generation == self.generation => {
-                    Some(Outcome::Lib(pid, Message::Loaded(id, url)))
+                    Some(Outcome::Lib(scope, Message::Loaded(id, url)))
                 }
                 WebEvent::TitleChanged {
                     generation,
                     id,
                     title,
                 } if generation == self.generation => {
-                    Some(Outcome::Lib(pid, Message::TitleLoaded(id, title)))
+                    Some(Outcome::Lib(scope, Message::TitleLoaded(id, title)))
                 }
                 // 池已经按白名单放行过;这里再确认一次(纵深防御),不过的静默丢掉。
                 WebEvent::NewTabRequested { generation, url }
                     if generation == self.generation && allows_new_tab(&url) =>
                 {
-                    Some(Outcome::Lib(pid, Message::OpenUrl(url)))
+                    Some(Outcome::Lib(scope, Message::OpenUrl(url)))
                 }
                 WebEvent::FindResult {
                     generation,
@@ -403,18 +407,18 @@ impl BrowserNative {
                     matched,
                     ..
                 } if generation == self.generation => {
-                    Some(Outcome::Lib(pid, Message::FindResult(query, matched)))
+                    Some(Outcome::Lib(scope, Message::FindResult(query, matched)))
                 }
                 WebEvent::NavigationStalled {
                     generation, url, ..
                 } if generation == self.generation => Some(Outcome::PageError(
-                    pid,
+                    scope,
                     format!("页面没有响应,无法打开:{}", shorten(&url)),
                 )),
                 WebEvent::NavigationBlocked {
                     generation, url, ..
                 } if generation == self.generation => Some(Outcome::PageError(
-                    pid,
+                    scope,
                     format!("不支持打开这类网址({})", scheme_of(&url)),
                 )),
                 _ => None,
@@ -473,9 +477,13 @@ mod tests {
         }
     }
 
-    fn desired(project: Option<i64>, shown: bool, overlay: bool) -> Desired {
+    fn scope(id: i64) -> BrowserScope {
+        BrowserScope::Project(id)
+    }
+
+    fn desired(scope: Option<BrowserScope>, shown: bool, overlay: bool) -> Desired {
         Desired {
-            project_id: project,
+            scope,
             shown,
             overlay_open: overlay,
             rect: rect(),
@@ -499,7 +507,7 @@ mod tests {
     fn identical_sync_does_not_enqueue_a_completion_feedback_loop() {
         let mut native = native();
         let id = window::Id::unique();
-        let target = desired(Some(1), true, false);
+        let target = desired(Some(scope(1)), true, false);
         let first = native.sync(id, target.clone());
         assert!(iced_runtime::task::into_stream(first).is_some());
         assert!(iced_runtime::task::into_stream(native.sync(id, target)).is_none());
@@ -509,7 +517,7 @@ mod tests {
     fn idle_sync_does_not_cancel_a_pending_destroy() {
         let mut native = native();
         let id = window::Id::unique();
-        let _ = native.sync(id, desired(Some(1), true, false));
+        let _ = native.sync(id, desired(Some(scope(1)), true, false));
         let destroy = native.sync(id, desired(None, false, false));
         let revision = native.revision.load(Ordering::SeqCst);
         assert!(iced_runtime::task::into_stream(destroy).is_some());
@@ -644,7 +652,7 @@ mod tests {
     #[test]
     fn hidden_when_panel_not_visible() {
         let mut n = native();
-        let p = n.prepare(&desired(Some(1), false, false));
+        let p = n.prepare(&desired(Some(scope(1)), false, false));
         assert!(visible_ids(&p).is_empty());
         let Prepared::Sync { tabs, .. } = p else {
             unreachable!()
@@ -655,21 +663,27 @@ mod tests {
     #[test]
     fn the_active_tab_is_the_only_visible_one_when_shown() {
         let mut n = native();
-        assert_eq!(visible_ids(&n.prepare(&desired(Some(1), true, false))), [2]);
+        assert_eq!(
+            visible_ids(&n.prepare(&desired(Some(scope(1)), true, false))),
+            [2]
+        );
     }
 
     #[test]
     fn iced_overlays_hide_the_webview_but_native_menus_do_not() {
         let mut n = native();
-        assert!(visible_ids(&n.prepare(&desired(Some(1), true, true))).is_empty());
+        assert!(visible_ids(&n.prepare(&desired(Some(scope(1)), true, true))).is_empty());
         // 原生菜单是独立窗口、天然盖在 webview 上:`overlay_open` 不会为它置位,网页保持可见。
-        assert_eq!(visible_ids(&n.prepare(&desired(Some(1), true, false))), [2]);
+        assert_eq!(
+            visible_ids(&n.prepare(&desired(Some(scope(1)), true, false))),
+            [2]
+        );
     }
 
     #[test]
     fn an_unusable_one_pixel_rect_never_shows_a_child() {
         let mut n = native();
-        let mut d = desired(Some(1), true, false);
+        let mut d = desired(Some(scope(1)), true, false);
         d.rect = LogicalRect {
             x: 0.,
             y: 0.,
@@ -683,9 +697,9 @@ mod tests {
     #[test]
     fn leaving_the_panel_parks_every_webview_in_the_same_generation() {
         let mut n = native();
-        let shown = n.prepare(&desired(Some(1), true, false));
-        let hidden = n.prepare(&desired(Some(1), false, false));
-        let back = n.prepare(&desired(Some(1), true, false));
+        let shown = n.prepare(&desired(Some(scope(1)), true, false));
+        let hidden = n.prepare(&desired(Some(scope(1)), false, false));
+        let back = n.prepare(&desired(Some(scope(1)), true, false));
         let gen_of = |p: &Prepared| match p {
             Prepared::Sync { generation, .. } => *generation,
             _ => panic!(),
@@ -697,9 +711,9 @@ mod tests {
     #[test]
     fn project_switch_destroys_the_previous_projects_webviews() {
         let mut n = native();
-        let a = n.prepare(&desired(Some(1), true, false));
-        let b = n.prepare(&desired(Some(2), true, false));
-        let a_back = n.prepare(&desired(Some(1), true, false));
+        let a = n.prepare(&desired(Some(scope(1)), true, false));
+        let b = n.prepare(&desired(Some(scope(2)), true, false));
+        let a_back = n.prepare(&desired(Some(scope(1)), true, false));
         let gen_of = |p: &Prepared| match p {
             Prepared::Sync { generation, .. } => *generation,
             _ => panic!(),
@@ -714,7 +728,7 @@ mod tests {
     fn no_project_destroys_once_and_then_stays_idle() {
         let mut n = native();
         assert_eq!(n.prepare(&desired(None, true, false)), Prepared::Idle);
-        n.prepare(&desired(Some(1), true, false));
+        n.prepare(&desired(Some(scope(1)), true, false));
         assert_eq!(n.prepare(&desired(None, true, false)), Prepared::Destroy);
         assert_eq!(n.prepare(&desired(None, true, false)), Prepared::Idle);
     }
@@ -733,9 +747,9 @@ mod tests {
     #[test]
     fn stale_generation_events_are_ignored() {
         let mut n = native();
-        n.prepare(&desired(Some(1), true, false));
+        n.prepare(&desired(Some(scope(1)), true, false));
         let old = n.generation;
-        n.prepare(&desired(Some(2), true, false));
+        n.prepare(&desired(Some(scope(2)), true, false));
         let loaded = |generation| {
             Event::Web(WebEvent::PageLoaded {
                 generation,
@@ -746,7 +760,10 @@ mod tests {
         is(n.update(loaded(old)), None);
         is(
             n.update(loaded(n.generation)),
-            Some(Outcome::Lib(2, Message::Loaded(1, "https://a.com/".into()))),
+            Some(Outcome::Lib(
+                scope(2),
+                Message::Loaded(1, "https://a.com/".into()),
+            )),
         );
         // 项目关闭之后(没有活着的一代):什么事件都不认。
         n.prepare(&desired(None, true, false));
@@ -756,7 +773,7 @@ mod tests {
     #[test]
     fn page_loaded_becomes_loaded_and_title_changed_becomes_title_loaded() {
         let mut n = native();
-        n.prepare(&desired(Some(7), true, false));
+        n.prepare(&desired(Some(scope(7)), true, false));
         let g = n.generation;
         is(
             n.update(Event::Web(WebEvent::PageLoaded {
@@ -764,7 +781,10 @@ mod tests {
                 id: 3,
                 url: "https://x.com/".into(),
             })),
-            Some(Outcome::Lib(7, Message::Loaded(3, "https://x.com/".into()))),
+            Some(Outcome::Lib(
+                scope(7),
+                Message::Loaded(3, "https://x.com/".into()),
+            )),
         );
         is(
             n.update(Event::Web(WebEvent::TitleChanged {
@@ -772,14 +792,14 @@ mod tests {
                 id: 3,
                 title: "X".into(),
             })),
-            Some(Outcome::Lib(7, Message::TitleLoaded(3, "X".into()))),
+            Some(Outcome::Lib(scope(7), Message::TitleLoaded(3, "X".into()))),
         );
     }
 
     #[test]
     fn new_tab_request_becomes_open_url_only_if_allowed() {
         let mut n = native();
-        n.prepare(&desired(Some(7), true, false));
+        n.prepare(&desired(Some(scope(7)), true, false));
         let g = n.generation;
         let request = |url: &str| {
             Event::Web(WebEvent::NewTabRequested {
@@ -790,7 +810,7 @@ mod tests {
         is(
             n.update(request("https://x.com/new")),
             Some(Outcome::Lib(
-                7,
+                scope(7),
                 Message::OpenUrl("https://x.com/new".into()),
             )),
         );
@@ -807,10 +827,10 @@ mod tests {
     #[test]
     fn stalled_and_blocked_navigations_become_short_page_errors() {
         let mut n = native();
-        n.prepare(&desired(Some(7), true, false));
+        n.prepare(&desired(Some(scope(7)), true, false));
         let g = n.generation;
         let long = format!("https://example.com/{}", "a".repeat(500));
-        let Some(Outcome::PageError(pid, text)) =
+        let Some(Outcome::PageError(scope, text)) =
             n.update(Event::Web(WebEvent::NavigationStalled {
                 generation: g,
                 id: 1,
@@ -819,7 +839,7 @@ mod tests {
         else {
             panic!("page error")
         };
-        assert_eq!(pid, 7, "错误属于这一代所属的项目");
+        assert_eq!(scope, BrowserScope::Project(7), "错误属于这一代所属的项目");
         assert!(text.chars().count() < 140, "{text}");
         assert!(text.ends_with('…'));
         let Some(Outcome::PageError(_, text)) = n.update(Event::Web(WebEvent::NavigationBlocked {
@@ -836,7 +856,7 @@ mod tests {
     #[test]
     fn a_stale_probe_never_overwrites_the_latest_one() {
         let mut n = native();
-        n.prepare(&desired(Some(1), true, false));
+        n.prepare(&desired(Some(scope(1)), true, false));
         let g = n.generation;
         let probe = |handles| Probe {
             exists: true,
@@ -853,7 +873,7 @@ mod tests {
     #[test]
     fn a_find_result_becomes_the_librarys_message_and_a_stale_one_is_dropped() {
         let mut n = native();
-        n.prepare(&desired(Some(4), true, false));
+        n.prepare(&desired(Some(scope(4)), true, false));
         let g = n.generation;
         let result = |generation| {
             Event::Web(WebEvent::FindResult {
@@ -865,7 +885,10 @@ mod tests {
         };
         is(
             n.update(result(g)),
-            Some(Outcome::Lib(4, Message::FindResult("needle".into(), false))),
+            Some(Outcome::Lib(
+                scope(4),
+                Message::FindResult("needle".into(), false),
+            )),
         );
         is(n.update(result(g - 1)), None);
     }

@@ -7,6 +7,7 @@ mod native {
     use bytehost_desktop::web_child::WebTabSpec;
     use digger_desktop::{
         adapters::browser_native::{BrowserNative, Desired, Event, ResizeLayout, Sidebar},
+        adapters::browser_scope::BrowserScope,
         shell,
     };
     use iced::{
@@ -108,6 +109,7 @@ mod native {
                     }
                     let layout = ResizeLayout {
                         shell: model,
+                        panel: shell::browser_id(),
                         padding: iced::Padding::new(8.),
                         above: 30.,
                         sidebar,
@@ -115,7 +117,7 @@ mod native {
                     };
                     let size = content.bounds().size;
                     let desired = Desired {
-                        project_id: Some(1),
+                        scope: Some(BrowserScope::Project(1)),
                         shown: true,
                         overlay_open: false,
                         rect: layout.rect(size.width as f32, size.height as f32).unwrap(),
@@ -215,7 +217,7 @@ mod native {
             browser.sync(
                 id,
                 Desired {
-                    project_id: None,
+                    scope: None,
                     shown: false,
                     overlay_open: false,
                     rect: bytehost_core::LogicalRect {

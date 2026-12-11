@@ -4,7 +4,9 @@
 //! `--list` 列出状态;`--state <名>` 选状态;`--check` 不开窗口,只打印该状态的契约(页签数、侧栏是否展开、是否有提示条)。
 //! 内联错误(`inline-error`)是库的私有字段,契约里读不到,只能在窗口里看。
 use bytehost_chrome::{BodyArea, Rect, Side};
-use digger_desktop::{adapters::browser::BrowserPanel, product::Msg};
+use digger_desktop::{
+    adapters::browser::BrowserPanel, adapters::browser_scope::BrowserScope, product::Msg,
+};
 use dozer_model::{BookmarkInfo, BookmarkScope, ProjectInfo};
 use dozer_panel_browser::Message;
 use dozer_services::{BookmarkService, BoxFuture, ServiceError};
@@ -130,7 +132,9 @@ impl Gallery {
 
     fn send(&mut self, message: Message) {
         let project = self.project.clone();
-        let _ = self.panel.update(PID, message, Some(&project));
+        let _ = self
+            .panel
+            .update(BrowserScope::Project(PID), message, Some(&project));
     }
 
     fn apply(&mut self, name: &str) {
@@ -155,7 +159,10 @@ impl Gallery {
     }
 
     fn contract(&self) -> String {
-        let state = self.panel.state(PID).expect("state");
+        let state = self
+            .panel
+            .state(BrowserScope::Project(PID))
+            .expect("state");
         format!(
             "state={} tabs={} bookmarks_open={} notice={} address_draft={:?}",
             self.state_name,
@@ -184,7 +191,11 @@ fn area() -> BodyArea {
 }
 
 fn view(gallery: &Gallery) -> Element<'_, Msg> {
-    iced::widget::container(gallery.panel.view(Some(&gallery.project), &area()))
+    iced::widget::container(gallery.panel.view(
+        BrowserScope::Project(PID),
+        Some(&gallery.project),
+        &area(),
+    ))
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
@@ -193,7 +204,7 @@ fn view(gallery: &Gallery) -> Element<'_, Msg> {
 fn update(gallery: &mut Gallery, message: Msg) -> Task<Msg> {
     let project = gallery.project.clone();
     match message {
-        Msg::Browser(pid, message) => gallery.panel.update(pid, message, Some(&project)),
+        Msg::Browser(scope, message) => gallery.panel.update(scope, message, Some(&project)),
         Msg::BrowserNoticeDismiss => {
             gallery.panel.dismiss_notice();
             Task::none()

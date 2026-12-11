@@ -39,7 +39,7 @@ pub fn pasted_addr(displayed: &str, clipboard: &str, replace_all: bool) -> Strin
 /// 右键弹出的原生菜单项:剪切、复制、粘贴、全选。地址栏显示文本为空时剪切 / 复制置灰。
 #[cfg(target_os = "macos")]
 pub fn menu_items(
-    pid: i64,
+    scope: super::browser_scope::BrowserScope,
     displayed_is_empty: bool,
 ) -> Vec<byteui::native_menu::Item<crate::product::Msg>> {
     use byteui::interaction::icons::IconKind;
@@ -51,7 +51,7 @@ pub fn menu_items(
         label: label.into(),
         color: if enabled { colors.body } else { colors.dim },
         enabled,
-        msg: crate::product::Msg::BrowserAddrEdit(pid, edit),
+        msg: crate::product::Msg::BrowserAddrEdit(scope, edit),
     };
     vec![
         entry(
@@ -88,7 +88,7 @@ mod tests {
     #[test]
     fn menu_has_four_entries_and_locks_cut_copy_on_an_empty_address() {
         for (empty, cut_copy_enabled) in [(true, false), (false, true)] {
-            let items = menu_items(9, empty);
+            let items = menu_items(super::super::browser_scope::BrowserScope::Project(9), empty);
             assert_eq!(items.len(), 4);
             let expected = [
                 AddrEdit::Cut,
@@ -101,7 +101,9 @@ mod tests {
                     panic!("entry")
                 };
                 assert!(
-                    matches!(msg, crate::product::Msg::BrowserAddrEdit(9, e) if *e == expected[i]),
+                    matches!(msg, crate::product::Msg::BrowserAddrEdit(
+                        super::super::browser_scope::BrowserScope::Project(9), e
+                    ) if *e == expected[i]),
                     "entry {i} carries the wrong message"
                 );
                 let locked_by_empty = i < 2;

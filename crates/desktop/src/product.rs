@@ -159,13 +159,23 @@ pub enum Msg {
     ProjectFocusFrame(i64),
     ConversationSearchFocusFrame(i64),
     ConversationSearchFocused(i64, bytehost_core::request::RequestToken, bool),
-    /// 浏览器面板的库消息(项目 id 是发起时的项目,迟到的异步结果靠它丢弃)。
-    Browser(i64, dozer_panel_browser::Message),
+    /// 浏览器面板的库消息(范围是发起时的范围,迟到的异步结果靠它丢弃)。
+    Browser(
+        crate::adapters::browser_scope::BrowserScope,
+        dozer_panel_browser::Message,
+    ),
     /// 地址栏右键菜单的动作(整框语义,见 `browser_addr_menu`)。
-    BrowserAddrEdit(i64, crate::adapters::browser_addr_menu::AddrEdit),
+    BrowserAddrEdit(
+        crate::adapters::browser_scope::BrowserScope,
+        crate::adapters::browser_addr_menu::AddrEdit,
+    ),
     /// 浏览器面板可见时的 16ms 探针:推进悬停动画并问地址栏是否持有真实焦点。
-    BrowserFocusFrame(i64),
-    BrowserAddrFocused(i64, bytehost_core::request::RequestToken, bool),
+    BrowserFocusFrame(crate::adapters::browser_scope::BrowserScope),
+    BrowserAddrFocused(
+        crate::adapters::browser_scope::BrowserScope,
+        bytehost_core::request::RequestToken,
+        bool,
+    ),
     /// 浏览器网页子视图池的回传(页面加载 / 标题 / 新窗口请求 / 导航无响应)。
     BrowserNative(crate::adapters::browser_native::Event),
     BrowserNoticeDismiss,
@@ -708,7 +718,14 @@ impl ShellHost<Msg> for ProductShell {
             "digger.agent" => self.agent_view(area),
             "digger.conversations" => self.conversations_view(area),
             "digger.group_chat" => self.group_chat.view(self.projects.current_project(), area),
-            "digger.browser" => self.browser.view(self.projects.current_project(), area),
+            "digger.browser" => match self.projects.current_project() {
+                Some(project) => self.browser.view(
+                    crate::adapters::browser_scope::BrowserScope::Project(project.id),
+                    Some(project),
+                    area,
+                ),
+                None => column![].into(),
+            },
             _ => column![].into(),
         };
         crate::panel_surface::wrap(
@@ -1002,7 +1019,7 @@ impl Product<Msg> for ProductShell {
             Msg::ConversationSearchFocused(pid, token, focused) => {
                 self.on_conversation_search_focused(pid, token, focused)
             }
-            Msg::Browser(pid, message) => self.on_browser(pid, message),
+            Msg::Browser(scope, message) => self.on_browser(scope, message),
             Msg::BrowserNative(event) => self.on_browser_native(event),
             Msg::BrowserFindShortcut => self.on_browser_find_shortcut(),
             Msg::BrowserNoticeDismiss => {
@@ -1013,10 +1030,10 @@ impl Product<Msg> for ProductShell {
                 self.browser.dismiss_page_error();
                 self.sync_native()
             }
-            Msg::BrowserAddrEdit(pid, edit) => self.on_browser_addr_edit(pid, edit),
-            Msg::BrowserFocusFrame(pid) => self.on_browser_focus_frame(pid),
-            Msg::BrowserAddrFocused(pid, token, focused) => {
-                self.on_browser_addr_focused(pid, token, focused)
+            Msg::BrowserAddrEdit(scope, edit) => self.on_browser_addr_edit(scope, edit),
+            Msg::BrowserFocusFrame(scope) => self.on_browser_focus_frame(scope),
+            Msg::BrowserAddrFocused(scope, token, focused) => {
+                self.on_browser_addr_focused(scope, token, focused)
             }
             Msg::ProjectFocusFrame(id) => self.on_project_focus_frame(id),
             Msg::Project(m) => self.on_project(m),

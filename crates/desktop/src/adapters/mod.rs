@@ -53,6 +53,7 @@ pub mod browser_display;
 pub mod browser_native;
 #[cfg(target_os = "macos")]
 mod browser_resize;
+pub mod browser_scope;
 pub mod conversations;
 pub mod conversations_display;
 pub mod group_chat;

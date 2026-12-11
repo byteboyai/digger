@@ -6,7 +6,7 @@ use super::*;
 pub(super) struct ConversationSearchFocusProbe(pub(super) i64);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) struct BrowserFocusProbe(pub(super) i64);
+pub(super) struct BrowserFocusProbe(pub(super) crate::adapters::browser_scope::BrowserScope);
 
 /// 应用面板自己的头部(返回按钮 + 应用 id + 状态)的高度:原生应用 webview 摆在它下面。
 /// 用量面板自己的原生头部(标题 + 加载态)的高度:图表 webview 摆在它下面。
@@ -145,6 +145,18 @@ impl ProductShell {
             && self.agent.shell.status == crate::adapters::agent::Status::Ready
             && !self.closing)
             .then(|| self.projects.current_project_id())
+            .flatten()
+    }
+
+    /// 浏览器此刻该服务哪个范围;正在关闭时为 `None`。
+    /// 目前只有工作区(项目);首页范围在首页页面上线时接进来。
+    pub(super) fn browser_scope(&self) -> Option<crate::adapters::browser_scope::BrowserScope> {
+        (!self.closing)
+            .then(|| {
+                self.projects
+                    .current_project_id()
+                    .map(crate::adapters::browser_scope::BrowserScope::Project)
+            })
             .flatten()
     }
 
@@ -459,17 +471,22 @@ impl ProductShell {
 
     pub(super) fn on_browser(
         &mut self,
-        pid: i64,
+        scope: crate::adapters::browser_scope::BrowserScope,
         message: dozer_panel_browser::Message,
     ) -> Task<Msg> {
-        let pid = message.result_project().unwrap_or(pid);
-        let project = self
-            .projects
-            .open_ids()
-            .contains(&pid)
-            .then(|| self.projects.project_by_id(pid))
-            .flatten();
-        let task = self.browser.update(pid, message, project.as_ref());
+        use crate::adapters::browser_scope::BrowserScope;
+        let scope = message
+            .result_project()
+            .map(BrowserScope::Project)
+            .unwrap_or(scope);
+        let project = scope.project_id().and_then(|pid| {
+            self.projects
+                .open_ids()
+                .contains(&pid)
+                .then(|| self.projects.project_by_id(pid))
+                .flatten()
+        });
+        let task = self.browser.update(scope, message, project.as_ref());
         Task::batch([task, self.sync_native()])
     }
 
@@ -490,45 +507,55 @@ impl ProductShell {
 
     pub(super) fn on_browser_find_shortcut(&mut self) -> Task<Msg> {
         if let Some(pid) = self.browser_project() {
-            self.browser.open_find(pid);
+            self.browser
+                .open_find(crate::adapters::browser_scope::BrowserScope::Project(pid));
         }
         self.sync_native()
     }
 
     pub(super) fn on_browser_addr_edit(
         &mut self,
-        pid: i64,
+        scope: crate::adapters::browser_scope::BrowserScope,
         edit: crate::adapters::browser_addr_menu::AddrEdit,
     ) -> Task<Msg> {
-        let project = self
-            .projects
-            .open_ids()
-            .contains(&pid)
-            .then(|| self.projects.project_by_id(pid))
-            .flatten();
-        let task = self.browser.addr_edit(pid, edit, project.as_ref());
+        let project = scope.project_id().and_then(|pid| {
+            self.projects
+                .open_ids()
+                .contains(&pid)
+                .then(|| self.projects.project_by_id(pid))
+                .flatten()
+        });
+        let task = self.browser.addr_edit(scope, edit, project.as_ref());
         Task::batch([task, self.sync_native()])
     }
 
-    pub(super) fn on_browser_focus_frame(&mut self, pid: i64) -> Task<Msg> {
-        if self.browser_project() != Some(pid) {
+    pub(super) fn on_browser_focus_frame(
+        &mut self,
+        scope: crate::adapters::browser_scope::BrowserScope,
+    ) -> Task<Msg> {
+        if self.browser_project() != scope.project_id() {
             return Task::none();
         }
         // 同一个 16ms 探针顺带检查"导航迟迟没有开始"(池只在这里被问,面板不可见时不问)。
         self.browser.native.poll_stalled();
-        self.browser.focus_frame(pid)
+        self.browser.focus_frame(scope)
     }
 
     pub(super) fn on_browser_addr_focused(
         &mut self,
-        pid: i64,
+        scope: crate::adapters::browser_scope::BrowserScope,
         token: bytehost_core::request::RequestToken,
         focused: bool,
     ) -> Task<Msg> {
-        let active = self.browser_project();
+        let active = self
+            .browser_project()
+            .map(crate::adapters::browser_scope::BrowserScope::Project);
         self.browser.reset_inactive_focus(active);
-        if active == Some(pid) && self.projects.open_ids().contains(&pid) {
-            self.browser.on_addr_focused(pid, token, focused)
+        let still_open = scope
+            .project_id()
+            .is_none_or(|pid| self.projects.open_ids().contains(&pid));
+        if active == Some(scope) && still_open {
+            self.browser.on_addr_focused(scope, token, focused)
         } else {
             Task::none()
         }
