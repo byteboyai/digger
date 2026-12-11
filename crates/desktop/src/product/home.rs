@@ -222,6 +222,8 @@ impl ProductShell {
         self.visible_before = visible_panels(self);
         self.sync_preview_context(true);
         // 首页浏览器首次进入时懒建(初始网址 `HOME_URL`);之后一直留在内存里。
+        // 走一遍浏览器面板的"切入时动作":装 Edit 菜单与 ⌘F,首页浏览器里也能查找。
+        let menus = self.on_visible(&shell::browser_id());
         let activate_browser = self.browser.activate_home();
         let active_scope = self.visible_browser_scope();
         self.browser.reset_inactive_focus(active_scope);
@@ -232,7 +234,7 @@ impl ProductShell {
             async move { load_home_recents(service, &projects).await },
             move |recents| Msg::Home(HomeMsg::RecentsLoaded(generation, recents)),
         );
-        Task::batch([activate_browser, recents])
+        Task::batch([menus, activate_browser, recents])
     }
 
     /// 离开首页(点项目页签 / 打开项目成功):回到工作区。
