@@ -22,7 +22,9 @@ use tabs::ProjectTabs;
 
 #[derive(Debug, Clone)]
 pub enum Message {
-    /// 顶栏"＋":弹原生文件夹选择器。
+    /// 顶栏"＋":弹菜单(历史项目 + 打开文件夹);菜单由产品壳弹出(要窗口句柄和光标位置)。
+    AddMenu,
+    /// 菜单里的"打开项目文件夹…":弹原生文件夹选择器。
     PickFolder,
     /// 选择器返回(取消为 `None`)。
     FolderPicked(Option<PathBuf>),
@@ -85,6 +87,18 @@ const NOTICE_MAX_CHARS: usize = 48;
 
 /// 整行的悬停标记;离开整行时释放顶栏拖窗保护。
 const ROW_HOVER: i64 = -2;
+/// "＋"菜单里的一个项目条目。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddMenuProject {
+    pub id: i64,
+    pub name: String,
+    pub path: PathBuf,
+    /// 当前激活的页签:置顶,选中态,点了切回它。
+    pub active: bool,
+    /// 目录已不在磁盘上。
+    pub missing: bool,
+}
+
 /// "＋"不是页签:`hovered` 用这个 id 记它。
 const ADD_TAB_HOVER: i64 = -1;
 
@@ -202,6 +216,37 @@ impl ProjectsState {
     /// 已开页签的项目 id(顺序即页签顺序)。Agent 面板据此判断项目是否还开着。
     pub fn open_ids(&self) -> &[i64] {
         self.tabs.open()
+    }
+
+    /// "＋"菜单的数据:当前页签置顶(选中态),其后是还没开的历史项目(最近更新优先)。
+    /// 目录已不存在的项目照列但不可点(`missing`)。
+    pub fn add_menu_projects(&self) -> Vec<AddMenuProject> {
+        let active = self.tabs.active();
+        let mut out = Vec::new();
+        if let Some(info) = active.and_then(|id| self.registry.iter().find(|p| p.id == id)) {
+            out.push(AddMenuProject {
+                id: info.id,
+                name: info.name.clone(),
+                path: PathBuf::from(&info.path),
+                active: true,
+                missing: false,
+            });
+        }
+        let open = self.tabs.open();
+        let mut rest: Vec<&ProjectInfo> = self
+            .registry
+            .iter()
+            .filter(|p| !open.contains(&p.id))
+            .collect();
+        rest.sort_by_key(|p| std::cmp::Reverse(p.updated_ms));
+        out.extend(rest.into_iter().map(|p| AddMenuProject {
+            id: p.id,
+            name: p.name.clone(),
+            path: PathBuf::from(&p.path),
+            active: false,
+            missing: self.missing.contains(&p.id),
+        }));
+        out
     }
 
     /// 按 id 取注册表里的项目(不受当前页签影响)。
@@ -340,6 +385,8 @@ impl ProjectsState {
             return Task::none();
         }
         match msg {
+            // 产品壳在转发进来之前就拦下弹菜单;走到这里(菜单弹不出的平台 / 窗口)退回直接选文件夹。
+            Message::AddMenu => self.update(Message::PickFolder),
             Message::PickFolder => {
                 self.clear_notice(NoticeKind::Open);
                 Task::perform(
@@ -531,12 +578,12 @@ impl ProjectsState {
         }
         let plus = button(icons::view(IconKind::Plus, icon_size::rail(), dim))
             .style(button::text)
-            .on_press_maybe(self.host.as_ref().map(|_| Message::PickFolder));
+            .on_press_maybe(self.host.as_ref().map(|_| Message::AddMenu));
         let plus = mouse_area(plus)
             .on_enter(Message::HoverEnter(ADD_TAB_HOVER))
             .on_exit(Message::HoverLeave(ADD_TAB_HOVER));
         let hint = if self.host.is_some() {
-            "打开项目文件夹"
+            "打开历史项目或新的文件夹"
         } else {
             "项目功能不可用"
         };

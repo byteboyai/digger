@@ -537,6 +537,10 @@ impl ProductShell {
     }
 
     pub(super) fn on_projects(&mut self, m: crate::projects::Message) -> Task<Msg> {
+        #[cfg(target_os = "macos")]
+        if matches!(m, crate::projects::Message::AddMenu) {
+            return self.show_native_add_menu();
+        }
         // 打开/切换项目:若「项目」面板此刻就在眼前,立刻把它切到新项目
         // (否则要等下一次切入才拉数据——用户刚打开的项目看着是空的)。
         let before = self.projects.current_project_id();
@@ -599,5 +603,51 @@ impl ProductShell {
             return self.files.release_tree_drag(shift, command, project_id);
         }
         Task::none()
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl ProductShell {
+    /// 顶栏"＋"的原生菜单(与 Dozer 一致):当前页签置顶,历史项目,分隔线,"打开项目文件夹…"。
+    /// 历史项目走 `FolderPicked`:重新登记同一路径并开页签,不另起一条打开路径。
+    fn show_native_add_menu(&mut self) -> Task<Msg> {
+        use byteui::interaction::icons::IconKind;
+        use byteui::native_menu::Item;
+        let tokens = byteui::theme::color::current();
+        let mut items: Vec<Item<Msg>> = Vec::new();
+        let projects = self.projects.add_menu_projects();
+        for p in &projects {
+            if p.active {
+                items.push(Item::Entry {
+                    icon: Some(IconKind::ChevronRight),
+                    icon_color: Some(tokens.cream),
+                    label: p.name.clone(),
+                    color: tokens.cream,
+                    enabled: true,
+                    msg: Msg::Projects(crate::projects::Message::Activate(p.id)),
+                });
+            } else {
+                items.push(Item::Entry {
+                    icon: None,
+                    icon_color: None,
+                    label: p.name.clone(),
+                    color: tokens.body,
+                    enabled: !p.missing,
+                    msg: Msg::Projects(crate::projects::Message::FolderPicked(Some(
+                        p.path.clone(),
+                    ))),
+                });
+            }
+        }
+        if !items.is_empty() {
+            items.push(Item::Separator);
+        }
+        items.push(Item::entry(
+            Some(IconKind::FolderOpenDot),
+            "打开项目文件夹…",
+            Msg::Projects(crate::projects::Message::PickFolder),
+        ));
+        let at = (self.last_cursor.x, self.last_cursor.y);
+        crate::adapters::native_menu::show_task(self.window, items, at, false)
     }
 }

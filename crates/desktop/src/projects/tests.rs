@@ -337,3 +337,36 @@ fn tab_hover_survives_the_parent_row_enter_and_clears_after_leaving() {
     let _ = state.update(Message::HoverLeave(ROW_HOVER));
     assert!(!state.topbar_control_hovered());
 }
+
+#[test]
+fn the_add_menu_lists_the_active_tab_first_then_closed_projects_newest_first() {
+    let d = dir();
+    let (a, b, c, gone) = (
+        d.path().join("a"),
+        d.path().join("b"),
+        d.path().join("c"),
+        d.path().join("gone"),
+    );
+    for p in [&a, &b, &c] {
+        std::fs::create_dir_all(p).unwrap();
+    }
+    let mut state = ProjectsState::open_in(d.path());
+    let _ = state.update(listed(vec![
+        info(1, &a, "a"),
+        info(2, &b, "b"),
+        info(3, &c, "c"),
+        info(4, &gone, "gone"),
+    ]));
+    opened(&mut state, info(2, &b, "b"));
+
+    let menu = state.add_menu_projects();
+    let ids: Vec<i64> = menu.iter().map(|p| p.id).collect();
+    assert_eq!(
+        ids,
+        vec![2, 4, 3, 1],
+        "active first, then updated_ms desc, open ones not repeated"
+    );
+    assert!(menu[0].active);
+    assert!(menu.iter().find(|p| p.id == 4).unwrap().missing);
+    assert!(!menu.iter().find(|p| p.id == 3).unwrap().missing);
+}
