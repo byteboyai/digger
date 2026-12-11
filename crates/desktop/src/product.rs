@@ -744,9 +744,8 @@ impl ShellHost<Msg> for ProductShell {
         if self.page == Page::Home {
             return match panel.as_str() {
                 "digger.home_projects" => home_view::home_projects_view(self),
-                "digger.home_recents" | "digger.home_browser" => {
-                    home::home_panel_placeholder(panel)
-                }
+                "digger.home_recents" => home_view::home_recents_view(self),
+                "digger.home_browser" => home::home_panel_placeholder(panel),
                 _ => column![].into(),
             };
         }

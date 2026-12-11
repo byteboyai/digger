@@ -7,6 +7,8 @@
 
 use bytehost_chrome::{El, ShellModel, ShellMsg};
 
+use crate::adapters::home_recents::{HomeRecents, load_home_recents, recent_projects_for_home};
+
 use super::*;
 
 /// 产品壳此刻显示哪一页:工作区或首页。不落盘。
@@ -41,7 +43,7 @@ pub(super) const PROJECT_PAGE_SIZE: usize = 5;
 
 /// 首页左栏当前显示哪个 pane。每次进入首页重置为项目列表。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(super) enum HomeLeftView {
+pub enum HomeLeftView {
     #[default]
     ProjectList,
     Recents,
@@ -55,6 +57,10 @@ pub(super) struct HomeState {
     pub search_draft: String,
     /// 已展开的页数(≥1);"更多"每次 +1。
     pub pages: usize,
+    /// 最近数据;`None` = 刚进入、还在加载。
+    pub recents: Option<HomeRecents>,
+    /// 最近数据的代次:离开再进入后,旧结果按代次丢弃。
+    pub recents_generation: u64,
 }
 
 impl Default for HomeState {
@@ -64,17 +70,23 @@ impl Default for HomeState {
             search: String::new(),
             search_draft: String::new(),
             pages: 1,
+            recents: None,
+            recents_generation: 0,
         }
     }
 }
 
 /// 首页自己的交互消息。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum HomeMsg {
     SearchInput(String),
     SearchSubmit,
     MoreProjects,
     OpenProject(i64),
+    SwitchLeft(HomeLeftView),
+    /// 最近数据加载完成(代次, 数据)。
+    RecentsLoaded(u64, HomeRecents),
+    OpenRecent(i64),
 }
 
 /// 名称大小写不敏感的包含匹配;空查询原样返回全量(与 Dozer 一致)。
@@ -159,14 +171,31 @@ impl ProductShell {
                 self.home.pages = self.home.pages.saturating_add(1);
                 Task::none()
             }
-            HomeMsg::OpenProject(id) => {
+            HomeMsg::OpenProject(id) | HomeMsg::OpenRecent(id) => {
                 let Some(project) = self.projects.project_by_id(id) else {
                     return Task::none();
                 };
                 // 复用现有的"打开文件夹"路径:重新登记并开页签;成功后自动离开首页。
+                // 会话卡片"打开后选中该会话"已降级为只打开项目(见 spec §4.4)。
                 Task::done(Msg::Projects(crate::projects::Message::FolderPicked(Some(
                     std::path::PathBuf::from(project.path),
                 ))))
+            }
+            HomeMsg::SwitchLeft(view) => {
+                self.home.left = view;
+                let panel = match view {
+                    HomeLeftView::ProjectList => shell::home_projects_id(),
+                    HomeLeftView::Recents => shell::home_recents_id(),
+                };
+                let _ = shell::update(&mut self.home_shell, ShellMsg::ShowPanel(panel));
+                Task::none()
+            }
+            HomeMsg::RecentsLoaded(generation, recents) => {
+                // 离开首页 / 重新进入之后迟到的结果按代次丢弃,不写进新一次访问。
+                if self.page == Page::Home && generation == self.home.recents_generation {
+                    self.home.recents = Some(recents);
+                }
+                Task::none()
             }
         }
     }
@@ -177,7 +206,12 @@ impl ProductShell {
             return Task::none();
         }
         self.page = Page::Home;
-        self.home = HomeState::default();
+        // 保留代次并加一:上一次访问的异步结果不会写进这一次。
+        let generation = self.home.recents_generation.wrapping_add(1);
+        self.home = HomeState {
+            recents_generation: generation,
+            ..HomeState::default()
+        };
         // 左栏每次进入都回到项目列表(上次停在"最近"也不保留)。
         let _ = shell::update(
             &mut self.home_shell,
@@ -187,7 +221,13 @@ impl ProductShell {
         // 首页盖住整个窗口:工作区面板全部不可见,重置快照,回来时不会误触发"切入动作"。
         self.visible_before = visible_panels(self);
         self.sync_preview_context(true);
-        Task::none()
+        // "最近"是异步的:取最近 5 个项目的文件与会话,结果带代次回来。
+        let projects = recent_projects_for_home(self.projects.registry());
+        let service = self.conversations.conversation_service();
+        Task::perform(
+            async move { load_home_recents(service, &projects).await },
+            move |recents| Msg::Home(HomeMsg::RecentsLoaded(generation, recents)),
+        )
     }
 
     /// 离开首页(点项目页签 / 打开项目成功):回到工作区。

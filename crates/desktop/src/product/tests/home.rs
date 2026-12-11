@@ -174,6 +174,87 @@ fn a_card_whose_folder_is_gone_shows_the_open_notice_and_stays_on_home() {
 }
 
 #[test]
+fn entering_home_requests_recents_for_the_five_latest_projects() {
+    // 取数任务本身在后台跑;这里钉住"用哪五个项目"这一半(纯函数)。
+    let projects: Vec<_> = (1..=8)
+        .map(|id| project(id, &format!("p{id}"), id as u64))
+        .collect();
+    let picked = crate::adapters::home_recents::recent_projects_for_home(&projects);
+    assert_eq!(picked.len(), 5.min(projects.len()));
+    assert_eq!(
+        picked.iter().map(|p| p.id).collect::<Vec<_>>(),
+        [8, 7, 6, 5, 4]
+    );
+    // 进入首页会推进代次并清空上一次的数据。
+    let mut shell = fresh("home-recents-generation");
+    send(&mut shell, Msg::GoHome);
+    let first = shell.home.recents_generation;
+    send(&mut shell, Msg::GoHome);
+    assert!(shell.home.recents_generation > first);
+    assert!(shell.home.recents.is_none());
+}
+
+#[test]
+fn a_late_recents_result_after_leaving_home_is_ignored_and_not_applied_to_a_later_visit() {
+    use crate::adapters::home_recents::HomeRecents;
+    let mut shell = fresh("home-recents-stale");
+    shell.projects.seed_for_test(info(1));
+    send(&mut shell, Msg::GoHome);
+    let stale_generation = shell.home.recents_generation;
+    // 离开首页,再回来:旧结果属于上一次访问。
+    send(
+        &mut shell,
+        Msg::Projects(crate::projects::Message::Activate(1)),
+    );
+    assert_eq!(shell.page, Page::Workspace);
+    send(&mut shell, Msg::GoHome);
+    let current_generation = shell.home.recents_generation;
+    assert_ne!(stale_generation, current_generation);
+    send(
+        &mut shell,
+        Msg::Home(HomeMsg::RecentsLoaded(
+            stale_generation,
+            HomeRecents::default(),
+        )),
+    );
+    assert!(shell.home.recents.is_none(), "旧结果被丢弃");
+    send(
+        &mut shell,
+        Msg::Home(HomeMsg::RecentsLoaded(
+            current_generation,
+            HomeRecents::default(),
+        )),
+    );
+    assert!(shell.home.recents.is_some(), "本次结果被采用");
+}
+
+#[tokio::test]
+async fn clicking_a_recent_card_opens_its_project() {
+    use iced::futures::StreamExt;
+    let mut shell = fresh("home-open-recent");
+    let info = project(1, "Digger", 1);
+    send(
+        &mut shell,
+        Msg::Projects(crate::projects::Message::Listed(Ok(
+            crate::projects::Listing::scan(vec![info.clone()]),
+        ))),
+    );
+    let task = shell.on_home(HomeMsg::OpenRecent(1));
+    let mut stream = iced_runtime::task::into_stream(task).expect("打开项目任务");
+    let mut opened = None;
+    while let Some(action) = stream.next().await {
+        if let iced_runtime::Action::Output(m) = action {
+            opened = Some(m);
+        }
+    }
+    assert!(matches!(
+        opened,
+        Some(Msg::Projects(crate::projects::Message::FolderPicked(Some(ref p))))
+            if p == std::path::Path::new(&info.path)
+    ));
+}
+
+#[test]
 fn clicking_home_enters_it_and_resets_the_navigation_state() {
     let mut shell = fresh("home-enter");
     send(&mut shell, Msg::GoHome);

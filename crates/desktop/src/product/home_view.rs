@@ -7,6 +7,7 @@ use iced::{Element, Length};
 
 use super::home::{HomeMsg, filter_projects_by_search, paginate_recent_projects};
 use super::*;
+use crate::adapters::home_recents::{HomeRecentConversation, HomeRecentFile};
 
 /// 首页左栏的项目列表。调用方(首页骨架 body)只在 `home_projects_id` 被选中时调用。
 pub(super) fn home_projects_view(shell: &ProductShell) -> El<'_, Msg> {
@@ -72,6 +73,154 @@ pub(super) fn home_projects_view(shell: &ProductShell) -> El<'_, Msg> {
         .height(Length::Fill)
         .padding(12)
         .into()
+}
+
+/// 首页左栏的"最近":最近会话与最近文件两张卡,各有空态 / 加载态。
+pub(super) fn home_recents_view(shell: &ProductShell) -> El<'_, Msg> {
+    let tokens = color::current();
+    let now = now_ms();
+    let heading = byteui::layout::panel_heading::PanelHeading::new(IconKind::History, "最近")
+        .title_size(font::subtitle())
+        .divider_color(tokens.tab_active_border)
+        .divider_spacing(4.0)
+        .into_element();
+
+    let loaded = shell.home.recents.as_ref();
+    let conversations = loaded.map(|recents| recents.conversations.as_slice());
+    let files = loaded.map(|recents| recents.files.as_slice());
+
+    let body = column![
+        heading,
+        recents_card(
+            "最近的会话",
+            conversations,
+            "没有最近的会话",
+            now,
+            conversation_row
+        ),
+        recents_card("最近的文件", files, "没有最近改动的文件", now, file_row),
+    ]
+    .spacing(16)
+    .height(Length::Fill);
+
+    container(body)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(12)
+        .into()
+}
+
+/// 一张最近卡:子标题 + 行;`rows == None` 是加载态,`Some` 为空是空态。
+fn recents_card<'a, T: 'a>(
+    title: &'a str,
+    rows: Option<&'a [T]>,
+    empty: &'a str,
+    now: u64,
+    row: impl Fn(&'a T, u64) -> Element<'a, Msg> + 'a,
+) -> Element<'a, Msg> {
+    let tokens = color::current();
+    let mut card = column![section_head(title)].spacing(8);
+    match rows {
+        None => {
+            card = card.push(text("加载中…").size(font::body()).color(tokens.dim));
+        }
+        Some([]) => {
+            card = card.push(text(empty).size(font::body()).color(tokens.dim));
+        }
+        Some(rows) => {
+            for item in rows {
+                card = card.push(row(item, now));
+            }
+        }
+    }
+    container(card)
+        .width(Length::Fill)
+        .height(Length::FillPortion(1))
+        .into()
+}
+
+/// 子栏目标题:圆点 + cream label(与 Dozer 的 `home_section_head` 同层级)。
+fn section_head<'a>(title: &'a str) -> Element<'a, Msg> {
+    let tokens = color::current();
+    row![
+        icons::view(IconKind::CircleSmall, icon_size::row(), tokens.cream),
+        text(title).size(font::label()).color(tokens.cream),
+    ]
+    .spacing(6)
+    .align_y(iced::Alignment::Center)
+    .into()
+}
+
+fn conversation_row(conversation: &HomeRecentConversation, now: u64) -> Element<'_, Msg> {
+    let tokens = color::current();
+    let meta = format!(
+        "{} · {} · {}",
+        conversation.meta.agent.label(),
+        conversation.project_name,
+        crate::adapters::conversations_display::relative_time(
+            conversation.meta.modified_ms,
+            now,
+            "zh"
+        )
+    );
+    recents_row(
+        IconKind::BotMessageSquare,
+        conversation.meta.title.clone(),
+        meta,
+        conversation.project_id,
+        tokens.dim,
+    )
+}
+
+fn file_row(file: &HomeRecentFile, now: u64) -> Element<'_, Msg> {
+    let tokens = color::current();
+    let filename = file
+        .path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| file.path.display().to_string());
+    let meta = format!(
+        "{} · {}",
+        file.project_name,
+        crate::adapters::conversations_display::relative_time(file.modified_ms, now, "zh")
+    );
+    recents_row(
+        icons::icon_for_file(&filename),
+        filename,
+        meta,
+        file.project_id,
+        tokens.dim,
+    )
+}
+
+fn recents_row(
+    icon: IconKind,
+    title: String,
+    meta: String,
+    project_id: i64,
+    icon_color: iced::Color,
+) -> Element<'static, Msg> {
+    let tokens = color::current();
+    button(
+        container(
+            row![
+                icons::view(icon, icon_size::row(), icon_color),
+                column![
+                    text(title).size(font::body()).color(tokens.cream),
+                    text(meta).size(font::caption_sm()).color(tokens.dim),
+                ]
+                .spacing(2),
+            ]
+            .spacing(8)
+            .align_y(iced::Alignment::Center),
+        )
+        .padding(10)
+        .width(Length::Fill),
+    )
+    .on_press(Msg::Home(HomeMsg::OpenRecent(project_id)))
+    .width(Length::Fill)
+    .style(byteui::interaction::cards::button_card(false, tokens.card))
+    .into()
 }
 
 fn empty_hint<'a>(label: &'a str) -> Element<'a, Msg> {

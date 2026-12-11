@@ -159,6 +159,11 @@ impl ConversationsPanel {
             native_window: None,
         }
     }
+    /// 首页"最近"用同一份会话服务跨项目取数(不新增后台服务)。
+    pub fn conversation_service(&self) -> Arc<dyn ConversationService> {
+        self.conversation.clone()
+    }
+
     pub fn attach_handle(&mut self, handle: tokio::runtime::Handle) {
         self.handle = Some(handle);
     }
