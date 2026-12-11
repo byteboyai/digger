@@ -159,10 +159,7 @@ impl Gallery {
     }
 
     fn contract(&self) -> String {
-        let state = self
-            .panel
-            .state(BrowserScope::Project(PID))
-            .expect("state");
+        let state = self.panel.state(BrowserScope::Project(PID)).expect("state");
         format!(
             "state={} tabs={} bookmarks_open={} notice={} address_draft={:?}",
             self.state_name,
@@ -196,9 +193,9 @@ fn view(gallery: &Gallery) -> Element<'_, Msg> {
         Some(&gallery.project),
         &area(),
     ))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into()
 }
 
 fn update(gallery: &mut Gallery, message: Msg) -> Task<Msg> {

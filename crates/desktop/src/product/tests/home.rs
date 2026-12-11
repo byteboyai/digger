@@ -1,5 +1,16 @@
 use super::*;
 
+fn project(id: i64, name: &str, updated: u64) -> dozer_model::ProjectInfo {
+    dozer_model::ProjectInfo {
+        id,
+        path: format!("/tmp/digger-home-{id}"),
+        name: name.into(),
+        last_active_ms: updated,
+        created_ms: updated,
+        updated_ms: updated,
+    }
+}
+
 #[test]
 fn home_is_entered_only_when_no_project_is_open_and_not_already_there() {
     assert!(should_enter_home(0, Page::Workspace));
@@ -27,6 +38,139 @@ fn the_home_shell_ignores_everything_that_would_move_or_resize_a_panel() {
         }),
         Msg::HomeShell(ShellMsg::PanelPress { .. })
     ));
+}
+
+#[test]
+fn search_matches_the_name_ignoring_case_and_an_empty_query_keeps_everything() {
+    let ps = [project(1, "Digger", 1), project(2, "notes", 2)];
+    assert_eq!(filter_projects_by_search(&ps, "dig").len(), 1);
+    assert_eq!(filter_projects_by_search(&ps, "DIG")[0].id, 1);
+    assert_eq!(filter_projects_by_search(&ps, "").len(), 2);
+    assert!(filter_projects_by_search(&ps, "zzz").is_empty());
+    assert_eq!(
+        filter_projects_by_search(&[project(3, "写作", 3)], "作").len(),
+        1,
+        "中文子串"
+    );
+}
+
+#[test]
+fn projects_are_listed_newest_first_five_per_page() {
+    let ps: Vec<_> = (1..=12)
+        .map(|i| project(i, &format!("p{i}"), i as u64))
+        .collect();
+    let page1 = paginate_recent_projects(&ps, 1);
+    assert_eq!(
+        page1.iter().map(|p| p.id).collect::<Vec<_>>(),
+        vec![12, 11, 10, 9, 8]
+    );
+    assert_eq!(
+        paginate_recent_projects(&ps, 3).len(),
+        12,
+        "三页最多 15 条,这里只有 12"
+    );
+    assert_eq!(paginate_recent_projects(&[], 1).len(), 0);
+}
+
+#[test]
+fn a_new_search_goes_back_to_the_first_page() {
+    let mut shell = fresh("home-search-pages");
+    send(&mut shell, Msg::GoHome);
+    for _ in 0..2 {
+        send(&mut shell, Msg::Home(HomeMsg::MoreProjects));
+    }
+    assert_eq!(shell.home.pages, 3);
+    send(&mut shell, Msg::Home(HomeMsg::SearchInput("dig".into())));
+    assert_eq!(shell.home.search, "", "输入中还没提交");
+    send(&mut shell, Msg::Home(HomeMsg::SearchSubmit));
+    assert_eq!(shell.home.search, "dig");
+    assert_eq!(shell.home.pages, 1);
+}
+
+#[test]
+fn more_projects_adds_a_page_and_entering_home_resets_everything() {
+    let mut shell = fresh("home-reset");
+    send(&mut shell, Msg::GoHome);
+    send(&mut shell, Msg::Home(HomeMsg::MoreProjects));
+    assert_eq!(shell.home.pages, 2);
+    send(&mut shell, Msg::Home(HomeMsg::SearchInput("x".into())));
+    send(&mut shell, Msg::Home(HomeMsg::SearchSubmit));
+    assert_eq!(shell.home.search, "x");
+    // 切到"最近"再进首页:左栏回到项目列表。
+    send(
+        &mut shell,
+        Msg::HomeShell(ShellMsg::PanelPress {
+            panel: shell::home_recents_id(),
+        }),
+    );
+    assert_eq!(shell.home.left, HomeLeftView::Recents);
+    send(&mut shell, Msg::GoHome);
+    assert_eq!(shell.home.pages, 1);
+    assert!(shell.home.search.is_empty());
+    assert!(shell.home.search_draft.is_empty());
+    assert_eq!(shell.home.left, HomeLeftView::ProjectList);
+    assert_eq!(
+        shell.home_shell.selected(bytehost_chrome::Side::Left),
+        &shell::home_projects_id()
+    );
+}
+
+#[tokio::test]
+async fn opening_a_project_card_opens_its_folder_and_leaves_home() {
+    use iced::futures::StreamExt;
+    let mut shell = fresh("home-open-card");
+    let info = project(1, "Digger", 1);
+    send(
+        &mut shell,
+        Msg::Projects(crate::projects::Message::Listed(Ok(
+            crate::projects::Listing::scan(vec![info.clone()]),
+        ))),
+    );
+    assert_eq!(shell.page, Page::Home, "没有已开项目:自动进首页");
+    let task = shell.on_home(HomeMsg::OpenProject(1));
+    let mut stream = iced_runtime::task::into_stream(task).expect("打开项目任务");
+    let mut opened = None;
+    while let Some(action) = stream.next().await {
+        if let iced_runtime::Action::Output(m) = action {
+            opened = Some(m);
+        }
+    }
+    assert!(matches!(
+        opened,
+        Some(Msg::Projects(crate::projects::Message::FolderPicked(Some(ref p))))
+            if p == std::path::Path::new(&info.path)
+    ));
+    // 打开成功的回包之后离开首页。
+    send(
+        &mut shell,
+        Msg::Projects(crate::projects::Message::Opened(Ok(Some(info)))),
+    );
+    assert_eq!(shell.page, Page::Workspace);
+}
+
+#[test]
+fn a_card_whose_folder_is_gone_shows_the_open_notice_and_stays_on_home() {
+    let mut shell = fresh("home-open-missing");
+    let missing = project(9, "gone", 9);
+    send(
+        &mut shell,
+        Msg::Projects(crate::projects::Message::Listed(Ok(
+            crate::projects::Listing::scan(vec![missing]),
+        ))),
+    );
+    assert_eq!(shell.page, Page::Home);
+    send(
+        &mut shell,
+        Msg::Projects(crate::projects::Message::Opened(Ok(None))),
+    );
+    assert_eq!(shell.page, Page::Home, "打不开的项目不离开首页");
+    assert!(
+        shell
+            .projects
+            .notice()
+            .is_some_and(|text| text.contains("不是可打开的文件夹")),
+        "给出打开失败的提示"
+    );
 }
 
 #[test]

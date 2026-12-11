@@ -11,6 +11,7 @@ const PRODUCTION_SOURCES: &[(&str, &str)] = &[
     ("windowing.rs", include_str!("../windowing.rs")),
     ("boot.rs", include_str!("../boot.rs")),
     ("home.rs", include_str!("../home.rs")),
+    ("home_view.rs", include_str!("../home_view.rs")),
     ("routing.rs", include_str!("../routing.rs")),
     ("subscriptions.rs", include_str!("../subscriptions.rs")),
     ("modal_window.rs", include_str!("../modal_window.rs")),

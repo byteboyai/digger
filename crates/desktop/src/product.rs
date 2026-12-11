@@ -31,6 +31,7 @@ use crate::{paths, shell};
 mod agent;
 mod boot;
 mod home;
+mod home_view;
 mod modal_window;
 mod panels;
 mod preview;
@@ -71,6 +72,8 @@ pub enum Msg {
     HomeShell(ShellMsg),
     /// 点顶栏 home 图标 + 标题:进入首页。
     GoHome,
+    /// 首页自己的交互(搜索 / 分页 / 打开项目卡片)。
+    Home(home::HomeMsg),
     /// Rail hover produced by the UI (programmatic shell moves remain explicit).
     RailDragHover {
         side: Side,
@@ -740,7 +743,8 @@ impl ShellHost<Msg> for ProductShell {
     fn body<'a>(&'a self, panel: &PanelId, area: &BodyArea) -> El<'a, Msg> {
         if self.page == Page::Home {
             return match panel.as_str() {
-                "digger.home_projects" | "digger.home_recents" | "digger.home_browser" => {
+                "digger.home_projects" => home_view::home_projects_view(self),
+                "digger.home_recents" | "digger.home_browser" => {
                     home::home_panel_placeholder(panel)
                 }
                 _ => column![].into(),
@@ -940,6 +944,7 @@ impl Product<Msg> for ProductShell {
             }
             Msg::HomeShell(m) => self.on_home_shell(m),
             Msg::GoHome => self.enter_home(),
+            Msg::Home(m) => self.on_home(m),
             Msg::AgentShell(m) => self.on_agent_shell(m),
             Msg::Agent(pid, m) => self.on_agent(pid, m),
             Msg::AgentRestored(pid, payload) => self.on_agent_restored(pid, payload),

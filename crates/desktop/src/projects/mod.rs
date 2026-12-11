@@ -257,6 +257,11 @@ impl ProjectsState {
         out
     }
 
+    /// 注册表快照(最近优先;目录是否还在看 `missing`)。首页项目列表的数据源。
+    pub fn registry(&self) -> &[ProjectInfo] {
+        &self.registry
+    }
+
     /// 按 id 取注册表里的项目(不受当前页签影响)。
     pub fn project_by_id(&self, id: i64) -> Option<ProjectInfo> {
         self.registry.iter().find(|p| p.id == id).cloned()

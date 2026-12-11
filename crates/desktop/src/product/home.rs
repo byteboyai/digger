@@ -36,9 +36,73 @@ pub(super) fn home_lift(msg: ShellMsg) -> Msg {
     }
 }
 
+/// 首页"项目列表"一页显示的条数(与 Dozer 一致)。
+pub(super) const PROJECT_PAGE_SIZE: usize = 5;
+
+/// 首页左栏当前显示哪个 pane。每次进入首页重置为项目列表。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum HomeLeftView {
+    #[default]
+    ProjectList,
+    Recents,
+}
+
 /// 首页导航态(左栏视图、搜索词、分页)。每次进入首页重置,不落盘。
-#[derive(Debug, Default)]
-pub(super) struct HomeState {}
+#[derive(Debug)]
+pub(super) struct HomeState {
+    pub left: HomeLeftView,
+    pub search: String,
+    pub search_draft: String,
+    /// 已展开的页数(≥1);"更多"每次 +1。
+    pub pages: usize,
+}
+
+impl Default for HomeState {
+    fn default() -> Self {
+        Self {
+            left: HomeLeftView::ProjectList,
+            search: String::new(),
+            search_draft: String::new(),
+            pages: 1,
+        }
+    }
+}
+
+/// 首页自己的交互消息。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HomeMsg {
+    SearchInput(String),
+    SearchSubmit,
+    MoreProjects,
+    OpenProject(i64),
+}
+
+/// 名称大小写不敏感的包含匹配;空查询原样返回全量(与 Dozer 一致)。
+pub(super) fn filter_projects_by_search(
+    projects: &[dozer_model::ProjectInfo],
+    query: &str,
+) -> Vec<dozer_model::ProjectInfo> {
+    if query.is_empty() {
+        return projects.to_vec();
+    }
+    let needle = query.to_lowercase();
+    projects
+        .iter()
+        .filter(|p| p.name.to_lowercase().contains(&needle))
+        .cloned()
+        .collect()
+}
+
+/// 按 `updated_ms` 倒序取前 `pages * PROJECT_PAGE_SIZE` 条(与 Dozer 一致)。
+pub(super) fn paginate_recent_projects(
+    projects: &[dozer_model::ProjectInfo],
+    pages: usize,
+) -> Vec<dozer_model::ProjectInfo> {
+    let mut sorted = projects.to_vec();
+    sorted.sort_by_key(|p| std::cmp::Reverse(p.updated_ms));
+    sorted.truncate(pages.saturating_mul(PROJECT_PAGE_SIZE));
+    sorted
+}
 
 impl ProductShell {
     /// 首页上的骨架消息:只保留"切左栏视图 / 悬停 / 尺寸",其它一律丢弃。
@@ -70,7 +134,41 @@ impl ProductShell {
             _ => {}
         }
         // 首页的左栏选择以 `home_shell` 为准;`HomeState` 只在进入时重置。
+        self.home.left =
+            if self.home_shell.selected(bytehost_chrome::Side::Left) == &shell::home_recents_id() {
+                HomeLeftView::Recents
+            } else {
+                HomeLeftView::ProjectList
+            };
         Task::none()
+    }
+
+    /// 首页自己的交互(搜索 / 分页 / 点项目卡片)。
+    pub(super) fn on_home(&mut self, msg: HomeMsg) -> Task<Msg> {
+        match msg {
+            HomeMsg::SearchInput(text) => {
+                self.home.search_draft = text;
+                Task::none()
+            }
+            HomeMsg::SearchSubmit => {
+                self.home.search = self.home.search_draft.clone();
+                self.home.pages = 1;
+                Task::none()
+            }
+            HomeMsg::MoreProjects => {
+                self.home.pages = self.home.pages.saturating_add(1);
+                Task::none()
+            }
+            HomeMsg::OpenProject(id) => {
+                let Some(project) = self.projects.project_by_id(id) else {
+                    return Task::none();
+                };
+                // 复用现有的"打开文件夹"路径:重新登记并开页签;成功后自动离开首页。
+                Task::done(Msg::Projects(crate::projects::Message::FolderPicked(Some(
+                    std::path::PathBuf::from(project.path),
+                ))))
+            }
+        }
     }
 
     /// 进入首页:重置导航态,顶栏不再显示任何项目页签为当前。
@@ -80,6 +178,11 @@ impl ProductShell {
         }
         self.page = Page::Home;
         self.home = HomeState::default();
+        // 左栏每次进入都回到项目列表(上次停在"最近"也不保留)。
+        let _ = shell::update(
+            &mut self.home_shell,
+            ShellMsg::ShowPanel(shell::home_projects_id()),
+        );
         self.projects.set_home_active(true);
         // 首页盖住整个窗口:工作区面板全部不可见,重置快照,回来时不会误触发"切入动作"。
         self.visible_before = visible_panels(self);
