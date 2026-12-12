@@ -67,7 +67,7 @@ cargo run -p digger-desktop --bin digger
 | C2 | 会话详情:点开一条会话 | 内容加载出来,**没有** `Load failed`(11 月 10 日的修复未实机验过) | 通过 |
 | C3 | 群聊:各 agent 发言且不改文件;Opencode 给出可见错误 | 同上 B 节 | 通过 |
 | C4 | 浏览器:导航、新页签、被拒 scheme、下载、摄像头 / 定位权限、⌘A/C/V/X、网页顶边与地址栏对齐 | 同上 I 节 | 通过(此前已测) |
-| C5 | 待办面板 | `2026-10-25-todo-s3b1-acceptance.md` | |
+| C5 | 待办面板 | `2026-10-25-todo-s3b1-acceptance.md` | 通过 |
 | C6 | Agent 通过 MCP 读写待办 | `2026-10-25-todo-s3b2-acceptance.md` | 搁置:等 Dozer 统一 MCP 规范后应用到 Digger |
 | C7 | 用量:A/B 项目数据各自正确;关掉全部项目显示空态 | — | 通过 |
 | C8 | 设置里的 Git 账户:连接、断开(用可丢弃的 token) | — | 搁置:等 Dozer 后续优化后应用到 Digger |
