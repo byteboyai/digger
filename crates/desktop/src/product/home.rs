@@ -227,7 +227,7 @@ impl ProductShell {
         self.visible_before = visible_panels(self);
         self.sync_preview_context(true);
         // 首页浏览器首次进入时懒建(初始网址 `HOME_URL`);之后一直留在内存里。
-        // 走一遍浏览器面板的"切入时动作":装 Edit 菜单与 ⌘F,首页浏览器里也能查找。
+        // 走一遍浏览器面板的"切入时动作"。
         let menus = self.on_visible(&shell::browser_id());
         let activate_browser = self.browser.activate_home();
         let active_scope = self.visible_browser_scope();

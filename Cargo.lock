@@ -495,6 +495,7 @@ dependencies = [
 [[package]]
 name = "bytehost-apps"
 version = "0.1.0"
+source = "git+https://github.com/byteboyai/bytehost?tag=v0.4.35#6e3e0c4d354fa9dacdd396c81cea742abf0b5ec6"
 dependencies = [
  "bytes",
  "flate2",
@@ -516,6 +517,7 @@ dependencies = [
 [[package]]
 name = "bytehost-chrome"
 version = "0.1.0"
+source = "git+https://github.com/byteboyai/bytehost?tag=v0.4.35#6e3e0c4d354fa9dacdd396c81cea742abf0b5ec6"
 dependencies = [
  "block2 0.6.2",
  "bytehost-core",
@@ -533,6 +535,7 @@ dependencies = [
 [[package]]
 name = "bytehost-client"
 version = "0.1.0"
+source = "git+https://github.com/byteboyai/bytehost?tag=v0.4.35#6e3e0c4d354fa9dacdd396c81cea742abf0b5ec6"
 dependencies = [
  "bytehost-apps",
  "tokio",
@@ -542,6 +545,7 @@ dependencies = [
 [[package]]
 name = "bytehost-core"
 version = "0.1.0"
+source = "git+https://github.com/byteboyai/bytehost?tag=v0.4.35#6e3e0c4d354fa9dacdd396c81cea742abf0b5ec6"
 dependencies = [
  "serde",
  "serde_json",
@@ -550,6 +554,7 @@ dependencies = [
 [[package]]
 name = "bytehost-desktop"
 version = "0.1.0"
+source = "git+https://github.com/byteboyai/bytehost?tag=v0.4.35#6e3e0c4d354fa9dacdd396c81cea742abf0b5ec6"
 dependencies = [
  "block2 0.6.2",
  "bytehost-core",
@@ -571,6 +576,7 @@ dependencies = [
 [[package]]
 name = "bytehost-git-accounts"
 version = "0.1.0"
+source = "git+https://github.com/byteboyai/bytehost?tag=v0.4.35#6e3e0c4d354fa9dacdd396c81cea742abf0b5ec6"
 dependencies = [
  "keyring",
  "reqwest",
@@ -582,6 +588,7 @@ dependencies = [
 [[package]]
 name = "bytehost-panel"
 version = "0.1.0"
+source = "git+https://github.com/byteboyai/bytehost?tag=v0.4.35#6e3e0c4d354fa9dacdd396c81cea742abf0b5ec6"
 dependencies = [
  "bytehost-apps",
  "bytehost-client",
@@ -590,6 +597,7 @@ dependencies = [
 [[package]]
 name = "bytehost-settings"
 version = "0.1.0"
+source = "git+https://github.com/byteboyai/bytehost?tag=v0.4.35#6e3e0c4d354fa9dacdd396c81cea742abf0b5ec6"
 dependencies = [
  "bytehost-git-accounts",
  "serde",
@@ -598,6 +606,7 @@ dependencies = [
 [[package]]
 name = "bytehost-settings-ui"
 version = "0.1.0"
+source = "git+https://github.com/byteboyai/bytehost?tag=v0.4.35#6e3e0c4d354fa9dacdd396c81cea742abf0b5ec6"
 dependencies = [
  "bytehost-apps",
  "bytehost-git-accounts",
@@ -610,6 +619,7 @@ dependencies = [
 [[package]]
 name = "bytehost-webview"
 version = "0.1.0"
+source = "git+https://github.com/byteboyai/bytehost?tag=v0.4.35#6e3e0c4d354fa9dacdd396c81cea742abf0b5ec6"
 dependencies = [
  "bytehost-apps",
  "serde",
@@ -1449,7 +1459,7 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 [[package]]
 name = "dozer-browser-use"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "base64 0.22.1",
  "schemars",
@@ -1460,7 +1470,7 @@ dependencies = [
 [[package]]
 name = "dozer-client"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1476,7 +1486,7 @@ dependencies = [
 [[package]]
 name = "dozer-core"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "anyhow",
  "bytehost-apps",
@@ -1493,7 +1503,7 @@ dependencies = [
 [[package]]
 name = "dozer-file-io"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "libc",
 ]
@@ -1501,7 +1511,7 @@ dependencies = [
 [[package]]
 name = "dozer-git-runtime"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "bytegit",
  "tokio",
@@ -1510,7 +1520,7 @@ dependencies = [
 [[package]]
 name = "dozer-hook"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "dozer-core",
  "libc",
@@ -1520,7 +1530,7 @@ dependencies = [
 [[package]]
 name = "dozer-i18n"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "dozer-model",
  "serde",
@@ -1530,7 +1540,7 @@ dependencies = [
 [[package]]
 name = "dozer-mcp"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1550,7 +1560,7 @@ dependencies = [
 [[package]]
 name = "dozer-model"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "serde",
 ]
@@ -1558,7 +1568,7 @@ dependencies = [
 [[package]]
 name = "dozer-panel-agent"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "bytegit",
  "byteui",
@@ -1577,7 +1587,7 @@ dependencies = [
 [[package]]
 name = "dozer-panel-browser"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "bytehost-core",
  "byteui",
@@ -1594,7 +1604,7 @@ dependencies = [
 [[package]]
 name = "dozer-panel-conversations"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "bytehost-core",
  "byteui",
@@ -1613,7 +1623,7 @@ dependencies = [
 [[package]]
 name = "dozer-panel-files"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "bytegit",
  "byteui",
@@ -1632,7 +1642,7 @@ dependencies = [
 [[package]]
 name = "dozer-panel-group-chat"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "bytehost-core",
  "byteui",
@@ -1651,7 +1661,7 @@ dependencies = [
 [[package]]
 name = "dozer-panel-host"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "bytehost-core",
  "bytehost-desktop",
@@ -1663,7 +1673,7 @@ dependencies = [
 [[package]]
 name = "dozer-panel-preview"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "byteui",
  "dozer-i18n",
@@ -1682,7 +1692,7 @@ dependencies = [
 [[package]]
 name = "dozer-panel-project"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "bytegit",
  "bytehost-core",
@@ -1703,7 +1713,7 @@ dependencies = [
 [[package]]
 name = "dozer-panel-term"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "alacritty_terminal",
  "byteui",
@@ -1715,7 +1725,7 @@ dependencies = [
 [[package]]
 name = "dozer-panel-todo"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "bytehost-core",
  "bytehost-desktop",
@@ -1734,7 +1744,7 @@ dependencies = [
 [[package]]
 name = "dozer-panel-usage"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "bytehost-core",
  "bytehost-desktop",
@@ -1753,7 +1763,7 @@ dependencies = [
 [[package]]
 name = "dozer-preview-core"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "dozer-file-io",
  "dozer-i18n",
@@ -1766,7 +1776,7 @@ dependencies = [
 [[package]]
 name = "dozer-services"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "dozer-model",
  "tokio",
@@ -1775,7 +1785,7 @@ dependencies = [
 [[package]]
 name = "dozer-store-project"
 version = "0.1.0"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "anyhow",
  "bytegit",
@@ -1787,7 +1797,7 @@ dependencies = [
 [[package]]
 name = "dozerd"
 version = "0.3.3"
-source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-09c#42e83b4972452b37460e5cc22764b6719e1c70e6"
+source = "git+https://github.com/byteboyai/dozer?tag=libs-2026-12-12#e0983b3ade42a48166a1b60f04460e7fac9b1557"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

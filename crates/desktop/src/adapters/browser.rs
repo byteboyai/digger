@@ -3,6 +3,7 @@
 //!
 //! 网页本身由原生子视图承载(`browser_native`,Task 7);这里不碰 wry。后退 / 前进 / 刷新只是记下来
 //! ([`BrowserPanel::take_nav`]),由原生层取走执行。
+use bytehost_desktop::web_child::ZoomShortcut;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -58,6 +59,8 @@ pub struct BrowserPanel {
     pub native: BrowserNative,
     find_tx: tokio::sync::mpsc::UnboundedSender<()>,
     find_rx: Option<tokio::sync::mpsc::UnboundedReceiver<()>>,
+    zoom_tx: tokio::sync::mpsc::UnboundedSender<ZoomShortcut>,
+    zoom_rx: Option<tokio::sync::mpsc::UnboundedReceiver<ZoomShortcut>>,
     /// 页面没响应 / 网址被挡这类一次性提示。显示在页签栏上方,所以占的高度要从网页矩形里扣掉。
     pub notice: NoticeBar,
     /// 页面打不开时的错误页(范围 + 文案),盖在网页区域上;网页同时被停放。
@@ -96,6 +99,7 @@ impl BrowserPanel {
     pub fn new(service: Arc<dyn BookmarkService>) -> Self {
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         let (find_tx, find_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (zoom_tx, zoom_rx) = tokio::sync::mpsc::unbounded_channel();
         Self {
             states: HashMap::new(),
             service,
@@ -107,6 +111,8 @@ impl BrowserPanel {
             native: BrowserNative::new(),
             find_tx,
             find_rx: Some(find_rx),
+            zoom_tx,
+            zoom_rx: Some(zoom_rx),
             notice: NoticeBar::default(),
             page_error: None,
             native_window: None,
@@ -363,6 +369,17 @@ impl BrowserPanel {
         &mut self,
     ) -> Option<tokio::sync::mpsc::UnboundedReceiver<()>> {
         self.find_rx.take()
+    }
+
+    /// 同 `find_shortcut_sender`:菜单里的缩放快捷键(Ctrl+加 / 减 / 1)经这个通道交回更新循环。
+    pub fn zoom_shortcut_sender(&self) -> tokio::sync::mpsc::UnboundedSender<ZoomShortcut> {
+        self.zoom_tx.clone()
+    }
+
+    pub fn take_zoom_shortcut_receiver(
+        &mut self,
+    ) -> Option<tokio::sync::mpsc::UnboundedReceiver<ZoomShortcut>> {
+        self.zoom_rx.take()
     }
 
     /// 处理原生层事件。库消息交给 `update`(`projects` 按项目 id 取项目信息),提示进提示条。

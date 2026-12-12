@@ -194,6 +194,7 @@ pub enum Msg {
     BrowserPageErrorDismiss,
     /// 应用主菜单里的「Find…」(⌘F)被触发(菜单项只在浏览器的 webview 有焦点时启用):打开当前项目的浏览器查找条。
     BrowserFindShortcut,
+    BrowserZoomShortcut(bytehost_desktop::web_child::ZoomShortcut),
     /// 「项目」面板的库消息(共享 `dozer-panel-project` 库)。
     /// 库消息不带项目 id;路由到哪个项目见 `ProjectPanel::resolve_project`。
     Project(dozer_panel_project::Message),
@@ -559,6 +560,25 @@ impl ProductShell {
         self.shell.panes().get(panel).is_some_and(|d| d.collapsed)
     }
 
+    /// 浏览器用到的原生菜单快捷键。wry 的子视图不处理 `performKeyEquivalent:`(探针实测),没有主菜单里的
+    /// Edit 菜单,网页里 ⌘A/⌘C/⌘V/⌘X 全不能用;⌘F 与缩放(网页有焦点时 iced 收不到按键)也走菜单,且只在
+    /// 浏览器页签有焦点时启用。回调在 AppKit 里跑,拿不到 `&mut` 面板,只往通道里送信号。
+    /// 在主窗口就绪时调(应用已启动完,菜单不会再被 winit 的默认菜单整个换掉)。幂等、仅主线程。
+    pub(super) fn install_browser_menus(&self) {
+        #[cfg(target_os = "macos")]
+        {
+            bytehost_desktop::web_child::install_standard_edit_menu();
+            let find = self.browser.find_shortcut_sender();
+            bytehost_desktop::web_child::install_find_shortcut(move || {
+                let _ = find.send(());
+            });
+            let zoom = self.browser.zoom_shortcut_sender();
+            bytehost_desktop::web_child::install_zoom_shortcuts(move |shortcut| {
+                let _ = zoom.send(shortcut);
+            });
+        }
+    }
+
     /// 面板刚被切入(或启动时本来就可见):触发各自的"切入时动作"。
     fn on_visible(&mut self, panel: &PanelId) -> Task<Msg> {
         if *panel == shell::usage_id() {
@@ -572,18 +592,6 @@ impl ProductShell {
             return self.activate_group_chat_panel();
         }
         if *panel == shell::browser_id() {
-            // webview 子视图的 ⌘A/⌘C/⌘V/⌘X 要靠应用主菜单里的 Edit 菜单(wry 的子视图不处理 performKeyEquivalent,
-            // 探针实测);Digger 自己不装主菜单,所以第一次显示浏览器时装一个标准的。幂等、仅主线程。
-            #[cfg(target_os = "macos")]
-            {
-                bytehost_desktop::web_child::install_standard_edit_menu();
-                // ⌘F:Edit 菜单里的 Find…,只在浏览器池里的 webview 有焦点时启用。回调在 AppKit 里跑,拿不到 `&mut`
-                // 面板,所以只往通道里送一个信号,由 `Msg::BrowserFindShortcut` 在更新里处理。
-                let find = self.browser.find_shortcut_sender();
-                bytehost_desktop::web_child::install_find_shortcut(move || {
-                    let _ = find.send(());
-                });
-            }
             return match self.projects.current_project().cloned() {
                 Some(project) => self.browser.activate(&project),
                 None => Task::none(),
@@ -1112,6 +1120,9 @@ impl Product<Msg> for ProductShell {
             Msg::Browser(scope, message) => self.on_browser(scope, message),
             Msg::BrowserNative(event) => self.on_browser_native(event),
             Msg::BrowserFindShortcut => self.on_browser_find_shortcut(),
+            Msg::BrowserZoomShortcut(shortcut) => {
+                Task::done(Msg::Zoom(zoom::action_of_shortcut(shortcut)))
+            }
             Msg::BrowserNoticeDismiss => {
                 self.browser.dismiss_notice();
                 self.sync_native()

@@ -139,6 +139,10 @@ pub fn boot() -> (ProductShell, Task<Msg>) {
     let browser_find_task = boot_receiver_task(shell.browser.take_find_shortcut_receiver(), |()| {
         Msg::BrowserFindShortcut
     });
+    let browser_zoom_task = boot_receiver_task(
+        shell.browser.take_zoom_shortcut_receiver(),
+        Msg::BrowserZoomShortcut,
+    );
     let browser_task = boot_receiver_task(shell.browser.take_receiver(), |(scope, m)| {
         Msg::Browser(scope, m)
     });
@@ -189,6 +193,7 @@ pub fn boot() -> (ProductShell, Task<Msg>) {
             conversations_task,
             browser_task,
             browser_find_task,
+            browser_zoom_task,
             browser_native_task,
             conversations_import_task,
             review_native_task,

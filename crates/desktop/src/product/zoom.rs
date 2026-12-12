@@ -39,6 +39,18 @@ pub(super) fn zoom_message(event: &iced::keyboard::Event) -> Option<Msg> {
     zoom_chord(*modifiers, key).map(Msg::Zoom)
 }
 
+/// 浏览器页签有焦点时,原生菜单快捷键回传的缩放请求。
+pub(super) fn action_of_shortcut(
+    shortcut: bytehost_desktop::web_child::ZoomShortcut,
+) -> ZoomAction {
+    use bytehost_desktop::web_child::ZoomShortcut;
+    match shortcut {
+        ZoomShortcut::In => ZoomAction::In,
+        ZoomShortcut::Out => ZoomAction::Out,
+        ZoomShortcut::Reset => ZoomAction::Reset,
+    }
+}
+
 /// 应用 webview 经共享注入脚本回传的缩放请求。
 pub(super) fn action_of_ipc(ipc: bytehost_webview::AppIpc) -> Option<ZoomAction> {
     use bytehost_webview::AppIpc;

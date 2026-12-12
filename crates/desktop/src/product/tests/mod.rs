@@ -1986,16 +1986,14 @@ fn the_find_shortcut_is_installed_once_and_handled() {
     }
 }
 
-/// 浏览器第一次显示时必须装 Edit 菜单(没有它 webview 里 ⌘A/⌘C/⌘V/⌘X 全不能用,探针实测)。
-/// 装菜单要主线程 + 真实 NSApplication,测试里调不得;这里钉住调用没被删掉、且只在浏览器分支里。
+/// 浏览器用到的原生菜单(Edit 让 webview 里 ⌘A/C/V/X 可用,另有 ⌘F 与缩放)在主窗口就绪时装:
+/// 挂在"面板被切入"上会漏掉按项目布局直接显示出浏览器的路径。装菜单要主线程 + 真实 NSApplication,
+/// 测试里调不得;这里钉住调用点。
 #[test]
-fn showing_the_browser_installs_the_edit_menu() {
+fn the_browser_menus_are_installed_when_the_window_is_ready() {
     let prod = production_source();
-    let branch_start = prod
-        .find("if *panel == shell::browser_id() {")
-        .expect("browser on_visible branch");
-    let branch = &prod[branch_start..branch_start + 900];
-    assert!(branch.contains("install_standard_edit_menu()"));
+    let start = prod.find("fn on_window_ready(").expect("on_window_ready");
+    assert!(prod[start..start + 600].contains("self.install_browser_menus()"));
     assert_eq!(prod.matches("install_standard_edit_menu()").count(), 1);
 }
 
@@ -3119,4 +3117,18 @@ fn a_modal_card_is_a_bounded_share_of_the_window_not_the_whole_width() {
     let (_, node, _) = layout(&mut view, 1290.);
     assert_eq!(node.bounds().width, modal_card_width(1290.));
     assert!(node.bounds().width < 1290. / 2.);
+}
+
+/// 浏览器页签有焦点时按键进不了 iced,缩放快捷键走原生菜单:装一次,信号经通道变成缩放消息。
+#[test]
+fn the_browser_zoom_shortcuts_are_installed_once_and_handled() {
+    let prod = production_source();
+    assert_eq!(prod.matches("install_zoom_shortcuts(").count(), 1);
+    for required in [
+        "take_zoom_shortcut_receiver()",
+        "Msg::BrowserZoomShortcut",
+        "zoom::action_of_shortcut(",
+    ] {
+        assert!(prod.contains(required), "缺少 {required}");
+    }
 }

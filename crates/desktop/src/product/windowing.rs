@@ -471,6 +471,7 @@ impl ProductShell {
         self.window = Some(id);
         crate::set_main_window(Some(id));
         self.window_minimized = false;
+        self.install_browser_menus();
         let resized = self.on_shell(ShellMsg::Resized {
             w: size.width,
             h: size.height,
