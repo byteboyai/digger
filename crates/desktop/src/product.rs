@@ -803,11 +803,26 @@ impl ShellHost<Msg> for ProductShell {
     }
 
     fn footbar<'a>(&'a self) -> El<'a, Msg> {
-        // 底栏:高度与 Dozer 一致;右下角显示应用版本号(取 crate 版本,与 Cargo.toml 同步)。
+        // 底栏:高度与 Dozer 一致;右下角是图标 + 应用名 + 版本号(版本取 crate 版本,与 Cargo.toml 同步)。
+        // 底栏背景是奶油色:图标与名称用深色 `bg`、版本号用 `red`,配色同 Dozer 的 footbar。
+        let tokens = color::current();
+        let size = font::caption_sm();
+        let icon = iced::widget::svg(iced::widget::svg::Handle::from_memory(include_bytes!(
+            "../assets/icons/square-slash.svg"
+        )))
+        .width(Length::Fixed(icon_size::row()))
+        .height(Length::Fixed(icon_size::row()))
+        .style(move |_, _| iced::widget::svg::Style {
+            color: Some(tokens.bg),
+        });
         container(
-            text(app_version_label())
-                .size(font::caption_sm())
-                .color(color::current().dim),
+            row![
+                icon,
+                text("Digger AI Creator").size(size).color(tokens.bg),
+                text(app_version_label()).size(size).color(tokens.red),
+            ]
+            .spacing(6)
+            .align_y(iced::Alignment::Center),
         )
         .width(Length::Fill)
         .height(Length::Fill)
@@ -822,7 +837,7 @@ impl ShellHost<Msg> for ProductShell {
     }
 }
 
-/// 底栏右下角的版本号文案,如 `v0.1.7`。
+/// 底栏右下角的版本号文案,如 `v0.1.8`。
 fn app_version_label() -> String {
     format!("v{}", env!("CARGO_PKG_VERSION"))
 }
