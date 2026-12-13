@@ -572,6 +572,7 @@ impl ProjectPanel {
     /// `project = None`(项目数据库打不开)时面板仍可构造:项目/记忆两个能力恒 `Unavailable`,
     /// 注册表自己会显示"项目功能不可用",面板画空盒。
     pub fn new(project: Option<&digger_store::ProjectHost>) -> Self {
+        crate::project_dir::install();
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         let missing = "项目数据库不可用";
         let services = Services {
@@ -625,10 +626,11 @@ impl ProjectPanel {
         self.rx.take()
     }
 
-    /// 项目的面板状态;第一次访问时从磁盘加载描述与链接(与 Dozer 打开项目时同两处读取)。
+    /// 项目的面板状态;第一次访问时从磁盘加载描述与链接(与 Dozer 打开项目时同两处读取,目录是 `.digger/`)。
     fn state_of(&mut self, project: &ProjectInfo) -> &mut WorkspaceState {
         let path = PathBuf::from(&project.path);
         self.states.entry(project.id).or_insert_with(|| {
+            crate::project_dir::adopt_legacy(&path);
             WorkspaceState::new(
                 dozer_panel_project::meta::load_description(&path),
                 dozer_panel_project::links::load_or_discover_readonly(&path),
@@ -1191,7 +1193,7 @@ mod tests {
         assert_eq!(
             std::fs::read_dir(repo.path()).unwrap().count(),
             0,
-            "不写 README / .dozer / 任何文件"
+            "不写 README / .digger / 任何文件"
         );
     }
 
@@ -1339,7 +1341,7 @@ mod tests {
         assert_eq!(
             entries,
             [std::ffi::OsString::from("README.md")],
-            "no .dozer, no new files"
+            "no .digger, no new files"
         );
     }
 

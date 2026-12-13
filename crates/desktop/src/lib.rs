@@ -12,6 +12,7 @@ pub mod markdown;
 pub mod paths;
 pub mod preview_assets;
 pub mod product;
+pub mod project_dir;
 pub mod projects;
 pub mod settings;
 pub mod shell;

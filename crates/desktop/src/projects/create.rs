@@ -141,7 +141,7 @@ impl CreateForm {
     }
 }
 
-/// 建目录 → 写描述 → 初始化(README / `.dozer` / 文档索引 / 可选 git)→ 登记。
+/// 建目录 → 写描述 → 初始化(README / `.digger` / 文档索引 / 可选 git)→ 登记。
 /// 目录、描述、登记失败即整体失败(已建的目录不删);初始化步骤失败只记下来。
 pub async fn create_local(
     request: Request,
@@ -163,6 +163,8 @@ fn prepare_folder(request: &Request) -> Result<Vec<&'static str>, String> {
 
     let target = &request.target;
     std::fs::create_dir_all(target).map_err(|e| format!("创建目录失败: {e}"))?;
+    // 在写任何东西之前:复用的旧目录里若有 `.dozer/` 的描述与链接,先带过来。
+    crate::project_dir::adopt_legacy(target);
     // 空描述不写:折叠复用已有目录时,写空串会清掉原来的描述。
     if !request.description.trim().is_empty() {
         meta::write_description(target, &request.description)

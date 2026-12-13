@@ -81,7 +81,8 @@ async fn creating_writes_the_scaffold_and_registers_the_project() {
         created.failed_steps
     );
     assert!(target.join("README.md").is_file());
-    assert!(target.join(".dozer").is_dir());
+    assert!(target.join(".digger/description.md").is_file());
+    assert!(!target.join(".dozer").exists(), "不得创建 .dozer");
     assert!(target.join(".git").is_dir());
     assert_eq!(
         dozer_panel_project::meta::load_description(&target).as_deref(),
@@ -105,7 +106,9 @@ async fn a_root_named_like_the_project_is_reused_without_overwriting_it() {
     let root = dir.path().join("book");
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("README.md"), "原有正文").unwrap();
-    dozer_panel_project::meta::write_description(&root, "原有描述").unwrap();
+    // 目录是以前用 `.dozer/` 记的。
+    std::fs::create_dir_all(root.join(".dozer")).unwrap();
+    std::fs::write(root.join(".dozer/description.md"), "原有描述").unwrap();
     create(dir.path(), form(&root, "book"))
         .await
         .expect("复用已有目录");
@@ -125,8 +128,8 @@ async fn a_failed_scaffold_step_is_reported_but_the_project_still_registers() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("odd");
     std::fs::create_dir_all(&root).unwrap();
-    // `.dozer` 被同名文件占住:缓存目录那一步必然失败。
-    std::fs::write(root.join(".dozer"), "x").unwrap();
+    // `.digger` 被同名文件占住:缓存目录那一步必然失败。
+    std::fs::write(root.join(".digger"), "x").unwrap();
     let created = create(dir.path(), form(&root, "odd"))
         .await
         .expect("项目照常创建");
