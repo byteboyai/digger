@@ -651,9 +651,7 @@ impl Doc {
         region: (usize, usize),
         delta: isize,
     ) -> Option<(usize, usize, usize, usize, usize)> {
-        let Some((old, _)) = self.last.as_ref() else {
-            return None;
-        };
+        let (old, _) = self.last.as_ref()?;
         let n = old.len();
         if n < 8 {
             return None;
@@ -706,9 +704,7 @@ impl Doc {
             found = Some((i, j, win));
             break;
         }
-        let Some((i, j, win)) = found else {
-            return None;
-        };
+        let (i, j, win) = found?;
         self.stats.incremental += 1;
         let (mut parsed, mut hows) = self.last.take().unwrap();
         let mut next = self.next_id;

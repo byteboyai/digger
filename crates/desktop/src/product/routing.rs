@@ -393,6 +393,7 @@ pub(crate) fn home_tab<'a>(active: bool, hovered: bool) -> Element<'a, Msg> {
         .into()
 }
 
+/// 顶栏三个槽位:标题只是展示;页签行与"＋"由项目注册表状态(`projects`)画。
 pub(crate) fn top_bar_slots<'a>(
     projects: &'a crate::projects::ProjectsState,
     settings_hovered: bool,
@@ -417,11 +418,9 @@ pub(crate) fn top_bar_slots<'a>(
     TopBarSlots {
         title,
         tabs,
-        right: settings.into(),
+        right: settings,
     }
 }
-
-/// 拉起/连接 `diggerd`(boot 与「重试」共用同一条路径)。
 
 pub(crate) fn native_preview_task(
     window: window::Id,

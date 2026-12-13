@@ -140,7 +140,7 @@ fn every_panel_keeps_the_outer_corners_clear_of_square_child_backgrounds() {
                         iced::Color::BLACK,
                     );
                     // iced_tiny_skia targets a BGRA surface; PNG and pixel assertions use RGBA.
-                    for pixel in pixels.data_mut().chunks_exact_mut(4) {
+                    for pixel in pixels.data_mut().as_chunks_mut::<4>().0 {
                         pixel.swap(0, 2);
                     }
                     if !maximized {

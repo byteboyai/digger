@@ -602,6 +602,7 @@ impl WritingStore {
     /// 处理当前 Outbox:按 revision 顺序写镜像。返回每个任务的结果。
     ///
     /// 外部文件变化标记为 `blocked`(不覆盖);写入失败标记为 `retry`。
+    #[allow(clippy::type_complexity)] // 返回值形状只在这里用一次。
     pub fn mirror_pending(
         &self,
         project_root: &Path,
@@ -1010,6 +1011,7 @@ fn document_by_path(conn: &Connection, path: &str) -> Result<Option<Document>, W
     .map_err(sql_error)
 }
 
+#[allow(clippy::too_many_arguments)] // 参数逐项对应存储记录的字段,不另立结构体。
 fn insert_commit(
     conn: &Connection,
     document: &str,

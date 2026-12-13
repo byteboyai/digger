@@ -84,12 +84,11 @@ pub fn boot() -> (ProductShell, Task<Msg>) {
     let native_usage = boot_receiver_task(shell.usage.native.take_receiver(), |event| {
         Msg::NativeUsage(event)
     });
-    let todo_task = boot_receiver_task(shell.todo.take_receiver(), |event| Msg::Todo(event));
+    let todo_task = boot_receiver_task(shell.todo.take_receiver(), Msg::Todo);
     let native_todo = boot_receiver_task(shell.todo.native.take_receiver(), |event| {
         Msg::NativeTodo(event)
     });
-    let markdown_task =
-        boot_receiver_task(shell.markdown.take_receiver(), |event| Msg::Markdown(event));
+    let markdown_task = boot_receiver_task(shell.markdown.take_receiver(), Msg::Markdown);
     let lifecycle_task = if shell.lifecycle.is_some() {
         crate::lifecycle_selftest::Driver::first()
     } else {
@@ -116,10 +115,10 @@ pub fn boot() -> (ProductShell, Task<Msg>) {
             .preview
             .as_ref()
             .and_then(|p| p.host().take_receiver()),
-        |event| Msg::PreviewEvent(event),
+        Msg::PreviewEvent,
     );
     // 非 Git 目录的旧式监听(只树刷新;Git 目录走 runtime)。
-    let fs_task = boot_receiver_task(shell.files.take_fs_receiver(), |c| Msg::FilesFsChanged(c));
+    let fs_task = boot_receiver_task(shell.files.take_fs_receiver(), Msg::FilesFsChanged);
     // GitRuntime 回投:订阅完成 / 监听批次 / 快照。
     let git_task = boot_receiver_task(shell.git_rx.lock().unwrap().take(), |message| message);
     // 「删除项目」的后台结果回流(库的 `spawn_delete_project` 在结束回调里投递)。
@@ -128,8 +127,7 @@ pub fn boot() -> (ProductShell, Task<Msg>) {
     let daemon_task = daemon_ensure_task();
     // Agent 面板的后台回投(输出/状态/Attached/失败):一条持续到进程结束的 iced 流。
     let agent_task = boot_receiver_task(shell.agent.take_receiver(), |(pid, m)| Msg::Agent(pid, m));
-    let group_chat_task =
-        boot_receiver_task(shell.group_chat.take_receiver(), |m| Msg::GroupChat(m));
+    let group_chat_task = boot_receiver_task(shell.group_chat.take_receiver(), Msg::GroupChat);
     let conversations_task = boot_receiver_task(shell.conversations.take_receiver(), |(pid, m)| {
         Msg::Conversations(pid, m)
     });
@@ -246,7 +244,7 @@ pub fn default_window_size_for_boot() -> Size {
     Size::new(w, h)
 }
 
-/// 顶栏三个槽位:标题只是展示;页签行与"＋"由项目注册表状态(`projects`)画。
+/// 拉起/连接 `diggerd`(boot 与「重试」共用同一条路径)。
 fn daemon_ensure_task() -> Task<Msg> {
     daemon_ensure_shell_task().map(Msg::AgentShell)
 }

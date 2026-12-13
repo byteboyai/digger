@@ -213,7 +213,7 @@ fn dice(a: &Sig, b: &Sig) -> f32 {
     let inter: usize = small
         .grams
         .iter()
-        .map(|(g, &n)| n.min(*big.grams.get(g).unwrap_or(&0)) as usize)
+        .map(|(g, &n)| n.min(*big.grams.get(g).unwrap_or(&0)))
         .sum();
     2.0 * inter as f32 / (a.total + b.total) as f32
 }
@@ -571,7 +571,7 @@ fn overlap(a: &Sig, b: &Sig) -> usize {
     small
         .grams
         .iter()
-        .map(|(g, &n)| n.min(*big.grams.get(g).unwrap_or(&0)) as usize)
+        .map(|(g, &n)| n.min(*big.grams.get(g).unwrap_or(&0)))
         .sum()
 }
 

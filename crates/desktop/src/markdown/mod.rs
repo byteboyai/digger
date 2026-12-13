@@ -1682,41 +1682,42 @@ impl MarkdownPanel {
                 .height(iced::Length::Fill)
                 .into();
         }
-        if self.reviewing_recovery && !self.transition_choice {
-            if let Some(pending) = self.workbench.recovery_pending() {
-                let official = self
-                    .workbench
-                    .current()
-                    .map(|current| current.snapshot.text.as_str())
-                    .unwrap_or("");
-                let mut actions = row![
-                    button("返回").on_press(Message::ReviewRecovery(false)),
-                    button("另存副本").on_press(Message::RecoverySaveCopy),
-                    button("丢弃草稿").on_press(Message::DiscardRecovery)
-                ]
-                .spacing(8);
-                if pending.class == digger_store::writing::RecoveryClass::Recoverable {
-                    actions =
-                        actions.push(button("恢复为未保存文稿").on_press(Message::AcceptRecovery));
-                }
-                return iced::widget::scrollable(
-                    column![
-                        text(format!(
-                            "恢复预览：基于版本 {}，当前版本 {}",
-                            pending.draft.base_revision,
-                            self.workbench.current().unwrap().document.revision
-                        )),
-                        actions,
-                        text("已保存正文"),
-                        text(official),
-                        text("恢复草稿正文"),
-                        text(&pending.draft.text)
-                    ]
-                    .spacing(12),
-                )
-                .height(iced::Length::Fill)
-                .into();
+        if self.reviewing_recovery
+            && !self.transition_choice
+            && let Some(pending) = self.workbench.recovery_pending()
+        {
+            let official = self
+                .workbench
+                .current()
+                .map(|current| current.snapshot.text.as_str())
+                .unwrap_or("");
+            let mut actions = row![
+                button("返回").on_press(Message::ReviewRecovery(false)),
+                button("另存副本").on_press(Message::RecoverySaveCopy),
+                button("丢弃草稿").on_press(Message::DiscardRecovery)
+            ]
+            .spacing(8);
+            if pending.class == digger_store::writing::RecoveryClass::Recoverable {
+                actions =
+                    actions.push(button("恢复为未保存文稿").on_press(Message::AcceptRecovery));
             }
+            return iced::widget::scrollable(
+                column![
+                    text(format!(
+                        "恢复预览：基于版本 {}，当前版本 {}",
+                        pending.draft.base_revision,
+                        self.workbench.current().unwrap().document.revision
+                    )),
+                    actions,
+                    text("已保存正文"),
+                    text(official),
+                    text("恢复草稿正文"),
+                    text(&pending.draft.text)
+                ]
+                .spacing(12),
+            )
+            .height(iced::Length::Fill)
+            .into();
         }
         if self.loading {
             return column![

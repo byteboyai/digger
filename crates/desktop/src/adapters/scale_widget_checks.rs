@@ -11,6 +11,9 @@
 //! never import `dozer-client`, never open a daemon socket and never touch the
 //! filesystem.
 
+// `!(a > b)` 是有意的:尺寸算成 NaN 时也要判失败。
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
+
 use std::sync::Arc;
 
 use bytehost_chrome::{BodyArea, Rect, Side};

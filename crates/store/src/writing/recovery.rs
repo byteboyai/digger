@@ -31,6 +31,7 @@ pub struct RecoveryDraft {
 }
 
 impl RecoveryDraft {
+    #[allow(clippy::too_many_arguments)] // 参数逐项对应存储记录的字段,不另立结构体。
     pub fn new(
         store: &StoreId,
         document: &DocumentId,
@@ -261,10 +262,11 @@ impl RecoveryStore {
             std::time::Duration::from_secs(5),
         )
         .map_err(|error| WritingError::Unavailable(error.to_string()))?;
-        if let RecoveryRead::Draft(draft) = self.read(document, session)? {
-            if draft.text == snapshot.text && draft.state_json == snapshot.state_json {
-                self.remove_unlocked(document, session)?;
-            }
+        if let RecoveryRead::Draft(draft) = self.read(document, session)?
+            && draft.text == snapshot.text
+            && draft.state_json == snapshot.state_json
+        {
+            self.remove_unlocked(document, session)?;
         }
         Ok(())
     }

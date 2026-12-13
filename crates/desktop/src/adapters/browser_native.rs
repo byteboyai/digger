@@ -284,7 +284,7 @@ impl BrowserNative {
         {
             let pool = Arc::clone(&self.pool);
             let latest = Arc::clone(&self.revision);
-            return window::run(id, move |window| {
+            window::run(id, move |window| {
                 if latest.load(Ordering::SeqCst) != revision {
                     return Event::Synced;
                 }
@@ -304,7 +304,7 @@ impl BrowserNative {
                         }
                     }
                 }
-            });
+            })
         }
         #[cfg(not(target_os = "macos"))]
         let _ = revision;
