@@ -110,6 +110,7 @@ mod native {
                     let layout = ResizeLayout {
                         shell: model,
                         panel: shell::browser_id(),
+                        metrics: bytehost_chrome::metrics_from_theme(),
                         padding: iced::Padding::new(8.),
                         above: 30.,
                         sidebar,

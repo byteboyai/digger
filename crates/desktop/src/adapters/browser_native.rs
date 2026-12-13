@@ -52,6 +52,8 @@ pub struct ResizeLayout {
     pub shell: bytehost_chrome::ShellModel,
     /// 这份骨架里承载浏览器的面板(工作区是 `digger.browser`,首页是 `digger.home_browser`)。
     pub panel: PanelId,
+    /// 这一页画骨架用的尺寸参数(首页的栏宽下限与工作区不同)。
+    pub metrics: bytehost_chrome::ChromeMetrics,
     pub padding: Padding,
     pub above: f32,
     pub sidebar: Option<Sidebar>,
@@ -75,9 +77,7 @@ impl ResizeLayout {
         if shell.selected(side) != &self.panel {
             return None;
         }
-        let body = shell
-            .rects(&bytehost_chrome::metrics_from_theme())
-            .content(side)?;
+        let body = shell.rects(&self.metrics).content(side)?;
         let body = crate::panel_surface::content_rect(
             body,
             crate::panel_surface::is_maximized(&shell, side),

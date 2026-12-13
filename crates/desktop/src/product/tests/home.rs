@@ -606,3 +606,18 @@ fn the_home_tab_is_built_in_every_state_with_the_project_tab_height() {
         let _ = crate::product::routing::home_tab(active, hovered);
     }
 }
+
+/// 拖动 / 缩放窗口时网页位置由原生层自己重算;首页用的是另一套栏宽下限,不能算错。
+#[test]
+fn a_live_window_resize_keeps_the_home_webview_where_iced_draws_the_panel() {
+    let mut shell = fresh("home-browser-live-resize");
+    send(&mut shell, Msg::GoHome);
+    send(
+        &mut shell,
+        Msg::HomeShell(ShellMsg::Resized { w: 1400., h: 900. }),
+    );
+    let inputs = shell.browser_native_inputs();
+    let (frame, live) = shell.browser.frame_and_live_rects(&inputs, 1400., 900.);
+    assert!(frame.width > 1., "首页浏览器应该有可用矩形");
+    assert_eq!(live, Some(frame));
+}

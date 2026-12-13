@@ -37,6 +37,8 @@ pub struct NativeInputs {
     pub shell: Option<bytehost_chrome::ShellModel>,
     /// 这份骨架里承载浏览器的面板(工作区 / 首页不同;原生 resize 回调按它取矩形)。
     pub panel: PanelId,
+    /// 画 `shell` 用的尺寸参数;原生层缩放时必须用同一套重算。
+    pub metrics: bytehost_chrome::ChromeMetrics,
     pub corner_radius: f32,
     /// 当前存活的范围(项目或首页);没有、或正在关闭时为 `None`(销毁全部网页)。
     pub scope: Option<BrowserScope>,
@@ -258,6 +260,7 @@ impl BrowserPanel {
                 .map(|shell| browser_native::ResizeLayout {
                     shell,
                     panel: inputs.panel.clone(),
+                    metrics: inputs.metrics,
                     padding: self.display_padding(),
                     above: self.notice_height()
                         + state
@@ -292,6 +295,21 @@ impl BrowserPanel {
                 })
                 .unwrap_or_default(),
         }
+    }
+
+    /// (每帧算出的网页矩形, 原生层缩放窗口时按 `ResizeLayout` 重算的矩形)。两者必须一致。
+    #[cfg(test)]
+    pub(crate) fn frame_and_live_rects(
+        &self,
+        inputs: &NativeInputs,
+        width: f32,
+        height: f32,
+    ) -> (LogicalRect, Option<LogicalRect>) {
+        let desired = self.desired(inputs);
+        let live = desired
+            .resize_layout
+            .and_then(|layout| layout.rect(width, height));
+        (desired.rect, live)
     }
 
     /// 取走排队的导航:只对"现在显示的范围"的激活页签执行,别的范围 / 没有页签的丢弃。
@@ -940,6 +958,7 @@ mod tests {
         NativeInputs {
             shell: None,
             panel: crate::shell::browser_id(),
+            metrics: bytehost_chrome::metrics_from_theme(),
             corner_radius: 0.,
             scope,
             content,

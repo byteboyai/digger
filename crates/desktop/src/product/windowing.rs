@@ -254,6 +254,7 @@ impl ProductShell {
         crate::adapters::browser::NativeInputs {
             shell,
             panel,
+            metrics,
             scope: self.browser_scope(),
             content,
             corner_radius: native_radius,
