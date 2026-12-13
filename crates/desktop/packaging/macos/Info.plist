@@ -19,7 +19,7 @@
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>LSMinimumSystemVersion</key>
-  <string>12.0</string>
+  <string>26.0</string>
   <key>NSHighResolutionCapable</key>
   <true/>
   <!-- Digger 与 Dozer 同栈:内嵌 wry/WKWebView 子视图(编辑器 host、应用区)。
