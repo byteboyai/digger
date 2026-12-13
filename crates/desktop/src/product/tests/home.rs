@@ -621,3 +621,126 @@ fn a_live_window_resize_keeps_the_home_webview_where_iced_draws_the_panel() {
     assert!(frame.width > 1., "首页浏览器应该有可用矩形");
     assert_eq!(live, Some(frame));
 }
+
+/// 把一个任务产出的消息收齐(不含窗口动作)。
+async fn outputs(task: iced::Task<Msg>) -> Vec<Msg> {
+    use iced::futures::StreamExt;
+    let mut out = Vec::new();
+    if let Some(mut stream) = iced_runtime::task::into_stream(task) {
+        while let Some(action) = stream.next().await {
+            if let iced_runtime::Action::Output(m) = action {
+                out.push(m);
+            }
+        }
+    }
+    out
+}
+
+fn new_project(m: crate::projects::create::Message) -> Msg {
+    Msg::Projects(crate::projects::Message::Create(m))
+}
+
+fn open_create_dialog(tag: &str) -> ProductShell {
+    let mut shell = fresh(tag);
+    shell.window = Some(window::Id::unique());
+    send(&mut shell, Msg::GoHome);
+    send(
+        &mut shell,
+        Msg::Projects(crate::projects::Message::NewProject),
+    );
+    shell
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_new_project_dialog_is_a_modal_window_that_cancel_closes() {
+    use crate::projects::create::Message as Create;
+    let mut shell = open_create_dialog("create-open-cancel");
+    assert!(shell.projects.create_form().is_some());
+    assert_eq!(
+        shell.desired_modal(),
+        Some(super::super::modal_window::ModalKind::ProjectCreate)
+    );
+    assert!(matches!(
+        shell.dismiss_message(),
+        Some(Msg::Projects(crate::projects::Message::Create(
+            Create::Cancel
+        )))
+    ));
+    send(&mut shell, new_project(Create::Cancel));
+    assert!(shell.projects.create_form().is_none());
+    assert_eq!(shell.desired_modal(), None);
+    assert_eq!(shell.page, Page::Home, "取消不离开首页");
+}
+
+#[test]
+fn a_rejected_form_stays_open_and_a_running_create_ignores_cancel() {
+    use crate::projects::create::Message as Create;
+    let dir = test_temp_dir("create-busy-root");
+    let mut shell = open_create_dialog("create-busy");
+    send(&mut shell, new_project(Create::Submit));
+    let form = shell.projects.create_form().expect("对话框还在");
+    assert!(form.error.is_some());
+    assert!(!form.busy);
+    send(
+        &mut shell,
+        new_project(Create::RootDirPicked(Some(dir.clone()))),
+    );
+    // `send` 丢掉任务:停在"创建中"。
+    send(&mut shell, new_project(Create::Submit));
+    assert!(shell.projects.create_form().expect("对话框").busy);
+    send(&mut shell, new_project(Create::Cancel));
+    assert!(shell.projects.create_form().is_some(), "创建中不能关");
+}
+
+#[tokio::test]
+async fn creating_a_project_closes_the_dialog_opens_its_tab_and_leaves_home() {
+    use crate::projects::create::Message as Create;
+    let dir = test_temp_dir("create-ok-root");
+    let mut shell = open_create_dialog("create-ok");
+    send(
+        &mut shell,
+        new_project(Create::RootDirPicked(Some(dir.clone()))),
+    );
+    send(&mut shell, new_project(Create::NameChanged("novel".into())));
+    let mut queue = outputs(Product::update(
+        &mut shell,
+        HostMessage::Product(new_project(Create::Submit)),
+    ))
+    .await;
+    // Done → Opened:各走一轮,其余(刷新列表等)不追。
+    for _ in 0..2 {
+        let mut next = Vec::new();
+        for m in queue {
+            if matches!(
+                m,
+                Msg::Projects(
+                    crate::projects::Message::Create(_) | crate::projects::Message::Opened(_)
+                )
+            ) {
+                next.extend(outputs(Product::update(&mut shell, HostMessage::Product(m))).await);
+            }
+        }
+        queue = next;
+    }
+    assert!(shell.projects.create_form().is_none());
+    assert_eq!(shell.page, Page::Workspace);
+    assert_eq!(
+        shell.projects.current_project().map(|p| p.name.as_str()),
+        Some("novel")
+    );
+    assert!(dir.join("novel/README.md").is_file());
+}
+
+#[test]
+fn a_failed_create_keeps_the_dialog_and_shows_the_reason() {
+    use crate::projects::create::Message as Create;
+    let mut shell = open_create_dialog("create-failed");
+    send(
+        &mut shell,
+        new_project(Create::Done(Err("创建目录失败: 只读".into()))),
+    );
+    let form = shell.projects.create_form().expect("对话框还在");
+    assert_eq!(form.error.as_deref(), Some("创建目录失败: 只读"));
+    assert!(!form.busy);
+}

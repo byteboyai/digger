@@ -259,7 +259,7 @@ fn project_card(project: &dozer_model::ProjectInfo, now: u64) -> Element<'static
     .into()
 }
 
-/// 面板底部:"打开项目"按钮(创建项目另起计划,这里不画)。
+/// 面板底部:"打开项目"与"创建项目"两个按钮。
 fn open_project_footer<'a>() -> Element<'a, Msg> {
     let tokens = color::current();
     let top_line = container(iced::widget::Space::new())
@@ -269,36 +269,51 @@ fn open_project_footer<'a>() -> Element<'a, Msg> {
             background: Some(tokens.border.into()),
             ..container::Style::default()
         });
-    let label = container(
-        row![
-            icons::view(IconKind::FolderOpenDot, icon_size::row(), tokens.dim),
-            text("打开项目").size(font::label()).color(tokens.dim),
-        ]
-        .spacing(6)
-        .align_y(iced::Alignment::Center),
-    )
-    .width(Length::Fill)
-    .align_x(iced::alignment::Horizontal::Center);
-    let open = button(label)
-        .on_press(Msg::Projects(crate::projects::Message::PickFolder))
+    let footer = |icon, label: &'static str, msg: crate::projects::Message| {
+        let content = container(
+            row![
+                icons::view(icon, icon_size::row(), tokens.dim),
+                text(label).size(font::label()).color(tokens.dim),
+            ]
+            .spacing(6)
+            .align_y(iced::Alignment::Center),
+        )
         .width(Length::Fill)
-        .padding([6, 8])
-        .style(
-            move |_t: &iced::Theme, status: button::Status| button::Style {
-                background: Some(tokens.card.into()),
-                border: iced::Border {
-                    color: match status {
-                        button::Status::Hovered | button::Status::Pressed => tokens.gold,
-                        _ => tokens.border,
+        .align_x(iced::alignment::Horizontal::Center);
+        button(content)
+            .on_press(Msg::Projects(msg))
+            .width(Length::Fill)
+            .padding([6, 8])
+            .style(
+                move |_t: &iced::Theme, status: button::Status| button::Style {
+                    background: Some(tokens.card.into()),
+                    border: iced::Border {
+                        color: match status {
+                            button::Status::Hovered | button::Status::Pressed => tokens.gold,
+                            _ => tokens.border,
+                        },
+                        width: 1.0,
+                        radius: 4.0.into(),
                     },
-                    width: 1.0,
-                    radius: 4.0.into(),
+                    text_color: tokens.dim,
+                    ..button::Style::default()
                 },
-                text_color: tokens.dim,
-                ..button::Style::default()
-            },
-        );
-    container(column![top_line, open].spacing(4))
+            )
+    };
+    let buttons = row![
+        footer(
+            IconKind::FolderOpenDot,
+            "打开项目",
+            crate::projects::Message::PickFolder
+        ),
+        footer(
+            IconKind::FolderPlus,
+            "创建项目",
+            crate::projects::Message::NewProject
+        ),
+    ]
+    .spacing(6);
+    container(column![top_line, buttons].spacing(4))
         .width(Length::Fill)
         .padding([6, 8])
         .into()

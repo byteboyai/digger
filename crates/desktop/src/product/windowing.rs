@@ -721,6 +721,11 @@ impl ProductShell {
             "打开项目文件夹…",
             Msg::Projects(crate::projects::Message::PickFolder),
         ));
+        items.push(Item::entry(
+            Some(IconKind::FolderPlus),
+            "创建项目…",
+            Msg::Projects(crate::projects::Message::NewProject),
+        ));
         let at = (self.last_cursor.x, self.last_cursor.y);
         crate::adapters::native_menu::show_task(self.window, items, at, false)
     }

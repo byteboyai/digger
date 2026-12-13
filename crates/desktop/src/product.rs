@@ -1315,6 +1315,17 @@ impl Product<Msg> for ProductShell {
                     Some(overlay) => iced::widget::stack![body, overlay].into(),
                     None => body,
                 };
+                let body: Element<'_, Msg> = match (!modal_window::enabled())
+                    .then(|| self.project_create_card())
+                    .flatten()
+                {
+                    Some(card) => iced::widget::stack![
+                        body,
+                        centered_modal(card, Msg::Shell(ShellMsg::Noop), self.shell.window().0)
+                    ]
+                    .into(),
+                    None => body,
+                };
                 // 设置窗创建 / 绑定失败:入口必须留在主窗口,不能随失败的
                 // 设置窗一起消失。
                 match self.settings_failure_banner() {

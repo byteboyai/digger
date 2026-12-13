@@ -198,6 +198,22 @@ pub fn subscription(shell: &ProductShell) -> Subscription<Msg> {
         );
     }
 
+    // 没有独立弹窗窗口的平台:"新建项目"画在主窗口里,Esc 在这里取消。
+    if !super::modal_window::enabled() && shell.projects.create_form().is_some() {
+        subs.push(iced::event::listen_with(|evt, _status, _id| {
+            matches!(
+                evt,
+                iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+                    key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+                    ..
+                })
+            )
+            .then_some(Msg::Projects(crate::projects::Message::Create(
+                crate::projects::create::Message::Cancel,
+            )))
+        }));
+    }
+
     // 右键菜单打开时订阅 Esc:关掉浮层(点空白走浮层自己的透明按下区)。
     if shell.files.has_modal() || shell.files.menu().is_some() {
         subs.push(iced::event::listen_with(|evt, _status, _id| {

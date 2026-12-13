@@ -16,6 +16,7 @@ pub(super) enum ModalKind {
     FilesMove,
     AgentClose(i64),
     GroupCreate(i64),
+    ProjectCreate,
 }
 
 /// 弹窗窗口的槽位:同一时刻最多一个窗口。
@@ -140,6 +141,10 @@ impl ProductShell {
         if !enabled() || self.closing || self.window.is_none() {
             return None;
         }
+        // 用户从首页或"＋"主动打开的,与当前面板无关。
+        if self.projects.create_form().is_some() {
+            return Some(ModalKind::ProjectCreate);
+        }
         let pid = self.projects.current_project_id();
         if self.panel_visible(&shell::agent_id())
             && let Some(pid) = pid
@@ -193,6 +198,14 @@ impl ProductShell {
         })
     }
 
+    /// "新建项目"卡片;弹窗窗口和窗内覆盖层共用。
+    pub(super) fn project_create_card(&self) -> Option<Element<'_, Msg>> {
+        self.projects.create_form().map(|form| {
+            crate::projects::create::card(form)
+                .map(|m| Msg::Projects(crate::projects::Message::Create(m)))
+        })
+    }
+
     /// 弹窗窗口里画的内容:半透明遮罩 + 居中、宽度受限的卡片(与 Dozer 的独立弹窗同比例)。
     pub(super) fn modal_window_view(&self, id: window::Id) -> Element<'_, Msg> {
         let (width, height) = self.shell.window();
@@ -219,6 +232,9 @@ impl ProductShell {
                     let _ = pid;
                     centered_modal(card, Msg::Shell(ShellMsg::Noop), width)
                 }),
+            Some(ModalKind::ProjectCreate) => self
+                .project_create_card()
+                .map(|card| centered_modal(card, Msg::Shell(ShellMsg::Noop), width)),
             None => None,
         };
         let content: Element<'_, Msg> = card.unwrap_or_else(|| {
@@ -404,6 +420,9 @@ impl ProductShell {
             ModalKind::GroupCreate(pid) => Some(Msg::GroupChat(
                 dozer_panel_group_chat::Message::NewGroupDialogCancel(pid),
             )),
+            ModalKind::ProjectCreate => Some(Msg::Projects(crate::projects::Message::Create(
+                crate::projects::create::Message::Cancel,
+            ))),
         }
     }
 

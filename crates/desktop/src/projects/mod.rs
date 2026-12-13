@@ -4,6 +4,7 @@
 //! `dozer-store-project`,由 `digger-store` 装配;这里只管 Digger 壳自己的事——哪些项目页签开着、哪个是当前、
 //! 顶栏页签行怎么画、"＋"怎么弹文件夹选择器。页签状态**不进**共享骨架(Dozer 迁到共享顶栏时再一起上提)。
 
+pub mod create;
 pub(crate) mod tab_view;
 mod tabs;
 
@@ -28,6 +29,10 @@ pub enum Message {
     PickFolder,
     /// 选择器返回(取消为 `None`)。
     FolderPicked(Option<PathBuf>),
+    /// 打开"新建项目"对话框(首页底部按钮、"＋"菜单)。
+    NewProject,
+    /// 对话框里的交互与创建结果。
+    Create(create::Message),
     /// `open_project` 的结果:`Ok(None)` = 所选路径不是目录。
     Opened(Result<Option<ProjectInfo>, String>),
     /// `list_projects` 的结果,连同每个项目的目录是否还在。
@@ -78,6 +83,8 @@ enum NoticeKind {
     List,
     /// 页签文件没保存:下一次保存成功时清掉。
     Save,
+    /// 新建的项目有初始化步骤没跑成。
+    Scaffold,
     /// 项目数据已迁移,但旧文件归档失败:不影响使用,提示可重试。
     Migration,
 }
@@ -138,6 +145,8 @@ pub struct ProjectsState {
     /// 拖拽按下时布局提供的各页签宽度,落点用它们的中点换算。
     drag_row: Option<(f32, Vec<f32>)>,
     notice: Option<(NoticeKind, String)>,
+    /// 开着的"新建项目"对话框。
+    create: Option<create::CreateForm>,
 }
 
 impl ProjectsState {
@@ -185,12 +194,78 @@ impl ProjectsState {
             dragging: None,
             drag_row: None,
             notice,
+            create: None,
         }
     }
 
     /// 项目/记忆服务的进程内装配(Project 面板直接用它,与注册表共享同一个数据库文件)。
     pub fn project_host(&self) -> Option<&ProjectHost> {
         self.host.as_ref()
+    }
+
+    pub fn create_form(&self) -> Option<&create::CreateForm> {
+        self.create.as_ref()
+    }
+
+    fn update_create(&mut self, msg: create::Message) -> Task<Message> {
+        use create::Message as Create;
+        let Some(form) = self.create.as_mut() else {
+            return Task::none();
+        };
+        match msg {
+            Create::Cancel if !form.busy => self.create = None,
+            Create::Cancel => {}
+            Create::RootDirChanged(dir) => form.set_root_dir(dir),
+            Create::PickRootDir => {
+                return Task::perform(
+                    async {
+                        rfd::AsyncFileDialog::new()
+                            .set_title("选择根目录")
+                            .pick_folder()
+                            .await
+                            .map(|h| h.path().to_path_buf())
+                    },
+                    |dir| Message::Create(Create::RootDirPicked(dir)),
+                );
+            }
+            Create::RootDirPicked(Some(dir)) => {
+                form.set_root_dir(dir.to_string_lossy().into_owned())
+            }
+            Create::RootDirPicked(None) => {}
+            Create::NameChanged(name) => form.set_name(name),
+            Create::Description(action) => form.description.perform(action),
+            Create::CreateGitToggled(on) => form.create_git = on,
+            Create::Submit => {
+                let Some(host) = &self.host else {
+                    return Task::none();
+                };
+                if let Some(request) = form.submit() {
+                    return Task::perform(
+                        create::create_local(request, host.projects.clone()),
+                        |result| Message::Create(Create::Done(result)),
+                    );
+                }
+            }
+            Create::Done(Ok(created)) => {
+                self.create = None;
+                if !created.failed_steps.is_empty() {
+                    self.set_notice(
+                        NoticeKind::Scaffold,
+                        format!(
+                            "项目已创建,但这些步骤没完成: {}(可在「项目」面板修复)",
+                            created.failed_steps.join("、")
+                        ),
+                    );
+                }
+                // 走与"打开文件夹"同一条路:产品壳据此离开首页、切换面板。
+                return Task::done(Message::Opened(Ok(Some(created.info))));
+            }
+            Create::Done(Err(e)) => {
+                form.busy = false;
+                form.error = Some(e);
+            }
+        }
+        Task::none()
     }
 
     /// 是否正按住某张页签拖动(产品据此决定要不要订阅全局鼠标释放)。
@@ -413,6 +488,14 @@ impl ProjectsState {
                     Message::FolderPicked,
                 )
             }
+            Message::NewProject => {
+                if self.host.is_some() && self.create.is_none() {
+                    self.clear_notice(NoticeKind::Scaffold);
+                    self.create = Some(create::CreateForm::default());
+                }
+                Task::none()
+            }
+            Message::Create(msg) => self.update_create(msg),
             Message::FolderPicked(None) => Task::none(),
             Message::FolderPicked(Some(path)) => {
                 let Some(host) = &self.host else {
