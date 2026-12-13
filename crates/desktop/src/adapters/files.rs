@@ -10,6 +10,7 @@
 //! - **后台结果**:git 文件状态在 Digger 侧现算(库只提供 [`file_statuses`] 这类纯函数),
 //!   结果经一条 `mpsc` 回流成 `Message::StatusesRefreshed`。
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use dozer_model::ProjectInfo;
@@ -42,6 +43,8 @@ pub struct FilesPanel {
     window: WindowProbe,
     /// 这台面板当前服务的项目 id:监听事件与后台结果都按它过滤,旧项目的迟到消息丢弃。
     project_id: Option<i64>,
+    /// 打开了"显示隐藏文件"的项目。整个面板只有一份树,换项目时重建,这个选择要自己记。
+    show_dotfiles: HashSet<i64>,
     /// 非 Git 目录没有 runtime 身份,保留旧 watch 只驱动树刷新。
     plain_watch: Option<bytegit::WatchHandle>,
     fs_tx: tokio::sync::mpsc::UnboundedSender<FsChange>,
@@ -116,6 +119,7 @@ impl FilesPanel {
             rx: Some(rx),
             window: WindowProbe::default(),
             project_id: None,
+            show_dotfiles: HashSet::new(),
             plain_watch: None,
             fs_tx,
             fs_rx: Some(fs_rx),
@@ -145,6 +149,7 @@ impl FilesPanel {
     /// `None`(没有项目)时清空。目录已不存在时树为空,由视图显示空盒并在 `take_notices` 里
     /// 报一条错误提示(不 panic)。
     pub fn set_project(&mut self, project: Option<&ProjectInfo>) {
+        self.remember_dotfiles();
         let Some(project) = project else {
             self.state = None;
             self.project_id = None;
@@ -153,9 +158,13 @@ impl FilesPanel {
         self.project_id = Some(project.id);
         self.plain_watch = None;
         let root = PathBuf::from(&project.path);
+        let mut tree = FileTree::new(root.clone());
+        if self.show_dotfiles.contains(&project.id) {
+            tree.set_show_dotfiles(true);
+        }
         match &mut self.state {
-            Some(state) => state.reset_for_project(FileTree::new(root.clone())),
-            None => self.state = Some(WorkspaceState::new(FileTree::new(root.clone()))),
+            Some(state) => state.reset_for_project(tree),
+            None => self.state = Some(WorkspaceState::new(tree)),
         }
         if bytegit::Repo::discover_workdir(&root).is_err() {
             self.start_plain_watch(project.id, root.clone());
@@ -167,6 +176,18 @@ impl FilesPanel {
                 dozer_panel_host::NoticeLevel::Error,
                 format!("项目目录不存在:{}", root.display()),
             );
+        }
+    }
+
+    /// 丢掉当前树之前,记下它的"显示隐藏文件"口径。
+    fn remember_dotfiles(&mut self) {
+        let tree = self.state.as_ref().and_then(|s| s.file_tree.as_ref());
+        if let (Some(id), Some(tree)) = (self.project_id, tree) {
+            if tree.dotfiles_shown() {
+                self.show_dotfiles.insert(id);
+            } else {
+                self.show_dotfiles.remove(&id);
+            }
         }
     }
 
@@ -800,6 +821,39 @@ mod tests {
         assert_eq!(visible_names(&panel), vec!["only-in-a.txt"]);
         panel.set_project(Some(&project("b", &dirs.b)));
         assert_eq!(visible_names(&panel), vec!["only-in-b.txt"]);
+    }
+
+    /// 打开过"显示隐藏文件"的项目,切走再切回仍然显示;别的项目不受影响。
+    #[tokio::test]
+    async fn the_hidden_files_choice_is_remembered_per_project() {
+        let dirs = TwoProjects::new("dotfiles");
+        std::fs::write(dirs.a.join(".env-a"), "").unwrap();
+        std::fs::write(dirs.b.join(".env-b"), "").unwrap();
+        let a = project("a", &dirs.a);
+        let mut b = project("b", &dirs.b);
+        b.id = a.id + 1;
+        let mut panel = panel("dotfiles");
+        panel.attach_handle(tokio::runtime::Handle::current());
+        panel.set_project(Some(&a));
+        let _ = panel.update(FilesMessage::ToggleDotfiles, Some(a.id));
+        assert_eq!(visible_names(&panel), vec![".env-a", "only-in-a.txt"]);
+
+        panel.set_project(Some(&b));
+        assert_eq!(visible_names(&panel), vec!["only-in-b.txt"]);
+
+        panel.set_project(Some(&a));
+        assert_eq!(visible_names(&panel), vec![".env-a", "only-in-a.txt"]);
+
+        // 中途没有当前项目(都关了)也不丢。
+        panel.set_project(None);
+        panel.set_project(Some(&a));
+        assert_eq!(visible_names(&panel), vec![".env-a", "only-in-a.txt"]);
+
+        // 再关掉,同样记住。
+        let _ = panel.update(FilesMessage::ToggleDotfiles, Some(a.id));
+        panel.set_project(Some(&b));
+        panel.set_project(Some(&a));
+        assert_eq!(visible_names(&panel), vec!["only-in-a.txt"]);
     }
 
     /// 项目目录已经不存在:不 panic,报一条错误提示。
