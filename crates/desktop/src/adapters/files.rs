@@ -10,8 +10,8 @@
 //! - **后台结果**:git 文件状态在 Digger 侧现算(库只提供 [`file_statuses`] 这类纯函数),
 //!   结果经一条 `mpsc` 回流成 `Message::StatusesRefreshed`。
 
-use std::collections::HashSet;
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use dozer_model::ProjectInfo;
 use dozer_panel_files::Message as FilesMessage;
@@ -43,8 +43,9 @@ pub struct FilesPanel {
     window: WindowProbe,
     /// 这台面板当前服务的项目 id:监听事件与后台结果都按它过滤,旧项目的迟到消息丢弃。
     project_id: Option<i64>,
-    /// 打开了"显示隐藏文件"的项目。整个面板只有一份树,换项目时重建,这个选择要自己记。
-    show_dotfiles: HashSet<i64>,
+    /// 切走的项目的文件树。面板只有一份库状态,树(展开的文件夹、是否显示隐藏文件)按项目暂存,
+    /// 切回时取出——与 Dozer"每个项目一份工作区"的观感一致。只在本次运行内有效。
+    stashed_trees: HashMap<i64, FileTree>,
     /// 非 Git 目录没有 runtime 身份,保留旧 watch 只驱动树刷新。
     plain_watch: Option<bytegit::WatchHandle>,
     fs_tx: tokio::sync::mpsc::UnboundedSender<FsChange>,
@@ -119,7 +120,7 @@ impl FilesPanel {
             rx: Some(rx),
             window: WindowProbe::default(),
             project_id: None,
-            show_dotfiles: HashSet::new(),
+            stashed_trees: HashMap::new(),
             plain_watch: None,
             fs_tx,
             fs_rx: Some(fs_rx),
@@ -149,7 +150,7 @@ impl FilesPanel {
     /// `None`(没有项目)时清空。目录已不存在时树为空,由视图显示空盒并在 `take_notices` 里
     /// 报一条错误提示(不 panic)。
     pub fn set_project(&mut self, project: Option<&ProjectInfo>) {
-        self.remember_dotfiles();
+        self.stash_tree();
         let Some(project) = project else {
             self.state = None;
             self.project_id = None;
@@ -158,10 +159,7 @@ impl FilesPanel {
         self.project_id = Some(project.id);
         self.plain_watch = None;
         let root = PathBuf::from(&project.path);
-        let mut tree = FileTree::new(root.clone());
-        if self.show_dotfiles.contains(&project.id) {
-            tree.set_show_dotfiles(true);
-        }
+        let tree = self.take_tree(project.id, &root);
         match &mut self.state {
             Some(state) => state.reset_for_project(tree),
             None => self.state = Some(WorkspaceState::new(tree)),
@@ -179,14 +177,29 @@ impl FilesPanel {
         }
     }
 
-    /// 丢掉当前树之前,记下它的"显示隐藏文件"口径。
-    fn remember_dotfiles(&mut self) {
-        let tree = self.state.as_ref().and_then(|s| s.file_tree.as_ref());
+    /// 换掉当前树之前,把它按项目收起来。
+    fn stash_tree(&mut self) {
+        let tree = self.state.as_mut().and_then(|s| s.file_tree.take());
         if let (Some(id), Some(tree)) = (self.project_id, tree) {
-            if tree.dotfiles_shown() {
-                self.show_dotfiles.insert(id);
-            } else {
-                self.show_dotfiles.remove(&id);
+            self.stashed_trees.insert(id, tree);
+        }
+    }
+
+    /// 该项目的树:有暂存的就从磁盘重读后复用,否则新建。
+    fn take_tree(&mut self, id: i64, root: &Path) -> FileTree {
+        match self.stashed_trees.remove(&id) {
+            Some(mut tree) if tree.root() == root && root.is_dir() => {
+                tree.reload_from_disk();
+                // 暂存期间根目录可能消失过又回来:`reload_from_disk` 只重读还缓存着的目录。
+                tree.refresh(root);
+                tree
+            }
+            stale => {
+                let mut tree = FileTree::new(root.to_path_buf());
+                if stale.is_some_and(|t| t.dotfiles_shown()) {
+                    tree.set_show_dotfiles(true);
+                }
+                tree
             }
         }
     }
@@ -852,6 +865,59 @@ mod tests {
         // 再关掉,同样记住。
         let _ = panel.update(FilesMessage::ToggleDotfiles, Some(a.id));
         panel.set_project(Some(&b));
+        panel.set_project(Some(&a));
+        assert_eq!(visible_names(&panel), vec!["only-in-a.txt"]);
+    }
+
+    /// 展开过的文件夹切走再切回还是展开的;期间磁盘上的变化要能看到。
+    #[test]
+    fn expanded_folders_are_remembered_and_reread_on_return() {
+        let dirs = TwoProjects::new("expanded");
+        let sub = dirs.a.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("inner.txt"), "").unwrap();
+        let a = project("a", &dirs.a);
+        let mut b = project("b", &dirs.b);
+        b.id = a.id + 1;
+        let mut panel = panel("expanded");
+        panel.set_project(Some(&a));
+        panel
+            .state
+            .as_mut()
+            .and_then(|s| s.file_tree.as_mut())
+            .expect("树")
+            .toggle(&sub);
+        assert_eq!(
+            visible_names(&panel),
+            vec!["sub", "inner.txt", "only-in-a.txt"]
+        );
+
+        panel.set_project(Some(&b));
+        assert_eq!(visible_names(&panel), vec!["only-in-b.txt"]);
+        std::fs::write(sub.join("added.txt"), "").unwrap();
+
+        panel.set_project(Some(&a));
+        assert_eq!(
+            visible_names(&panel),
+            vec!["sub", "added.txt", "inner.txt", "only-in-a.txt"]
+        );
+    }
+
+    /// 项目目录一度消失(外接盘拔掉)又回来:树要重新读出内容,不能停在空树上。
+    #[test]
+    fn a_directory_that_comes_back_is_listed_again() {
+        let dirs = TwoProjects::new("comeback");
+        let a = project("a", &dirs.a);
+        let mut b = project("b", &dirs.b);
+        b.id = a.id + 1;
+        let mut panel = panel("comeback");
+        panel.set_project(Some(&a));
+        panel.set_project(Some(&b));
+        let away = dirs.a.with_extension("away");
+        std::fs::rename(&dirs.a, &away).unwrap();
+        panel.set_project(Some(&a));
+        panel.set_project(Some(&b));
+        std::fs::rename(&away, &dirs.a).unwrap();
         panel.set_project(Some(&a));
         assert_eq!(visible_names(&panel), vec!["only-in-a.txt"]);
     }
