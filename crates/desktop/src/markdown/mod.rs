@@ -13,6 +13,7 @@
 mod host;
 mod io;
 mod recovery_clock;
+mod sidebar;
 pub(crate) mod workbench;
 
 pub use host::Probe;
