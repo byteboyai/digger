@@ -516,13 +516,16 @@ async function run(e: Engine) {
       r.openFind(false);
       const panelKey = r.pressFindKey({ key: "/", code: "Slash", keyCode: 191, metaKey: true });
       await until(() => r.viewState().source, "⌘/ from inside the find panel");
+      // ⌥⌘F: macOS reports the composed character in `key`, so the binding matches the physical key.
+      const altFind = r.pressFindKey({ key: "ƒ", code: "KeyF", keyCode: 70, metaKey: true, altKey: true });
+      const replaceFocused = (document.activeElement as HTMLInputElement | null)?.name === "replace";
       const escapeKey = r.pressFindKey({ key: "Escape", code: "Escape", keyCode: 27 });
       const escapeClosed = !r.findPanelOpen();
       r.setView(false, false);
       result("T30 a locked editor searches but never replaces, and another document closes the find panel",
         lockedReplace === false && lockedAfter === lockedDoc && panelOpenBeforeLoad && !panelOpenAfterLoad
-          && panelKey && escapeKey && escapeClosed,
-        `replace=${lockedReplace} unchanged=${lockedAfter === lockedDoc} panel ${panelOpenBeforeLoad}→${panelOpenAfterLoad} panelKeys=${panelKey}/${escapeKey}/${escapeClosed}`);
+          && panelKey && altFind && replaceFocused && escapeKey && escapeClosed,
+        `replace=${lockedReplace} unchanged=${lockedAfter === lockedDoc} panel ${panelOpenBeforeLoad}→${panelOpenAfterLoad} panelKeys=${panelKey}/${altFind}/${replaceFocused}/${escapeKey}/${escapeClosed}`);
 
       r.detach();
     }

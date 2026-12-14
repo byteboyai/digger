@@ -247,10 +247,19 @@ function hostKeymap(post: (o: unknown) => void) {
       run: () => { post({ t: "toggle_source" }); return true; },
     },
     { key: "Mod-f", scope: "editor search-panel", run: openFind("search"), preventDefault: true },
-    { key: "Mod-Alt-f", scope: "editor search-panel", run: openFind("replace"), preventDefault: true },
     { key: "Mod-g", scope: "editor search-panel", run: findNext, preventDefault: true },
     { key: "Shift-Mod-g", scope: "editor search-panel", run: findPrevious, preventDefault: true },
     { key: "Escape", scope: "editor search-panel", run: closeSearchPanel },
+    {
+      // ⌥⌘F 打开查找并把焦点放到替换框。macOS 在按住 Option 时可能把 `key` 报成组合字符(⌥F = ƒ),
+      // 所以按物理键位匹配,不依赖 CodeMirror 的键名归一化。
+      scope: "editor search-panel",
+      any: (view: EditorView, event: KeyboardEvent) => {
+        if (!event.metaKey || !event.altKey || event.shiftKey || event.ctrlKey) return false;
+        if (event.code !== "KeyF" && event.key.toLowerCase() !== "f") return false;
+        return openFind("replace")(view);
+      },
+    },
   ]);
 }
 
