@@ -2,6 +2,7 @@
 
 - 日期：2026-11-05
 - 状态（2026-11-07）：W1 实现及最终代码的 Consumer/Slow/Native CI、原生 IPC 样本已通过；真实文稿 GUI、中文 IME、遮罩/焦点等实机验收仍未完成，整体保持部分实施。
+- 更新（2026-12-14）：真实文稿 GUI 实机清单 B1–B12（含中文输入法、保存中继续输入、重开、外部修改、只读失败、设置遮罩、长文粘贴）已于 2026-12-09 全部通过，见[实机验收清单](../reviews/2026-12-09-manual-acceptance.md)。上一行是 11 月 7 日时点的状态。W2 按 [W2a](2026-12-14-writing-w2a-design.md) 起拆分实施。
 - 配套计划：[Implementation Plan](../plans/2026-11-05-writing-workbench-completion.md)
 - 适用：Digger 写字台（`digger.markdown`）、`digger-editor`、文稿持久化与文件/项目入口
 - 依据：[ADR-012](../../adr/ADR-012-markdown-text-as-authoritative-content.md)、[ADR-013](../../adr/ADR-013-markdown-panel-from-md-engine-spike.md)、[ADR-014](../../adr/ADR-014-project-as-host-business.md)、[ADR-003](../../adr/ADR-003-project-sqlite-consistency-island.md)
