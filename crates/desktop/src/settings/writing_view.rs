@@ -7,13 +7,30 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-/// 视图偏好。两项默认都关(默认 Live 预览、默认不显示大纲)。
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// 视图偏好。默认 Live 预览、不显示大纲、显示文稿侧栏。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewPrefs {
     #[serde(default)]
     pub source: bool,
     #[serde(default)]
     pub outline: bool,
+    /// 左侧文稿栏;默认展开(旧偏好文件没有这一项时也是)。
+    #[serde(default = "shown")]
+    pub sidebar: bool,
+}
+
+fn shown() -> bool {
+    true
+}
+
+impl Default for ViewPrefs {
+    fn default() -> Self {
+        Self {
+            source: false,
+            outline: false,
+            sidebar: true,
+        }
+    }
 }
 
 /// 读取偏好。文件不存在时返回 `Ok(None)`(沿用默认值);损坏 / 读不了时返回错误,
@@ -58,14 +75,17 @@ mod tests {
             ViewPrefs {
                 source: true,
                 outline: false,
+                sidebar: true,
             },
             ViewPrefs {
                 source: false,
                 outline: true,
+                sidebar: false,
             },
             ViewPrefs {
                 source: true,
                 outline: true,
+                sidebar: false,
             },
         ] {
             save_to(&path, prefs).unwrap();
@@ -83,5 +103,14 @@ mod tests {
         let blocked = dir.path().join("blocked");
         std::fs::write(&blocked, "not a directory").unwrap();
         assert!(save_to(&blocked.join("writing_view.json"), ViewPrefs::default()).is_err());
+    }
+
+    #[test]
+    fn a_preference_file_from_before_the_sidebar_keeps_it_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("writing_view.json");
+        std::fs::write(&path, r#"{"source":true,"outline":false}"#).unwrap();
+        assert!(load_from(&path).unwrap().unwrap().sidebar);
+        assert!(ViewPrefs::default().sidebar);
     }
 }

@@ -59,7 +59,10 @@ pub enum Message {
         WritingIdentity,
         Result<Vec<digger_store::writing::Document>, String>,
     ),
-    ManageDocuments(bool),
+    /// 显示 / 隐藏左侧文稿栏。
+    ToggleSidebar,
+    /// 折叠 / 展开侧栏里的一节。
+    ToggleSection(Option<digger_store::writing::GroupId>),
     TransitionSave,
     TransitionKeep,
     TransitionCancel,
@@ -150,7 +153,10 @@ pub struct MarkdownPanel {
     requested_project: Option<PathBuf>,
     retired_generation: Option<u64>,
     reviewing_recovery: bool,
-    managing_documents: bool,
+    /// 侧栏里折叠起来的节。
+    collapsed: std::collections::HashSet<Option<digger_store::writing::GroupId>>,
+    /// 面板内容区宽度(最近一次几何同步);决定侧栏放不放得下。
+    panel_width: f64,
     transition_choice: bool,
     save_then_transition: bool,
     pending_save: Option<WritingIdentity>,
@@ -251,7 +257,8 @@ impl MarkdownPanel {
             requested_project: None,
             retired_generation: None,
             reviewing_recovery: false,
-            managing_documents: false,
+            collapsed: Default::default(),
+            panel_width: 0.0,
             transition_choice: false,
             save_then_transition: false,
             pending_save: None,
@@ -1061,8 +1068,17 @@ impl MarkdownPanel {
                 self.reviewing_recovery = show;
                 Task::none()
             }
-            Message::ManageDocuments(show) => {
-                self.managing_documents = show;
+            Message::ToggleSidebar => {
+                let prefs = ViewPrefs {
+                    sidebar: !self.view_prefs.sidebar,
+                    ..self.view_prefs
+                };
+                self.set_view_prefs(prefs)
+            }
+            Message::ToggleSection(section) => {
+                if !self.collapsed.remove(&section) {
+                    self.collapsed.insert(section);
+                }
                 Task::none()
             }
             Message::Loaded(ticket, result) => {
@@ -1089,7 +1105,6 @@ impl MarkdownPanel {
                         }
                         self.external_review = None;
                         self.reviewing_recovery = false;
-                        self.managing_documents = false;
                         self.new_title.clear();
                         self.new_path.clear();
                         self.import_path.clear();
@@ -1488,6 +1503,7 @@ impl MarkdownPanel {
         corner_radius: f32,
     ) -> Task<Message> {
         self.window = Some(id);
+        self.panel_width = rect.width;
         if let Some(generation) = self.retired_generation.take() {
             return window::run(id, move |_| {
                 host::destroy(generation);
@@ -1498,13 +1514,13 @@ impl MarkdownPanel {
             && self.has_editable_session()
             && !self.loading
             && !self.transition_choice
-            && !self.managing_documents
             && !self.reviewing_recovery
             && self.external_review.is_none();
+        let side = self.sidebar_width();
         let web = LogicalRect {
-            x: rect.x,
+            x: rect.x + side,
             y: rect.y + BAR_HEIGHT,
-            width: rect.width,
+            width: (rect.width - side).max(1.0),
             height: (rect.height - BAR_HEIGHT).max(1.0),
         };
         let web = crate::panel_surface::native_rect(
@@ -1728,6 +1744,56 @@ impl MarkdownPanel {
     }
 
     /// 顶栏:真实项目/文稿、保存/恢复入口;Agent 替身只在自检模式保留。
+    /// 没有打开项目时没有侧栏。
+    fn sidebar_width(&self) -> f64 {
+        match self.workbench.project_root() {
+            Some(_) => sidebar::sidebar_width(self.view_prefs.sidebar, self.panel_width),
+            None => 0.0,
+        }
+    }
+
+    fn sidebar_view(&self, width: f64) -> Element<'_, Message> {
+        use iced::widget::{button, column, scrollable, text};
+        let current = self.workbench.current().map(|doc| &doc.document.id);
+        let mut list = column![].spacing(2).padding(6);
+        for section in sidebar::sections(self.workbench.groups(), self.workbench.documents()) {
+            let key = section.group.as_ref().map(|group| group.id.clone());
+            let open = !self.collapsed.contains(&key);
+            let name = section
+                .group
+                .as_ref()
+                .map_or("未分组", |group| group.name.as_str());
+            let marker = if open { "▾" } else { "▸" };
+            list = list.push(
+                button(text(format!("{marker} {name}")))
+                    .width(iced::Length::Fill)
+                    .style(button::text)
+                    .on_press(Message::ToggleSection(key)),
+            );
+            if !open {
+                continue;
+            }
+            for row in section.rows {
+                let label = sidebar::row_label(&row);
+                let selected = current == Some(&row.id);
+                list = list.push(
+                    button(text(label))
+                        .width(iced::Length::Fill)
+                        .style(if selected {
+                            button::primary
+                        } else {
+                            button::text
+                        })
+                        .on_press(Message::OpenDocument(row.id)),
+                );
+            }
+        }
+        scrollable(list)
+            .width(iced::Length::Fixed(width as f32))
+            .height(iced::Length::Fill)
+            .into()
+    }
+
     pub fn view(&self) -> Element<'_, Message> {
         use iced::widget::{button, column, row, text, text_input};
         if let Some(review) = self
@@ -1821,44 +1887,6 @@ impl MarkdownPanel {
             .spacing(8)
             .into();
         }
-        if self.managing_documents
-            && !self.transition_choice
-            && self.workbench.project_root().is_some()
-        {
-            let mut documents = column![
-                text("项目文稿"),
-                row![
-                    text_input("标题", &self.new_title).on_input(Message::NewTitleChanged),
-                    text_input("相对路径，如 book/01.md", &self.new_path)
-                        .on_input(Message::NewPathChanged),
-                    button("新建").on_press(Message::Create)
-                ]
-                .spacing(8),
-                row![
-                    text_input("导入项目内 .md", &self.import_path)
-                        .on_input(Message::ImportPathChanged),
-                    button("导入").on_press(Message::Import)
-                ]
-                .spacing(8),
-                button("返回文稿").on_press(Message::ManageDocuments(false))
-            ]
-            .spacing(8);
-            if let Some(error) = &self.last_error {
-                documents = documents.push(text(error));
-            }
-            for document in self.workbench.documents() {
-                documents = documents.push(
-                    button(text(format!(
-                        "{} — {}",
-                        document.title, document.relative_path
-                    )))
-                    .on_press(Message::OpenDocument(document.id.clone())),
-                );
-            }
-            return iced::widget::scrollable(documents)
-                .height(iced::Length::Fill)
-                .into();
-        }
         if self.transition_choice {
             return column![
                 text("离开当前文稿前，如何处理未保存的内容？"),
@@ -1881,7 +1909,14 @@ impl MarkdownPanel {
         } else {
             bar = bar
                 .push(text(format!("项目：{}", self.project_label())))
-                .push(button("文稿管理").on_press(Message::ManageDocuments(true)));
+                .push(
+                    button(if self.view_prefs.sidebar {
+                        "收起侧栏"
+                    } else {
+                        "文稿列表"
+                    })
+                    .on_press(Message::ToggleSidebar),
+                );
             if let Some(current) = self.workbench.current() {
                 bar = bar.push(text(format!("文稿：{}", current.document.title)));
                 bar = bar.push(text(self.status_text()));
@@ -1975,20 +2010,16 @@ impl MarkdownPanel {
             bar = bar.push(button("取消切换").on_press(Message::TransitionCancel));
         }
 
-        let mut docs = row![].spacing(6).align_y(iced::Alignment::Center);
-        if !self.workbench.documents().is_empty() {
-            docs = docs.push(text("文稿："));
-            for document in self.workbench.documents().iter().take(8) {
-                docs = docs.push(
-                    button(text(document.title.clone()))
-                        .on_press(Message::OpenDocument(document.id.clone())),
-                );
-            }
+        for note in self.workbench.move_notes() {
+            bar = bar.push(text(note));
         }
-        column![bar, docs]
-            .spacing(4)
+        let main = column![bar]
             .height(iced::Length::Fixed(BAR_HEIGHT as f32))
-            .into()
+            .width(iced::Length::Fill);
+        match self.sidebar_width() {
+            0.0 => main.into(),
+            width => row![self.sidebar_view(width), main].into(),
+        }
     }
 }
 

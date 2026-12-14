@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use digger_editor::doc::{Doc, State};
 use digger_store::writing::{
-    CreateOutcome, Document, DocumentId, LoadedDocument, NewDocument, NewlineStyle, RecoveryClass,
-    RecoveryDraft, RecoveryRead, RecoveryStore, SaveReceipt, SaveRequest, WritingError,
-    WritingSnapshot, WritingStore, classify, read_source,
+    CreateOutcome, Document, DocumentId, Group, LoadedDocument, NewDocument, NewlineStyle,
+    RecoveryClass, RecoveryDraft, RecoveryRead, RecoveryStore, SaveReceipt, SaveRequest,
+    WritingError, WritingSnapshot, WritingStore, classify, read_source,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +60,20 @@ pub struct WritingIdentity {
     pub store: String,
     pub document: DocumentId,
     pub epoch: u64,
+}
+
+/// 组织类结果属于哪个项目的哪个库;不匹配的迟到结果丢弃。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scope {
+    pub root: PathBuf,
+    pub store: String,
+}
+
+/// 侧栏要显示的全部事实。
+#[derive(Debug, Clone)]
+pub struct Outline {
+    pub groups: Vec<Group>,
+    pub documents: Vec<Document>,
 }
 
 #[derive(Debug, Clone)]
@@ -132,6 +146,9 @@ pub struct Workbench {
     recovery: Option<Arc<RecoveryStore>>,
     session_id: String,
     documents: Vec<Document>,
+    groups: Vec<Group>,
+    /// 打开项目时发现的、没法自动收拾的移动。
+    move_notes: Vec<String>,
     current: Option<OpenDocument>,
     status: Status,
     operation_seq: u64,
@@ -171,6 +188,8 @@ impl Workbench {
             recovery: None,
             session_id: format!("session-{}-{}", std::process::id(), now_ms()),
             documents: vec![],
+            groups: vec![],
+            move_notes: vec![],
             current: None,
             status: Status::NoProject,
             operation_seq: 0,
@@ -192,6 +211,41 @@ impl Workbench {
 
     pub fn documents(&self) -> &[Document] {
         &self.documents
+    }
+
+    pub fn groups(&self) -> &[Group] {
+        &self.groups
+    }
+
+    pub fn move_notes(&self) -> &[String] {
+        &self.move_notes
+    }
+
+    pub fn scope(&self) -> Option<Scope> {
+        Some(Scope {
+            root: self.project_root.clone()?,
+            store: self.store.as_ref()?.store_id().as_str().to_owned(),
+        })
+    }
+
+    /// 应用一次组织类改动的结果:只换列表和当前文稿的名称、路径、归属,
+    /// 正文、版本和脏状态一概不碰。
+    pub fn apply_outline(&mut self, scope: &Scope, outline: Outline) -> bool {
+        if self.scope().as_ref() != Some(scope) {
+            return false;
+        }
+        self.groups = outline.groups;
+        self.documents = outline.documents;
+        if let Some(current) = self.current.as_mut()
+            && let Some(found) = self.documents.iter().find(|d| d.id == current.document.id)
+        {
+            current.document.title = found.title.clone();
+            current.document.relative_path = found.relative_path.clone();
+            current.document.group = found.group.clone();
+            current.document.position = found.position;
+            current.document.status = found.status;
+        }
+        true
     }
 
     pub fn current(&self) -> Option<&OpenDocument> {
@@ -284,8 +338,12 @@ impl Workbench {
         self.recovery = None;
         self.store = None;
         self.documents.clear();
+        self.groups.clear();
+        self.move_notes.clear();
         if WritingStore::exists(&root) {
             let store = Arc::new(WritingStore::open(&root)?);
+            self.move_notes = store.recover_moves()?;
+            self.groups = store.groups()?;
             self.documents = store.list()?;
             self.store = Some(store);
         }
@@ -303,6 +361,8 @@ impl Workbench {
         self.store = None;
         self.recovery = None;
         self.documents.clear();
+        self.groups.clear();
+        self.move_notes.clear();
         self.current = None;
         self.recovery_pending = None;
         self.recovery_warning = None;
@@ -340,8 +400,10 @@ impl Workbench {
     fn refresh_documents(&mut self) -> Result<(), WritingError> {
         let Some(store) = &self.store else {
             self.documents.clear();
+            self.groups.clear();
             return Ok(());
         };
+        self.groups = store.groups()?;
         self.documents = store.list()?;
         Ok(())
     }

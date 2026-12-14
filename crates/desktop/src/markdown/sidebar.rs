@@ -143,6 +143,17 @@ pub fn file_name_for(title: &str, taken: impl Fn(&str) -> bool) -> String {
     name
 }
 
+/// 侧栏里一行的文字:作品带序号,栏目带状态标记。
+pub fn row_label(row: &Row) -> String {
+    match (row.number, row.status) {
+        (Some(number), _) => format!("{number}  {}", row.title),
+        (None, Some(DocStatus::Draft)) => format!("○ {}", row.title),
+        (None, Some(DocStatus::Ready)) => format!("● {}", row.title),
+        (None, Some(DocStatus::Published)) => format!("✓ {}", row.title),
+        (None, None) => row.title.clone(),
+    }
+}
+
 pub fn sidebar_width(open: bool, panel_width: f64) -> f64 {
     if open && panel_width >= MIN_PANEL_WIDTH {
         WIDTH

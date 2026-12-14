@@ -1287,7 +1287,8 @@ fn the_page_toggle_intents_flip_the_prefs_without_editing_the_document() {
         crate::settings::writing_view::load_from(&dir.path().join("writing_view.json")),
         Ok(Some(ViewPrefs {
             source: false,
-            outline: true
+            outline: true,
+            sidebar: true
         }))
     );
 }
@@ -1319,4 +1320,107 @@ fn ordinary_unbound_sessions_never_create_a_page_or_accept_unowned_input() {
         "input now belongs to the created document"
     );
     assert!(panel.workbench.current().unwrap().dirty);
+}
+
+#[test]
+fn toggling_the_sidebar_persists_and_edits_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("writing_view.json");
+    let mut panel = live_panel();
+    panel.load_view_prefs(path.clone());
+    let version = panel.bridge.doc().version;
+    let _ = panel.update(Message::ToggleSidebar);
+    assert!(!panel.view_prefs().sidebar);
+    assert_eq!(panel.bridge.doc().version, version);
+    let saved = crate::settings::writing_view::load_from(&path)
+        .unwrap()
+        .unwrap();
+    assert!(!saved.sidebar);
+}
+
+#[test]
+fn the_web_view_makes_room_for_the_sidebar_only_when_the_panel_is_wide_enough() {
+    let (_dir, mut panel, _a, _b) = writing_pair();
+    let window = window::Id::unique();
+    let place = |panel: &mut MarkdownPanel, width: f64| {
+        let rect = LogicalRect {
+            x: 100.0,
+            y: 50.0,
+            width,
+            height: 600.0,
+        };
+        let _ = panel.sync_native(window, true, rect, 0.);
+        let _ = panel.sync_native(window, true, rect, 0.);
+        let web = panel.bounds.expect("the editor is placed");
+        (web.x, web.width)
+    };
+    assert_eq!(place(&mut panel, 1000.0), (320.0, 780.0));
+    assert_eq!(place(&mut panel, 600.0), (100.0, 600.0));
+    let _ = panel.update(Message::ToggleSidebar);
+    assert_eq!(place(&mut panel, 1000.0), (100.0, 1000.0));
+}
+
+#[test]
+fn a_new_list_updates_names_without_touching_the_unsaved_text() {
+    let (dir, mut panel, a, _b) = writing_pair();
+    panel.test_edit_text("unsaved words");
+    let store = digger_store::writing::WritingStore::open(dir.path()).unwrap();
+    let group = store
+        .create_group("书", digger_store::writing::GroupKind::Work)
+        .unwrap();
+    store.place_document(&a, Some(&group.id), None).unwrap();
+    store.rename_document(&a, "新名字").unwrap();
+    let outline = workbench::Outline {
+        groups: store.groups().unwrap(),
+        documents: store.list().unwrap(),
+    };
+    let scope = panel.workbench.scope().unwrap();
+    let elsewhere = workbench::Scope {
+        root: dir.path().join("other"),
+        ..scope.clone()
+    };
+    assert!(!panel.workbench.apply_outline(&elsewhere, outline.clone()));
+    assert!(panel.workbench.groups().is_empty());
+    let before = panel.workbench.current().unwrap().clone();
+    assert!(panel.workbench.apply_outline(&scope, outline));
+    let after = panel.workbench.current().unwrap();
+    assert_eq!(panel.workbench.groups().len(), 1);
+    assert_eq!(after.document.title, "新名字");
+    assert_eq!(after.document.group.as_ref(), Some(&group.id));
+    assert_eq!(
+        (after.dirty, after.buffer_revision, after.document.revision),
+        (
+            before.dirty,
+            before.buffer_revision,
+            before.document.revision
+        )
+    );
+    assert!(after.dirty);
+    assert_eq!(panel.bridge.doc().text, "unsaved words");
+}
+
+#[test]
+fn opening_a_project_loads_its_groups_and_reports_an_unfinished_move() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut seed = workbench::Workbench::new();
+    seed.open_project(dir.path().to_path_buf()).unwrap();
+    seed.create("A", "a.md").unwrap();
+    let store = digger_store::writing::WritingStore::open(dir.path()).unwrap();
+    store
+        .create_group("书", digger_store::writing::GroupKind::Work)
+        .unwrap();
+    drop(store);
+    rusqlite::Connection::open(dir.path().join(".digger/project.db"))
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO moves(document_id,from_path,to_path,digest,created_ms)
+             SELECT id,'a.md','b.md','nothing-matches',1 FROM documents;",
+        )
+        .unwrap();
+    std::fs::write(dir.path().join("b.md"), "other").unwrap();
+    let mut panel = MarkdownPanel::with_mode(Mode::Normal);
+    panel.set_project(Some(dir.path().to_path_buf()));
+    panel.settle_load_for_test();
+    assert_eq!(panel.workbench.groups().len(), 1);
+    assert_eq!(panel.workbench.move_notes().len(), 1);
 }
