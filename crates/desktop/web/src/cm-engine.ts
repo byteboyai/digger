@@ -208,10 +208,15 @@ function bindHostShortcuts(view: EditorView, post: (o: unknown) => void) {
     if (event.defaultPrevented) return;
     const mod = event.metaKey || event.ctrlKey;
     if (!mod || event.altKey || event.shiftKey) return;
-    if (event.key.toLowerCase() === "s") {
+    const key = event.key.toLowerCase();
+    if (key === "s") {
       // ⌘S in the text is the host's save: same path as the toolbar button, flush barrier included.
       event.preventDefault();
       post({ t: "save_request" });
+    } else if (key === "/") {
+      // ⌘/ asks the host to flip source / preview; the page never decides this on its own.
+      event.preventDefault();
+      post({ t: "toggle_source" });
     }
   });
 }
@@ -226,6 +231,29 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
   const showConflict = (info: RecoveryBanner | null) => conflictBanner.show(info);
   let sync: RustSync;
   let eventLog: (line: string) => void = () => {};
+  /** 视图偏好(源码 / 预览、大纲)。宿主是唯一权威:页面只在收到 `view` 时改变它。 */
+  let viewState: { source: boolean; outline: boolean } = { source: false, outline: false };
+  /** 组字中收到的源码切换先挂起,`compositionend` 之后再生效,不打断组字。 */
+  let pendingSource: boolean | null = null;
+  const setSourceMode = (source: boolean) => {
+    view.dispatch({
+      effects: [
+        livePreviewCompartment.reconfigure(source ? [] : livePreview),
+        // 切换前后光标所在行都留在可视区;正文、选区、撤销栈都不动。
+        EditorView.scrollIntoView(view.state.selection.main.head, { y: "nearest" }),
+      ],
+    });
+  };
+  const applyView = (source: boolean, outline: boolean) => {
+    const sourceChanged = source !== viewState.source;
+    viewState = { source, outline };
+    if (!sourceChanged) return;
+    if (view.composing) {
+      pendingSource = source;
+      return;
+    }
+    setSourceMode(source);
+  };
   const rust: RustApi = {
     start(engine) { sync.start(engine); },
     async load(text) {
@@ -261,6 +289,8 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
     retrySync() { sync.retrySync(); },
     onEvent(cb) { eventLog = cb; },
     stats: () => ({ remoteApplied: sync.remoteApplied, remoteTransformed: sync.remoteTransformed }),
+    viewState: () => ({ ...viewState }),
+    setView(source, outline) { applyView(source, outline); },
     detach() { sync.close("editor detached"); sync.active = false; rustTops = () => null; view.dispatch({ effects: refresh.of(null) }); },
   };
   const blocks = (s: EditorState) => {
@@ -275,6 +305,8 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
   };
   let loaded: { from: number; to: number }[] = [];
   const inputAccess = new Compartment();
+  /** 源码 / 预览开关:同一个 `EditorView`,只换装饰插件,撤销栈与选区都不动。 */
+  const livePreviewCompartment = new Compartment();
   return {
     name: "codemirror6-live-preview",
     rust,
@@ -291,7 +323,7 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
             keymap.of(historyKeymap),
             markdown({ base: markdownLanguage, extensions: [Footnote] }),
             EditorView.lineWrapping,
-            livePreview,
+            livePreviewCompartment.of(viewState.source ? [] : livePreview),
             theme,
             EditorView.updateListener.of((u) => { if (u.docChanged && !u.transactions.some((t) => t.annotation(fromRust))) sync.local(u.changes); }),
           ],
@@ -301,7 +333,16 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
       bindHostShortcuts(view, post);
       let wasComposing = false;
       view.contentDOM.addEventListener("compositionstart", () => { wasComposing = true; eventLog("compositionstart"); });
-      view.contentDOM.addEventListener("compositionend", () => { wasComposing = false; eventLog("compositionend"); setTimeout(() => sync.compositionEnded(), 0); });
+      view.contentDOM.addEventListener("compositionend", () => {
+        wasComposing = false; eventLog("compositionend");
+        setTimeout(() => {
+          // A source switch asked for mid-composition waits for the composition to end (no lost characters).
+          const pending = pendingSource;
+          pendingSource = null;
+          if (pending !== null) setSourceMode(pending);
+          sync.compositionEnded();
+        }, 0);
+      });
       // composition that stops without a compositionend event = something interrupted it
       setInterval(() => { if (wasComposing && !view.composing) { wasComposing = false; eventLog("COMPOSITION INTERRUPTED (view stopped composing without compositionend)"); } }, 100);
       sync = new RustSync(
@@ -325,6 +366,7 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
         {
           getText: () => view.state.doc.toString(),
           isComposing: () => view.composing,
+          onView: (source, outline) => applyView(source, outline),
           onInputLock: (locked) => view.dispatch({ effects: inputAccess.reconfigure([EditorView.editable.of(!locked), EditorState.readOnly.of(locked)]) }),
           computeHash: window.__DIGGER__?.mode === "selftest",
           onState: (state) => {

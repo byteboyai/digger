@@ -373,6 +373,50 @@ async function run(e: Engine) {
         info(`T25 production IPC ${count} blocks`, JSON.stringify({blocks: count, samples}));
         result(`T25 ${count} blocks keep Rust and page text identical`, r.editorHash() === r.rustHash());
       }
+
+      // T26: source / preview is a decoration switch: no edit, no version bump, undo history kept.
+      const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+      const SRC = `# 标题 MARK_H1\n\n正文 MARK_P1 里的一段话。\n\n![图](data:image/png;base64,${PNG}) 图注 MARK_IMG\n`;
+      await within(r.load(SRC), "T26 load");
+      const atP1 = r.doc().indexOf("MARK_P1") + 1;
+      r.caret(atP1);
+      const srcDoc0 = r.doc();
+      r.replace(atP1 + 1, atP1 + 1, "字");
+      await within(r.settled(), "T26 typing");
+      const typedDoc = r.doc(), typedVersion = r.version();
+      r.setView(true, false);
+      await raf2();
+      const afterSwitch = r.doc(), switchedVersion = r.version();
+      const sourceHeading = e.visibleTextOf("MARK_H1");
+      const sourceImage = e.visibleTextOf("MARK_IMG");
+      const sourceImgs = e.imgCount();
+      r.undo();
+      await within(r.settled(), "T26 undo after the switch");
+      const afterUndo = r.doc();
+      r.setView(false, false);
+      await raf2();
+      const liveHeading = e.visibleTextOf("MARK_H1");
+      const liveImgs = e.imgCount();
+      result("T26 source mode only drops decorations: text and version unchanged, undo history kept, back to live hides markers again",
+        afterSwitch === typedDoc && switchedVersion === typedVersion && r.rustHash() === r.editorHash()
+          && sourceHeading.trimStart().startsWith("#") && sourceImage.includes("![") && sourceImgs === 0
+          && afterUndo === srcDoc0 && !/^#/.test(liveHeading.trim()) && liveImgs >= 1,
+        `doc=${afterSwitch === typedDoc} version=${switchedVersion === typedVersion} sourceHeading=${JSON.stringify(sourceHeading.slice(0, 10))} sourceImage=${JSON.stringify(sourceImage.slice(0, 12))} sourceImgs=${sourceImgs} undo=${afterUndo === srcDoc0} liveHeading=${JSON.stringify(liveHeading.slice(0, 10))} liveImgs=${liveImgs}`);
+
+      // T27: ⌘/ goes through the host and comes back as a `view` message; no edit either way.
+      await within(r.load(SRC), "T27 load");
+      r.caret(atP1);
+      const keyDoc = r.doc(), keyVersion = r.version();
+      r.pressKey({ key: "/", code: "Slash", keyCode: 191, metaKey: true });
+      await until(() => r.viewState().source, "⌘/ reaches the host and comes back (source)");
+      await raf2();
+      const keySourceHeading = e.visibleTextOf("MARK_H1");
+      r.pressKey({ key: "/", code: "Slash", keyCode: 191, metaKey: true });
+      await until(() => !r.viewState().source, "⌘/ again (preview)");
+      await raf2();
+      result("T27 ⌘/ flips source / preview through the host round trip and changes no text",
+        keySourceHeading.trimStart().startsWith("#") && r.doc() === keyDoc && r.version() === keyVersion && r.rustHash() === r.editorHash() && !/^#/.test(e.visibleTextOf("MARK_H1").trim()),
+        `sourceHeading=${JSON.stringify(keySourceHeading.slice(0, 10))} doc=${r.doc() === keyDoc} version=${r.version() === keyVersion} back=${JSON.stringify(e.visibleTextOf("MARK_H1").slice(0, 10))}`);
       r.detach();
     }
 

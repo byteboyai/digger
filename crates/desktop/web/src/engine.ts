@@ -47,6 +47,10 @@ export interface RustApi {
   /** press a key chord on the editor like the keyboard does (key event dispatched on the content element) */
   pressKey(init: KeyboardEventInit): void;
   stats(): { remoteApplied: number; remoteTransformed: number };
+  /** 当前的源码 / 预览与大纲状态(页面从宿主的 `view` 消息得到) */
+  viewState(): { source: boolean; outline: boolean };
+  /** 测试 / 自检:直接把视图切成给定状态(真实路径是宿主的 `view` 消息) */
+  setView(source: boolean, outline: boolean): void;
   detach(): void;
 }
 

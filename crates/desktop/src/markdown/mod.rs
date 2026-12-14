@@ -1873,6 +1873,12 @@ impl MarkdownPanel {
                 }
                 bar = bar
                     .push(save)
+                    .push(button(if self.view_prefs.source {
+                        "预览"
+                    } else {
+                        "源码"
+                    })
+                    .on_press(Message::ToggleSource))
                     .push(button("比较文件").on_press(Message::ReviewExternal));
             } else {
                 bar = bar.push(
