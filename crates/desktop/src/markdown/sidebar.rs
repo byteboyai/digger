@@ -154,6 +154,156 @@ pub fn row_label(row: &Row) -> String {
     }
 }
 
+/// 侧栏里发生的事:管理操作、行内输入、右键菜单和拖动。
+#[derive(Debug, Clone)]
+pub enum Action {
+    NewGroup(GroupKind),
+    RenameGroup(GroupId),
+    SetKind(GroupId, GroupKind),
+    DeleteGroup(GroupId),
+    MoveGroup(GroupId, usize),
+    NewDocument(Option<GroupId>),
+    Import,
+    Imported(Option<std::path::PathBuf>),
+    Open(DocumentId),
+    RenameDocument(DocumentId),
+    MoveFile(DocumentId),
+    SetStatus(DocumentId, DocStatus),
+    Place(DocumentId, Placement),
+    /// 行内输入框的主文字(标题、分组名或新路径)。
+    Title(String),
+    /// 新建文稿时展开并修改过的文件路径。
+    Path(String),
+    ShowPath,
+    Confirm,
+    Cancel,
+    GroupMenu(GroupId),
+    DocumentMenu(DocumentId),
+    Press(DocumentId),
+    Enter(Hover),
+    /// 指针离开侧栏:取消拖动。
+    Leave,
+    Release,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Edit {
+    NewGroup(GroupKind),
+    RenameGroup(GroupId),
+    NewDocument(Option<GroupId>),
+    RenameDocument(DocumentId),
+    MoveFile(DocumentId),
+}
+
+#[derive(Debug, Clone)]
+pub struct Editing {
+    pub kind: Edit,
+    pub text: String,
+    /// 新建文稿时用户自己定的路径;`None` = 按标题生成。
+    pub path: Option<String>,
+}
+
+/// 菜单项:(文字, 是否可点, 动作);`None` 是分隔线。
+pub type MenuEntry = Option<(String, bool, Action)>;
+
+fn item(label: impl Into<String>, enabled: bool, action: Action) -> MenuEntry {
+    Some((label.into(), enabled, action))
+}
+
+pub fn document_menu(sections: &[Section], id: &DocumentId) -> Vec<MenuEntry> {
+    let Some((section, index)) = sections.iter().find_map(|section| {
+        let index = section.rows.iter().position(|row| &row.id == id)?;
+        Some((section, index))
+    }) else {
+        return Vec::new();
+    };
+    let here = section.group.as_ref().map(|group| group.id.clone());
+    let mut entries = vec![
+        item("打开", true, Action::Open(id.clone())),
+        item("改名…", true, Action::RenameDocument(id.clone())),
+        item("移动文件…", true, Action::MoveFile(id.clone())),
+        None,
+    ];
+    match section.group.as_ref().map(|group| group.kind) {
+        Some(GroupKind::Work) => {
+            let place = |index| {
+                Action::Place(
+                    id.clone(),
+                    Placement {
+                        group: here.clone(),
+                        index: Some(index),
+                    },
+                )
+            };
+            entries.push(item("上移", index > 0, place(index.saturating_sub(1))));
+            entries.push(item(
+                "下移",
+                index + 1 < section.rows.len(),
+                place(index + 1),
+            ));
+            entries.push(None);
+        }
+        Some(GroupKind::Column) => {
+            let current = section.rows[index].status;
+            for (label, status) in [
+                ("设为草稿", DocStatus::Draft),
+                ("设为待发布", DocStatus::Ready),
+                ("设为已发布", DocStatus::Published),
+            ] {
+                entries.push(item(
+                    label,
+                    current != Some(status),
+                    Action::SetStatus(id.clone(), status),
+                ));
+            }
+            entries.push(None);
+        }
+        None => {}
+    }
+    for other in sections {
+        let group = other.group.as_ref().map(|group| group.id.clone());
+        if group == here {
+            continue;
+        }
+        let name = other.group.as_ref().map_or("未分组", |group| &group.name);
+        entries.push(item(
+            format!("移到：{name}"),
+            true,
+            Action::Place(id.clone(), Placement { group, index: None }),
+        ));
+    }
+    entries
+}
+
+pub fn group_menu(sections: &[Section], id: &GroupId) -> Vec<MenuEntry> {
+    let groups: Vec<&Group> = sections.iter().filter_map(|s| s.group.as_ref()).collect();
+    let Some(index) = groups.iter().position(|group| &group.id == id) else {
+        return Vec::new();
+    };
+    let (label, kind) = match groups[index].kind {
+        GroupKind::Work => ("改为栏目", GroupKind::Column),
+        GroupKind::Column => ("改为作品", GroupKind::Work),
+    };
+    vec![
+        item("新建文稿", true, Action::NewDocument(Some(id.clone()))),
+        item("改名…", true, Action::RenameGroup(id.clone())),
+        item(label, true, Action::SetKind(id.clone(), kind)),
+        None,
+        item(
+            "上移",
+            index > 0,
+            Action::MoveGroup(id.clone(), index.saturating_sub(1)),
+        ),
+        item(
+            "下移",
+            index + 1 < groups.len(),
+            Action::MoveGroup(id.clone(), index + 1),
+        ),
+        None,
+        item("删除分组", true, Action::DeleteGroup(id.clone())),
+    ]
+}
+
 pub fn sidebar_width(open: bool, panel_width: f64) -> f64 {
     if open && panel_width >= MIN_PANEL_WIDTH {
         WIDTH
@@ -339,5 +489,37 @@ mod tests {
         assert_eq!(sidebar_width(true, 640.0), 220.0);
         assert_eq!(sidebar_width(true, 639.0), 0.0);
         assert_eq!(sidebar_width(false, 1000.0), 0.0);
+    }
+
+    fn labels(items: &[MenuEntry]) -> Vec<(String, bool)> {
+        items
+            .iter()
+            .filter_map(|item| item.as_ref())
+            .map(|(label, enabled, _)| (label.clone(), *enabled))
+            .collect()
+    }
+
+    #[test]
+    fn menus_offer_what_makes_sense_for_the_row() {
+        let all = sample();
+        let first_in_work = labels(&document_menu(&all, &id("w1")));
+        assert!(first_in_work.contains(&("上移".into(), false)));
+        assert!(first_in_work.contains(&("下移".into(), true)));
+        assert!(first_in_work.iter().all(|(l, _)| !l.starts_with("设为")));
+        assert!(first_in_work.contains(&("移到：column".into(), true)));
+        assert!(first_in_work.contains(&("移到：未分组".into(), true)));
+        assert!(!first_in_work.iter().any(|(l, _)| l == "移到：book"));
+        let in_column = labels(&document_menu(&all, &id("new")));
+        assert!(in_column.contains(&("设为已发布".into(), true)));
+        assert!(
+            in_column.contains(&("设为待发布".into(), false)),
+            "current status"
+        );
+        assert!(in_column.iter().all(|(l, _)| l != "上移"));
+        let book = labels(&group_menu(&all, &GroupId("book".into())));
+        assert!(book.contains(&("改为栏目".into(), true)));
+        assert!(book.contains(&("上移".into(), false)));
+        assert!(book.contains(&("下移".into(), true)));
+        assert!(book.contains(&("删除分组".into(), true)));
     }
 }

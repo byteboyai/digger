@@ -12,6 +12,7 @@
 
 mod host;
 mod io;
+mod organise;
 mod recovery_clock;
 mod sidebar;
 pub(crate) mod workbench;
@@ -78,12 +79,10 @@ pub enum Message {
     Probed(Probe),
     /// 顶栏按钮:替身 Agent(仅自检模式显示)。
     StandIn(StandIn),
-    /// 新建文稿表单。
-    NewTitleChanged(String),
-    NewPathChanged(String),
-    ImportPathChanged(String),
-    Create,
-    Import,
+    /// 侧栏里的管理操作。
+    Sidebar(sidebar::Action),
+    /// 组织类改动完成,带它所属的库。
+    Organized(workbench::Scope, Result<workbench::Outline, String>),
     OpenFile(PathBuf),
     /// 从项目内已导入文稿列表切换。
     OpenDocument(digger_store::writing::DocumentId),
@@ -134,8 +133,12 @@ pub enum CreationState {
 enum Transition {
     Host(u64),
     Document(digger_store::writing::DocumentId),
-    Create,
-    Import,
+    CreateIn {
+        title: String,
+        path: Option<String>,
+        group: Option<digger_store::writing::GroupId>,
+    },
+    NewGroup(String, digger_store::writing::GroupKind),
     RecoveryCopy,
     AcceptRecovery,
     File(PathBuf),
@@ -184,9 +187,10 @@ pub struct MarkdownPanel {
     last_probe: Option<Probe>,
     selftest: SelfTestTally,
     workbench: Workbench,
-    new_title: String,
-    new_path: String,
-    import_path: String,
+    /// 侧栏(或顶栏)里正在输入的名称。
+    editing: Option<sidebar::Editing>,
+    /// 按下的文稿,以及指针此刻停在哪。
+    drag: Option<(digger_store::writing::DocumentId, Option<sidebar::Hover>)>,
     last_error: Option<String>,
     recovery_operation: u64,
     recovery_busy: bool,
@@ -289,9 +293,8 @@ impl MarkdownPanel {
             last_probe: None,
             selftest: SelfTestTally::default(),
             workbench: Workbench::new(),
-            new_title: String::new(),
-            new_path: String::new(),
-            import_path: String::new(),
+            editing: None,
+            drag: None,
             last_error: None,
             recovery_operation: 0,
             recovery_busy: false,
@@ -334,6 +337,8 @@ impl MarkdownPanel {
         let ticket = self.load_ticket;
         self.loading = true;
         self.requested_project = project.clone();
+        self.editing = None;
+        self.drag = None;
         self.last_error = None;
         if self.is_live() {
             self.retired_generation = Some(self.generation());
@@ -374,19 +379,16 @@ impl MarkdownPanel {
         let ticket = self.load_ticket;
         self.loading = true;
         let mut workbench = self.workbench.clone();
-        let title = self.new_title.trim().to_owned();
-        let path = self.new_path.trim().to_owned();
-        let import = self.import_path.trim().to_owned();
         let job = self.io.submit(move || {
             match action {
                 Transition::Document(id) => {
                     workbench.open_document(&id)?;
                 }
-                Transition::Create => {
-                    workbench.create(&title, &path)?;
+                Transition::CreateIn { title, path, group } => {
+                    workbench.create_in(&title, path.as_deref(), group.as_ref())?;
                 }
-                Transition::Import => {
-                    workbench.import(&import)?;
+                Transition::NewGroup(name, kind) => {
+                    workbench.create_first_group(&name, kind)?;
                 }
                 Transition::File(path) => {
                     let root = workbench.project_root().ok_or_else(|| {
@@ -1105,9 +1107,6 @@ impl MarkdownPanel {
                         }
                         self.external_review = None;
                         self.reviewing_recovery = false;
-                        self.new_title.clear();
-                        self.new_path.clear();
-                        self.import_path.clear();
                         self.last_error = None;
                         self.force_rebuild();
                     }
@@ -1232,20 +1231,19 @@ impl MarkdownPanel {
                 self.last_probe = Some(probe);
                 Task::none()
             }
-            Message::NewTitleChanged(title) => {
-                self.new_title = title;
+            Message::Sidebar(action) => self.on_sidebar(action),
+            Message::Organized(scope, result) => {
+                match result {
+                    Ok(outline) => {
+                        self.workbench.apply_outline(&scope, outline);
+                    }
+                    Err(error) if self.workbench.scope().as_ref() == Some(&scope) => {
+                        self.last_error = Some(error);
+                    }
+                    Err(_) => {}
+                }
                 Task::none()
             }
-            Message::NewPathChanged(path) => {
-                self.new_path = path;
-                Task::none()
-            }
-            Message::ImportPathChanged(path) => {
-                self.import_path = path;
-                Task::none()
-            }
-            Message::Create => self.request_transition(Transition::Create),
-            Message::Import => self.request_transition(Transition::Import),
             Message::OpenDocument(id) => self.request_transition(Transition::Document(id)),
             Message::HostTransition(token) => self.request_transition(Transition::Host(token)),
             Message::HostTransitionReady(..) => Task::none(),
@@ -1752,50 +1750,8 @@ impl MarkdownPanel {
         }
     }
 
-    fn sidebar_view(&self, width: f64) -> Element<'_, Message> {
-        use iced::widget::{button, column, scrollable, text};
-        let current = self.workbench.current().map(|doc| &doc.document.id);
-        let mut list = column![].spacing(2).padding(6);
-        for section in sidebar::sections(self.workbench.groups(), self.workbench.documents()) {
-            let key = section.group.as_ref().map(|group| group.id.clone());
-            let open = !self.collapsed.contains(&key);
-            let name = section
-                .group
-                .as_ref()
-                .map_or("未分组", |group| group.name.as_str());
-            let marker = if open { "▾" } else { "▸" };
-            list = list.push(
-                button(text(format!("{marker} {name}")))
-                    .width(iced::Length::Fill)
-                    .style(button::text)
-                    .on_press(Message::ToggleSection(key)),
-            );
-            if !open {
-                continue;
-            }
-            for row in section.rows {
-                let label = sidebar::row_label(&row);
-                let selected = current == Some(&row.id);
-                list = list.push(
-                    button(text(label))
-                        .width(iced::Length::Fill)
-                        .style(if selected {
-                            button::primary
-                        } else {
-                            button::text
-                        })
-                        .on_press(Message::OpenDocument(row.id)),
-                );
-            }
-        }
-        scrollable(list)
-            .width(iced::Length::Fixed(width as f32))
-            .height(iced::Length::Fill)
-            .into()
-    }
-
     pub fn view(&self) -> Element<'_, Message> {
-        use iced::widget::{button, column, row, text, text_input};
+        use iced::widget::{button, column, row, text};
         if let Some(review) = self
             .external_review
             .as_ref()
@@ -1900,26 +1856,27 @@ impl MarkdownPanel {
             .spacing(8)
             .into();
         }
+        let mut info = row![].spacing(8).align_y(iced::Alignment::Center);
         let mut bar = row![].spacing(8).align_y(iced::Alignment::Center);
         if self.workbench.project_root().is_none() {
-            bar = bar.push(text("打开项目后新建或导入文稿"));
+            info = info.push(text("打开项目后新建或导入文稿"));
             if self.requested_project.is_some() {
                 bar = bar.push(button("重新载入项目文稿").on_press(Message::RetryProjectLoad));
             }
         } else {
-            bar = bar
-                .push(text(format!("项目：{}", self.project_label())))
-                .push(
-                    button(if self.view_prefs.sidebar {
-                        "收起侧栏"
-                    } else {
-                        "文稿列表"
-                    })
-                    .on_press(Message::ToggleSidebar),
-                );
+            info = info.push(text(format!("项目：{}", self.project_label())));
+            bar = bar.push(
+                button(if self.view_prefs.sidebar {
+                    "收起侧栏"
+                } else {
+                    "文稿列表"
+                })
+                .on_press(Message::ToggleSidebar),
+            );
             if let Some(current) = self.workbench.current() {
-                bar = bar.push(text(format!("文稿：{}", current.document.title)));
-                bar = bar.push(text(self.status_text()));
+                info = info
+                    .push(text(format!("文稿：{}", current.document.title)))
+                    .push(text(self.status_text()));
                 let mut save = button("保存");
                 if self.bridge.mode() == Mode::Normal {
                     save = save.on_press(Message::Save);
@@ -1944,24 +1901,13 @@ impl MarkdownPanel {
                     )
                     .push(button("比较文件").on_press(Message::ReviewExternal));
             } else {
-                bar = bar.push(
-                    text_input("标题", &self.new_title)
-                        .on_input(Message::NewTitleChanged)
-                        .width(120.0),
-                );
-                bar = bar.push(
-                    text_input("相对路径（如 book/01.md）", &self.new_path)
-                        .on_input(Message::NewPathChanged)
-                        .width(220.0),
-                );
-                bar = bar.push(button("新建").on_press(Message::Create));
-                bar = bar.push(
-                    text_input("导入项目内 .md", &self.import_path)
-                        .on_input(Message::ImportPathChanged)
-                        .width(180.0),
-                );
-                bar = bar.push(button("导入").on_press(Message::Import));
-                bar = bar.push(text(self.status_text()));
+                info = info.push(text(self.status_text()));
+                bar = bar
+                    .push(
+                        button("新建文稿")
+                            .on_press(Message::Sidebar(sidebar::Action::NewDocument(None))),
+                    )
+                    .push(button("导入").on_press(Message::Sidebar(sidebar::Action::Import)));
             }
             if let Some(pending) = self.workbench.recovery_pending() {
                 let label = match pending.class {
@@ -1971,7 +1917,7 @@ impl MarkdownPanel {
                     digger_store::writing::RecoveryClass::Redundant => "恢复草稿（冗余）",
                 };
                 bar = bar.push(button("预览草稿").on_press(Message::ReviewRecovery(true)));
-                bar = bar.push(text(format!(
+                info = info.push(text(format!(
                     "{label}（基于版本 {}）",
                     pending.draft.base_revision
                 )));
@@ -1993,13 +1939,13 @@ impl MarkdownPanel {
             bar = bar.push(rewrite).push(append);
         }
         if let Some(warning) = self.workbench.recovery_warning() {
-            bar = bar.push(text(warning));
+            info = info.push(text(warning));
         }
         if let Some(error) = &self.last_error {
-            bar = bar.push(text(format!("操作失败：{error}")));
+            info = info.push(text(format!("操作失败：{error}")));
         }
         if let Some(notice) = &self.view_notice {
-            bar = bar.push(text(notice));
+            info = info.push(text(notice));
         }
         let mut retry = button("重试");
         if matches!(self.creation, CreationState::Failed { .. }) {
@@ -2011,14 +1957,23 @@ impl MarkdownPanel {
         }
 
         for note in self.workbench.move_notes() {
-            bar = bar.push(text(note));
+            info = info.push(text(note));
         }
-        let main = column![bar]
+        // 侧栏放不下时,行内输入框改在顶栏里,否则“新建”无处可填。
+        let side = self.sidebar_width();
+        if side == 0.0
+            && let Some(editor) = self.editor_row()
+        {
+            info = row![editor];
+        }
+        let main = column![info, bar]
+            .spacing(4)
             .height(iced::Length::Fixed(BAR_HEIGHT as f32))
             .width(iced::Length::Fill);
-        match self.sidebar_width() {
-            0.0 => main.into(),
-            width => row![self.sidebar_view(width), main].into(),
+        if side == 0.0 {
+            main.into()
+        } else {
+            row![self.sidebar_view(side), main].into()
         }
     }
 }

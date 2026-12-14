@@ -288,9 +288,7 @@ fn a_project_document_can_be_created_saved_and_reopened_through_the_panel() {
     panel.set_project(Some(dir.path().to_path_buf()));
     panel.settle_load_for_test();
     assert!(panel.workbench.current().is_none());
-    let _ = panel.update(Message::NewTitleChanged("第一章".into()));
-    let _ = panel.update(Message::NewPathChanged("book/01.md".into()));
-    let task = panel.update(Message::Create);
+    let task = create_document(&mut panel, "第一章", "book/01.md");
     run_task(&mut panel, task);
     assert_eq!(panel.workbench.current().unwrap().document.title, "第一章");
     let task = panel.start_save_after_flush();
@@ -314,9 +312,7 @@ fn a_recovery_tick_writes_an_atomic_draft_for_the_active_document() {
     let mut panel = MarkdownPanel::with_mode(Mode::Normal);
     panel.set_project(Some(dir.path().to_path_buf()));
     panel.settle_load_for_test();
-    let _ = panel.update(Message::NewTitleChanged("草稿".into()));
-    let _ = panel.update(Message::NewPathChanged("draft.md".into()));
-    let task = panel.update(Message::Create);
+    let task = create_document(&mut panel, "草稿", "draft.md");
     run_task(&mut panel, task);
     let doc = panel.workbench.current().unwrap().document.id.clone();
     panel.workbench.mark_dirty(1);
@@ -370,9 +366,7 @@ fn save_waits_for_the_page_flush_and_does_not_commit_before_it() {
     panel.ready = true;
     panel.set_project(Some(dir.path().to_path_buf()));
     panel.settle_load_for_test();
-    let _ = panel.update(Message::NewTitleChanged("A".into()));
-    let _ = panel.update(Message::NewPathChanged("a.md".into()));
-    let task = panel.update(Message::Create);
+    let task = create_document(&mut panel, "A", "a.md");
     run_task(&mut panel, task);
     panel.ready = true;
     panel.creation = CreationState::Ready {
@@ -405,9 +399,7 @@ fn a_flush_timeout_keeps_the_document_dirty_and_visible() {
     panel.ready = true;
     panel.set_project(Some(dir.path().to_path_buf()));
     panel.settle_load_for_test();
-    let _ = panel.update(Message::NewTitleChanged("A".into()));
-    let _ = panel.update(Message::NewPathChanged("a.md".into()));
-    let task = panel.update(Message::Create);
+    let task = create_document(&mut panel, "A", "a.md");
     run_task(&mut panel, task);
     panel.ready = true;
     let _ = panel.update(Message::Save);
@@ -842,9 +834,7 @@ fn writing_queue_performance_samples() {
             let mut panel = MarkdownPanel::with_mode(Mode::Normal);
             panel.set_project(Some(dir.path().to_owned()));
             panel.settle_load_for_test();
-            let _ = panel.update(Message::NewTitleChanged("benchmark".into()));
-            let _ = panel.update(Message::NewPathChanged("chapter.md".into()));
-            let task = panel.update(Message::Create);
+            let task = create_document(&mut panel, "benchmark", "chapter.md");
             run_task(&mut panel, task);
             let text = (0..blocks)
                 .map(|i| format!("第{i}段 mixed text 😀。\n\n"))
@@ -1309,9 +1299,7 @@ fn ordinary_unbound_sessions_never_create_a_page_or_accept_unowned_input() {
     let _ = panel.sync_native(window::Id::unique(), true, rect(), 0.);
     assert!(!panel.is_live());
     assert!(!panel.shown);
-    let _ = panel.update(Message::NewTitleChanged("bound".into()));
-    let _ = panel.update(Message::NewPathChanged("bound.md".into()));
-    let task = panel.update(Message::Create);
+    let task = create_document(&mut panel, "bound", "bound.md");
     run_task(&mut panel, task);
     assert!(panel.has_editable_session());
     panel.test_edit_text("input now belongs to the created document");
@@ -1423,4 +1411,175 @@ fn opening_a_project_loads_its_groups_and_reports_an_unfinished_move() {
     panel.settle_load_for_test();
     assert_eq!(panel.workbench.groups().len(), 1);
     assert_eq!(panel.workbench.move_notes().len(), 1);
+}
+
+fn sidebar_act(panel: &mut MarkdownPanel, action: sidebar::Action) {
+    let task = panel.update(Message::Sidebar(action));
+    run_task(panel, task);
+}
+
+/// Creates a document at an explicit path through the sidebar's inline form.
+fn create_document(panel: &mut MarkdownPanel, title: &str, path: &str) -> iced::Task<Message> {
+    use sidebar::Action;
+    let _ = panel.update(Message::Sidebar(Action::NewDocument(None)));
+    let _ = panel.update(Message::Sidebar(Action::Title(title.into())));
+    let _ = panel.update(Message::Sidebar(Action::Path(path.into())));
+    panel.update(Message::Sidebar(Action::Confirm))
+}
+
+fn named(panel: &mut MarkdownPanel, begin: sidebar::Action, text: &str) {
+    sidebar_act(panel, begin);
+    sidebar_act(panel, sidebar::Action::Title(text.into()));
+    sidebar_act(panel, sidebar::Action::Confirm);
+}
+
+#[test]
+fn the_sidebar_creates_a_group_and_a_titled_document_in_it() {
+    use digger_store::writing::GroupKind;
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("第一章.md"), "someone else").unwrap();
+    let mut panel = MarkdownPanel::with_mode(Mode::Normal);
+    panel.set_project(Some(dir.path().to_path_buf()));
+    panel.settle_load_for_test();
+    named(&mut panel, sidebar::Action::NewGroup(GroupKind::Work), "书");
+    assert_eq!(panel.last_error, None);
+    let group = panel.workbench.groups()[0].id.clone();
+    named(
+        &mut panel,
+        sidebar::Action::NewDocument(Some(group.clone())),
+        "第一章",
+    );
+    let document = panel.workbench.current().expect("opened").document.clone();
+    assert_eq!(document.title, "第一章");
+    assert_eq!(
+        document.relative_path, "第一章-2.md",
+        "an existing file is never claimed"
+    );
+    assert_eq!(document.group, Some(group.clone()));
+    named(
+        &mut panel,
+        sidebar::Action::NewDocument(Some(group)),
+        "第二章",
+    );
+    assert_eq!(panel.workbench.current().unwrap().document.position, 1);
+    assert!(panel.editing.is_none());
+}
+
+#[test]
+fn renaming_and_reordering_leave_an_unsaved_buffer_alone() {
+    use digger_store::writing::GroupKind;
+    let (_dir, mut panel, a, _b) = writing_pair();
+    named(&mut panel, sidebar::Action::NewGroup(GroupKind::Work), "书");
+    let group = panel.workbench.groups()[0].id.clone();
+    panel.test_edit_text("unsaved words");
+    named(
+        &mut panel,
+        sidebar::Action::RenameDocument(a.clone()),
+        "新名字",
+    );
+    sidebar_act(
+        &mut panel,
+        sidebar::Action::Place(
+            a,
+            sidebar::Placement {
+                group: Some(group.clone()),
+                index: Some(0),
+            },
+        ),
+    );
+    let current = panel.workbench.current().unwrap();
+    assert!(current.dirty);
+    assert_eq!(current.document.title, "新名字");
+    assert_eq!(current.document.group, Some(group));
+    assert_eq!(panel.bridge.doc().text, "unsaved words");
+}
+
+#[test]
+fn moving_the_unsaved_current_document_asks_to_save_first() {
+    let (dir, mut panel, a, b) = writing_pair();
+    panel.test_edit_text("unsaved words");
+    named(&mut panel, sidebar::Action::MoveFile(a), "moved.md");
+    assert!(
+        panel
+            .last_error
+            .as_deref()
+            .is_some_and(|e| e.contains("保存"))
+    );
+    assert!(dir.path().join("a.md").exists());
+    assert!(!dir.path().join("moved.md").exists());
+    // Another, clean document can still be moved.
+    named(&mut panel, sidebar::Action::MoveFile(b), "sub/b.md");
+    assert!(dir.path().join("sub/b.md").exists());
+    assert!(!dir.path().join("b.md").exists());
+}
+
+#[test]
+fn an_organise_result_from_another_library_is_dropped() {
+    let (dir, mut panel, _a, _b) = writing_pair();
+    let scope = workbench::Scope {
+        root: dir.path().join("elsewhere"),
+        ..panel.workbench.scope().unwrap()
+    };
+    let empty = workbench::Outline {
+        groups: vec![],
+        documents: vec![],
+    };
+    let _ = panel.update(Message::Organized(scope, Ok(empty)));
+    assert_eq!(panel.workbench.documents().len(), 2);
+}
+
+#[test]
+fn a_press_opens_a_drag_places_and_leaving_the_sidebar_cancels() {
+    use digger_store::writing::GroupKind;
+    use sidebar::{Action, Hover};
+    let (_dir, mut panel, a, b) = writing_pair();
+    named(&mut panel, Action::NewGroup(GroupKind::Work), "书");
+    let group = panel.workbench.groups()[0].id.clone();
+    for id in [&a, &b] {
+        sidebar_act(
+            &mut panel,
+            Action::Place(
+                id.clone(),
+                sidebar::Placement {
+                    group: Some(group.clone()),
+                    index: None,
+                },
+            ),
+        );
+    }
+    let position = |panel: &MarkdownPanel, id: &digger_store::writing::DocumentId| {
+        panel
+            .workbench
+            .documents()
+            .iter()
+            .find(|d| &d.id == id)
+            .unwrap()
+            .position
+    };
+    // Press and release on the same row opens it.
+    sidebar_act(&mut panel, Action::Press(b.clone()));
+    sidebar_act(&mut panel, Action::Release);
+    assert_eq!(panel.workbench.current().unwrap().document.id, b);
+    // Press, leave the sidebar, release: nothing moves.
+    sidebar_act(&mut panel, Action::Press(b.clone()));
+    sidebar_act(&mut panel, Action::Enter(Hover::Row(a.clone())));
+    sidebar_act(&mut panel, Action::Leave);
+    sidebar_act(&mut panel, Action::Release);
+    assert_eq!((position(&panel, &a), position(&panel, &b)), (0, 1));
+    // Drag b onto a.
+    sidebar_act(&mut panel, Action::Press(b.clone()));
+    sidebar_act(&mut panel, Action::Enter(Hover::Row(a.clone())));
+    sidebar_act(&mut panel, Action::Release);
+    assert_eq!((position(&panel, &a), position(&panel, &b)), (1, 0));
+}
+
+#[test]
+fn importing_a_file_outside_the_project_is_refused() {
+    let (_dir, mut panel, _a, _b) = writing_pair();
+    let outside = tempfile::tempdir().unwrap();
+    let file = outside.path().join("x.md");
+    std::fs::write(&file, "x").unwrap();
+    sidebar_act(&mut panel, sidebar::Action::Imported(Some(file)));
+    assert!(panel.last_error.is_some());
+    assert_eq!(panel.workbench.documents().len(), 2);
 }

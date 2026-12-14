@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use digger_editor::doc::{Doc, State};
 use digger_store::writing::{
-    CreateOutcome, Document, DocumentId, Group, LoadedDocument, NewDocument, NewlineStyle,
-    RecoveryClass, RecoveryDraft, RecoveryRead, RecoveryStore, SaveReceipt, SaveRequest,
-    WritingError, WritingSnapshot, WritingStore, classify, read_source,
+    CreateOutcome, DocStatus, Document, DocumentId, Group, GroupId, GroupKind, LoadedDocument,
+    NewDocument, NewlineStyle, RecoveryClass, RecoveryDraft, RecoveryRead, RecoveryStore,
+    SaveReceipt, SaveRequest, WritingError, WritingSnapshot, WritingStore, classify, read_source,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,6 +74,38 @@ pub struct Scope {
 pub struct Outline {
     pub groups: Vec<Group>,
     pub documents: Vec<Document>,
+}
+
+/// 一次组织类改动;在后台线程对库执行。
+#[derive(Debug, Clone)]
+pub enum OrganiseOp {
+    CreateGroup(String, GroupKind),
+    RenameGroup(GroupId, String),
+    SetKind(GroupId, GroupKind),
+    DeleteGroup(GroupId),
+    MoveGroup(GroupId, usize),
+    Place(DocumentId, Option<GroupId>, Option<usize>),
+    SetStatus(DocumentId, DocStatus),
+    RenameDocument(DocumentId, String),
+    MoveFile(DocumentId, String),
+}
+
+pub fn organise(store: &WritingStore, op: OrganiseOp) -> Result<Outline, WritingError> {
+    match op {
+        OrganiseOp::CreateGroup(name, kind) => drop(store.create_group(&name, kind)?),
+        OrganiseOp::RenameGroup(id, name) => store.rename_group(&id, &name)?,
+        OrganiseOp::SetKind(id, kind) => store.set_group_kind(&id, kind)?,
+        OrganiseOp::DeleteGroup(id) => store.delete_group(&id)?,
+        OrganiseOp::MoveGroup(id, index) => store.move_group(&id, index)?,
+        OrganiseOp::Place(id, group, index) => store.place_document(&id, group.as_ref(), index)?,
+        OrganiseOp::SetStatus(id, status) => store.set_status(&id, status)?,
+        OrganiseOp::RenameDocument(id, title) => store.rename_document(&id, &title)?,
+        OrganiseOp::MoveFile(id, path) => drop(store.move_file(&id, &path)?),
+    }
+    Ok(Outline {
+        groups: store.groups()?,
+        documents: store.list()?,
+    })
 }
 
 #[derive(Debug, Clone)]
@@ -246,6 +278,51 @@ impl Workbench {
             current.document.status = found.status;
         }
         true
+    }
+
+    pub fn organiser(&self) -> Option<(Scope, Arc<WritingStore>)> {
+        Some((self.scope()?, self.store.clone()?))
+    }
+
+    /// 项目里还没有写作库时的第一个分组:顺带建库。
+    pub fn create_first_group(&mut self, name: &str, kind: GroupKind) -> Result<(), WritingError> {
+        self.ensure_store()?.create_group(name, kind)?;
+        self.refresh_documents()
+    }
+
+    /// 新建文稿并放进分组末尾;没给路径时按标题取一个没人用的文件名。
+    pub fn create_in(
+        &mut self,
+        title: &str,
+        path: Option<&str>,
+        group: Option<&GroupId>,
+    ) -> Result<(), WritingError> {
+        let path = match path {
+            Some(path) => path.to_owned(),
+            None => {
+                let root = self
+                    .project_root
+                    .clone()
+                    .ok_or_else(|| WritingError::NotFound("当前项目".into()))?;
+                super::sidebar::file_name_for(title, |name| {
+                    self.documents.iter().any(|d| d.relative_path == name)
+                        || root.join(name).symlink_metadata().is_ok()
+                })
+            }
+        };
+        let document = self.create(title, &path)?;
+        if let Some(group) = group {
+            let store = self.ensure_store()?;
+            store.place_document(&document.id, Some(group), None)?;
+            let outline = Outline {
+                groups: store.groups()?,
+                documents: store.list()?,
+            };
+            if let Some(scope) = self.scope() {
+                self.apply_outline(&scope, outline);
+            }
+        }
+        Ok(())
     }
 
     pub fn current(&self) -> Option<&OpenDocument> {
