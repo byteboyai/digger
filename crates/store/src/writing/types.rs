@@ -279,6 +279,17 @@ pub struct OutboxEntry {
     pub last_error: Option<String>,
 }
 
+/// 移动文件被拒绝的原因;拒绝时磁盘和库都不动。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoveBlock {
+    /// 还有正文没写进文件。
+    Unsynced,
+    /// 文件在本程序之外被改过或挪走。
+    ExternalChange,
+    /// 目标位置已经有文件,或属于另一篇文稿。
+    TargetExists,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WritingError {
     NotFound(String),
@@ -290,6 +301,7 @@ pub enum WritingError {
     UnsupportedSchema { found: u32, supported: u32 },
     Corrupt(String),
     Unavailable(String),
+    MoveBlocked(MoveBlock),
 }
 
 impl std::fmt::Display for WritingError {
@@ -311,6 +323,15 @@ impl std::fmt::Display for WritingError {
             ),
             Self::Corrupt(reason) => write!(f, "文稿库损坏: {reason}"),
             Self::Unavailable(reason) => write!(f, "文稿库不可用: {reason}"),
+            Self::MoveBlocked(MoveBlock::Unsynced) => {
+                f.write_str("正文还没有写入文件,请等同步完成后再移动")
+            }
+            Self::MoveBlocked(MoveBlock::ExternalChange) => {
+                f.write_str("文件在外部被改过,请先处理冲突再移动")
+            }
+            Self::MoveBlocked(MoveBlock::TargetExists) => {
+                f.write_str("目标位置已经有文件,不会覆盖")
+            }
         }
     }
 }

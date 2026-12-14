@@ -105,6 +105,38 @@ impl From<WritingError> for MirrorError {
     }
 }
 
+/// 逐级检查 `relative` 的父目录:每一级都必须是项目内的真实目录。`create` 时补建缺的层级,
+/// 否则遇到第一个不存在的层级就停(下面不可能有链接)。
+pub(super) fn walk_parent_dirs(
+    root: &ProjectRoot,
+    relative: &str,
+    create: bool,
+) -> Result<(), MirrorError> {
+    let Some(parent) = std::path::Path::new(relative).parent() else {
+        return Ok(());
+    };
+    let mut directory = root.canonical_path().to_owned();
+    for component in parent.components() {
+        directory.push(component.as_os_str());
+        match std::fs::symlink_metadata(&directory) {
+            Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {}
+            Ok(_) => {
+                return Err(MirrorError::InvalidPath(
+                    "镜像父目录包含链接或非常规目录".into(),
+                ));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                if !create {
+                    return Ok(());
+                }
+                std::fs::create_dir(&directory).map_err(|e| MirrorError::Io(e.to_string()))?
+            }
+            Err(error) => return Err(MirrorError::Io(error.to_string())),
+        }
+    }
+    Ok(())
+}
+
 /// 库内正文是 LF;镜像按来源风格恢复。BOM 只在文件头加一次。
 pub fn encode_mirror(text: &str, newline: NewlineStyle, bom: bool) -> Vec<u8> {
     let encoded = newline.encode(text);
@@ -158,26 +190,7 @@ pub fn write_mirror(
 
     // 新建文稿可能带子目录;目录本身必须先在项目根内创建,最终文件仍由
     // `ProjectRoot` 的 O_NOFOLLOW 路径检查打开。
-    if let Some(parent) = std::path::Path::new(&relative).parent()
-        && !parent.as_os_str().is_empty()
-    {
-        let mut directory = root.canonical_path().to_owned();
-        for component in parent.components() {
-            directory.push(component.as_os_str());
-            match std::fs::symlink_metadata(&directory) {
-                Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {}
-                Ok(_) => {
-                    return Err(MirrorError::InvalidPath(
-                        "镜像父目录包含链接或非常规目录".into(),
-                    ));
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                    std::fs::create_dir(&directory).map_err(|e| MirrorError::Io(e.to_string()))?
-                }
-                Err(error) => return Err(MirrorError::Io(error.to_string())),
-            }
-        }
-    }
+    walk_parent_dirs(root, &relative, true)?;
 
     let expected_revision = match root.open_file(&relative) {
         Ok(opened) => {

@@ -23,27 +23,27 @@ pub const PROJECT_DB_RELATIVE: &str = ".digger/project.db";
 
 #[derive(Debug)]
 pub struct WritingStore {
-    conn: Mutex<Connection>,
-    root: PathBuf,
+    pub(super) conn: Mutex<Connection>,
+    pub(super) root: PathBuf,
     store_id: StoreId,
     #[cfg(unix)]
     database_identity: (u64, u64),
 }
 
-fn now_ms() -> i64 {
+pub(super) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> Result<MutexGuard<'_, T>, WritingError> {
+pub(super) fn lock<T>(mutex: &Mutex<T>) -> Result<MutexGuard<'_, T>, WritingError> {
     mutex
         .lock()
         .map_err(|_| WritingError::Unavailable("文稿库锁已中毒".into()))
 }
 
-fn sql_error(error: rusqlite::Error) -> WritingError {
+pub(super) fn sql_error(error: rusqlite::Error) -> WritingError {
     WritingError::Unavailable(error.to_string())
 }
 
@@ -128,7 +128,7 @@ impl WritingStore {
         })
     }
 
-    fn verify_instance(&self) -> Result<(), WritingError> {
+    pub(super) fn verify_instance(&self) -> Result<(), WritingError> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;
@@ -491,6 +491,7 @@ impl WritingStore {
                 "SELECT id,document_id,revision,relative_path,expected_digest,target_digest,
                         state,attempts,last_error
                  FROM outbox AS candidate WHERE state IN ('pending','retry') AND attempts < 8
+                   AND NOT EXISTS (SELECT 1 FROM moves WHERE moves.document_id=candidate.document_id)
                    AND NOT EXISTS (SELECT 1 FROM outbox AS older WHERE older.document_id=candidate.document_id AND (older.state='blocked' OR (older.state='retry' AND older.attempts>=8)))
                  ORDER BY id LIMIT ?1",
             )
@@ -1352,7 +1353,10 @@ fn document_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Document> {
     })
 }
 
-fn document_by_id(conn: &Connection, id: &DocumentId) -> Result<Option<Document>, WritingError> {
+pub(super) fn document_by_id(
+    conn: &Connection,
+    id: &DocumentId,
+) -> Result<Option<Document>, WritingError> {
     conn.query_row(
         "SELECT id,title,relative_path,durable_revision,newline,bom,created_ms,updated_ms,group_id,position,status
          FROM documents WHERE id=?1",
@@ -1403,7 +1407,7 @@ fn insert_commit(
     Ok(conn.last_insert_rowid())
 }
 
-fn bump_project_revision(conn: &Connection) -> Result<(), WritingError> {
+pub(super) fn bump_project_revision(conn: &Connection) -> Result<(), WritingError> {
     conn.execute("UPDATE project_revision SET value=value+1 WHERE id=1", [])
         .map_err(sql_error)?;
     Ok(())

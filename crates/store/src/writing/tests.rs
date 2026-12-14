@@ -1398,3 +1398,201 @@ fn organising_something_that_does_not_exist_is_not_found() {
     }
     assert!(store.rename_document(&doc, "  ").is_err());
 }
+
+/// A document whose mirror is on disk and in sync.
+fn mirrored(store: &WritingStore, root: &std::path::Path, path: &str) -> DocumentId {
+    let id = added(store, path);
+    store.mirror_pending(root, 16).unwrap();
+    id
+}
+
+fn path_of(store: &WritingStore, id: &DocumentId) -> String {
+    store.load(id).unwrap().document.relative_path
+}
+
+fn read(root: &std::path::Path, path: &str) -> Option<String> {
+    std::fs::read_to_string(root.join(path)).ok()
+}
+
+fn save_text(store: &WritingStore, id: &DocumentId, text: &str, op: &str) {
+    let revision = store.load(id).unwrap().document.revision;
+    store
+        .save(SaveRequest {
+            document: id.clone(),
+            expected_revision: revision,
+            operation_id: op.into(),
+            snapshot: snapshot(text),
+            expected_file_digest: None,
+        })
+        .unwrap();
+}
+
+#[test]
+fn moving_a_document_moves_its_file_and_later_saves_follow() {
+    let dir = project();
+    let store = WritingStore::open(dir.path()).unwrap();
+    let id = mirrored(&store, dir.path(), "a.md");
+    let moved = store.move_file(&id, "drafts/2026/b.md").unwrap();
+    assert_eq!(moved.relative_path, "drafts/2026/b.md");
+    assert_eq!(read(dir.path(), "a.md"), None);
+    assert_eq!(read(dir.path(), "drafts/2026/b.md").as_deref(), Some("x"));
+    save_text(&store, &id, "after", "op-1");
+    store.mirror_pending(dir.path(), 16).unwrap();
+    assert_eq!(
+        read(dir.path(), "drafts/2026/b.md").as_deref(),
+        Some("after")
+    );
+    assert_eq!(read(dir.path(), "a.md"), None);
+}
+
+#[test]
+fn moving_never_overwrites_a_file_or_another_documents_path() {
+    let dir = project();
+    let store = WritingStore::open(dir.path()).unwrap();
+    let id = mirrored(&store, dir.path(), "a.md");
+    let _other = added(&store, "reserved.md");
+    std::fs::write(dir.path().join("taken.md"), "someone else").unwrap();
+    for target in ["taken.md", "reserved.md"] {
+        assert_eq!(
+            store.move_file(&id, target).unwrap_err(),
+            WritingError::MoveBlocked(MoveBlock::TargetExists),
+            "{target}"
+        );
+    }
+    assert_eq!(read(dir.path(), "a.md").as_deref(), Some("x"));
+    assert_eq!(
+        read(dir.path(), "taken.md").as_deref(),
+        Some("someone else")
+    );
+    assert_eq!(path_of(&store, &id), "a.md");
+}
+
+#[test]
+fn moving_requires_a_synced_and_unchanged_mirror() {
+    let dir = project();
+    let store = WritingStore::open(dir.path()).unwrap();
+    let pending = added(&store, "pending.md");
+    assert_eq!(
+        store.move_file(&pending, "p2.md").unwrap_err(),
+        WritingError::MoveBlocked(MoveBlock::Unsynced)
+    );
+    store.mirror_pending(dir.path(), 16).unwrap();
+    std::fs::write(dir.path().join("pending.md"), "edited outside").unwrap();
+    assert_eq!(
+        store.move_file(&pending, "p2.md").unwrap_err(),
+        WritingError::MoveBlocked(MoveBlock::ExternalChange)
+    );
+    // A conflict the mirror worker already recorded is reported as such, not as "not synced yet".
+    save_text(&store, &pending, "mine", "op-1");
+    store.mirror_pending(dir.path(), 16).unwrap();
+    assert_eq!(
+        store.move_file(&pending, "p2.md").unwrap_err(),
+        WritingError::MoveBlocked(MoveBlock::ExternalChange)
+    );
+    assert_eq!(
+        read(dir.path(), "pending.md").as_deref(),
+        Some("edited outside")
+    );
+    assert_eq!(read(dir.path(), "p2.md"), None);
+}
+
+#[test]
+fn a_file_already_moved_outside_is_adopted() {
+    let dir = project();
+    let store = WritingStore::open(dir.path()).unwrap();
+    let id = mirrored(&store, dir.path(), "a.md");
+    std::fs::rename(dir.path().join("a.md"), dir.path().join("b.md")).unwrap();
+    assert_eq!(store.move_file(&id, "b.md").unwrap().relative_path, "b.md");
+    assert_eq!(read(dir.path(), "b.md").as_deref(), Some("x"));
+}
+
+#[cfg(unix)]
+#[test]
+fn moving_refuses_paths_that_leave_the_project() {
+    let dir = project();
+    let outside = project();
+    let store = WritingStore::open(dir.path()).unwrap();
+    let id = mirrored(&store, dir.path(), "a.md");
+    std::os::unix::fs::symlink(outside.path(), dir.path().join("link")).unwrap();
+    for target in ["../x.md", "/tmp/x.md", ".digger/x.md", "link/x.md", ""] {
+        assert!(
+            matches!(
+                store.move_file(&id, target),
+                Err(WritingError::InvalidPath(_))
+            ),
+            "{target}"
+        );
+    }
+    assert_eq!(read(dir.path(), "a.md").as_deref(), Some("x"));
+    assert!(std::fs::read_dir(outside.path()).unwrap().next().is_none());
+}
+
+#[test]
+fn an_interrupted_move_ends_up_entirely_at_one_path() {
+    // journal only → stays put; two names → finishes; only the target → finishes
+    for (stage, expected) in [(0, "a.md"), (1, "b.md"), (2, "b.md")] {
+        let dir = project();
+        let store = WritingStore::open(dir.path()).unwrap();
+        let id = mirrored(&store, dir.path(), "a.md");
+        assert!(store.begin_move(&id, "b.md").unwrap().is_some());
+        match stage {
+            1 => std::fs::hard_link(dir.path().join("a.md"), dir.path().join("b.md")).unwrap(),
+            2 => std::fs::rename(dir.path().join("a.md"), dir.path().join("b.md")).unwrap(),
+            _ => {}
+        }
+        drop(store);
+        let store = WritingStore::open(dir.path()).unwrap();
+        assert!(store.recover_moves().unwrap().is_empty(), "stage {stage}");
+        assert_eq!(path_of(&store, &id), expected, "stage {stage}");
+        let gone = if expected == "a.md" { "b.md" } else { "a.md" };
+        assert_eq!(
+            read(dir.path(), expected).as_deref(),
+            Some("x"),
+            "stage {stage}"
+        );
+        assert_eq!(read(dir.path(), gone), None, "stage {stage}");
+        assert!(store.recover_moves().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn an_unclear_interrupted_move_keeps_both_files_and_says_so() {
+    let dir = project();
+    let store = WritingStore::open(dir.path()).unwrap();
+    let id = mirrored(&store, dir.path(), "a.md");
+    store.begin_move(&id, "b.md").unwrap();
+    std::fs::write(dir.path().join("b.md"), "a different file").unwrap();
+    let notes = store.recover_moves().unwrap();
+    assert_eq!(notes.len(), 1);
+    assert!(
+        notes[0].contains("a.md") && notes[0].contains("b.md"),
+        "{notes:?}"
+    );
+    assert_eq!(read(dir.path(), "a.md").as_deref(), Some("x"));
+    assert_eq!(
+        read(dir.path(), "b.md").as_deref(),
+        Some("a different file")
+    );
+    assert_eq!(path_of(&store, &id), "a.md");
+    // While unresolved, the mirror worker writes neither path.
+    save_text(&store, &id, "mine", "op-1");
+    store.mirror_pending(dir.path(), 16).unwrap();
+    assert_eq!(read(dir.path(), "a.md").as_deref(), Some("x"));
+}
+
+#[test]
+fn a_save_between_journal_and_finish_mirrors_to_the_new_path() {
+    let dir = project();
+    let store = WritingStore::open(dir.path()).unwrap();
+    let id = mirrored(&store, dir.path(), "a.md");
+    let pending = store.begin_move(&id, "b.md").unwrap().unwrap();
+    save_text(&store, &id, "typed during the move", "op-1");
+    store.perform_move(&pending).unwrap();
+    store.finish_move(&pending).unwrap();
+    store.mirror_pending(dir.path(), 16).unwrap();
+    assert_eq!(
+        read(dir.path(), "b.md").as_deref(),
+        Some("typed during the move")
+    );
+    assert_eq!(read(dir.path(), "a.md"), None);
+}
