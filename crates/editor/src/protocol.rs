@@ -62,6 +62,12 @@ pub enum EditorInbound {
     },
     /// 仅 harness:页面自带语料,请 Rust 当作新文档载入。
     Load { text: String },
+    /// 页面请求保存(正文里的 ⌘S):宿主走与顶栏按钮相同的保存路径,含 flush 屏障。
+    SaveRequest {},
+    /// 页面请求切换源码 / 预览。偏好归宿主所有,页面只表达意图。
+    ToggleSource {},
+    /// 页面请求开关标题大纲。偏好归宿主所有。
+    ToggleOutline {},
     /// 页面已把 sent/queued 全部交给 Rust 并确认排空,可以截取保存快照。
     Flushed {
         request_id: u64,
@@ -184,6 +190,11 @@ pub enum EditorOutbound {
     },
     InputLock {
         locked: bool,
+    },
+    /// 视图偏好(宿主持有,页面只读):`open` 之后与偏好变化时下发。
+    View {
+        source: bool,
+        outline: bool,
     },
     /// Agent 补丁:改动 + 结果版本与块。
     Update {

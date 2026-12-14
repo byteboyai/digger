@@ -199,6 +199,23 @@ function makeConflictBanner(actions: {
   };
 }
 
+/**
+ * Shortcuts that must work wherever focus sits inside the editor, including the find panel:
+ * these are DOM listeners on the editor root rather than keymap entries, which only see the content element.
+ */
+function bindHostShortcuts(view: EditorView, post: (o: unknown) => void) {
+  view.dom.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented) return;
+    const mod = event.metaKey || event.ctrlKey;
+    if (!mod || event.altKey || event.shiftKey) return;
+    if (event.key.toLowerCase() === "s") {
+      // ⌘S in the text is the host's save: same path as the toolbar button, flush barrier included.
+      event.preventDefault();
+      post({ t: "save_request" });
+    }
+  });
+}
+
 export function createCm(post: (o: unknown) => void = () => {}): Engine {
   let view: EditorView;
   const conflictBanner = makeConflictBanner({
@@ -281,6 +298,7 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
         }),
       });
       // not inside an update (this is called from the update listener): rebuild the live preview right after it
+      bindHostShortcuts(view, post);
       let wasComposing = false;
       view.contentDOM.addEventListener("compositionstart", () => { wasComposing = true; eventLog("compositionstart"); });
       view.contentDOM.addEventListener("compositionend", () => { wasComposing = false; eventLog("compositionend"); setTimeout(() => sync.compositionEnded(), 0); });

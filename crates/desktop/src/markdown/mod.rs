@@ -28,6 +28,8 @@ use digger_store::writing::{LoadedDocument, WritingSnapshot};
 use iced::{Element, Task, window};
 use workbench::{SaveOutcome, Status as WorkbenchStatus, Workbench, WritingIdentity};
 
+use crate::settings::writing_view::{self, ViewPrefs};
+
 /// 面板顶栏高度:wry 子视图永远画在 iced 内容之上(ADR-001 §3),所以 webview 矩形要让出这一条。
 pub const BAR_HEIGHT: f64 = 84.0;
 
@@ -83,6 +85,10 @@ pub enum Message {
     OpenDocument(digger_store::writing::DocumentId),
     /// 显式保存(Cmd/Ctrl-S 与顶栏按钮同一条路径)。
     Save,
+    /// 顶栏 / 页面:切换源码与预览。
+    ToggleSource,
+    /// 顶栏 / 页面:开关标题大纲。
+    ToggleOutline,
     /// 恢复草稿:显式接受为一次 Recovery Change。
     AcceptRecovery,
     /// 落后/冲突草稿另存为副本,不覆盖 Official State。
@@ -179,6 +185,10 @@ pub struct MarkdownPanel {
     recovery_timer_armed: bool,
     pending_flush: Option<u64>,
     next_flush_request: u64,
+    /// 源码 / 预览与大纲:全局偏好,宿主是唯一权威。
+    view_prefs: ViewPrefs,
+    /// 偏好落盘位置;`None` 时只保留在内存里(测试 / 未初始化)。
+    view_prefs_path: Option<PathBuf>,
     tx: tokio::sync::mpsc::UnboundedSender<Message>,
     rx: Option<tokio::sync::mpsc::UnboundedReceiver<Message>>,
 }
@@ -272,6 +282,8 @@ impl MarkdownPanel {
             recovery_timer_armed: false,
             pending_flush: None,
             next_flush_request: 1,
+            view_prefs: ViewPrefs::default(),
+            view_prefs_path: None,
             tx,
             rx: Some(rx),
         }
@@ -1124,6 +1136,13 @@ impl MarkdownPanel {
                             self.recovery_pending_write = true;
                         }
                         let reply = self.push(&out);
+                        // `open` 之后紧跟视图偏好:页面重建后也回到同样的状态。
+                        let reply = if matches!(out, EditorOutbound::Open { .. }) {
+                            let view = self.view_message();
+                            reply.chain(self.push(&view))
+                        } else {
+                            reply
+                        };
                         if edited {
                             Task::batch([reply, self.schedule_recovery()])
                         } else {
@@ -1136,6 +1155,9 @@ impl MarkdownPanel {
                         error,
                     } => self.on_flushed(request_id, version, error),
                     Handled::Report(report) => self.report(report),
+                    Handled::SaveRequested => self.update(Message::Save),
+                    Handled::ToggleSource => self.update(Message::ToggleSource),
+                    Handled::ToggleOutline => self.update(Message::ToggleOutline),
                 }
             }
             Message::Built(generation, result) => {
@@ -1213,6 +1235,20 @@ impl MarkdownPanel {
                 self.complete_transition()
             }
             Message::Save => self.save_current(),
+            Message::ToggleSource => {
+                let prefs = ViewPrefs {
+                    source: !self.view_prefs.source,
+                    ..self.view_prefs
+                };
+                self.set_view_prefs(prefs)
+            }
+            Message::ToggleOutline => {
+                let prefs = ViewPrefs {
+                    outline: !self.view_prefs.outline,
+                    ..self.view_prefs
+                };
+                self.set_view_prefs(prefs)
+            }
             Message::RecoveryTick => {
                 self.recovery_timer_armed = false;
                 if self
@@ -1561,6 +1597,46 @@ impl MarkdownPanel {
             return Task::none();
         }
         self.start_build_with(id, web)
+    }
+
+    /// 当前视图偏好(顶栏 / 测试读)。
+    pub fn view_prefs(&self) -> ViewPrefs {
+        self.view_prefs
+    }
+
+    /// 启动时读取全局视图偏好。失败只回到默认值并留下可见提示,不阻断编辑。
+    pub fn load_view_prefs(&mut self, path: PathBuf) {
+        self.view_prefs = match writing_view::load_from(&path) {
+            Ok(Some(prefs)) => prefs,
+            Ok(None) => ViewPrefs::default(),
+            Err(error) => {
+                self.last_error = Some(format!("写作台视图偏好无法读取，已用默认设置：{error}"));
+                ViewPrefs::default()
+            }
+        };
+        self.view_prefs_path = Some(path);
+    }
+
+    fn view_message(&self) -> EditorOutbound {
+        EditorOutbound::View {
+            source: self.view_prefs.source,
+            outline: self.view_prefs.outline,
+        }
+    }
+
+    /// 翻转偏好:先尽力落盘,页面就绪时再把权威状态推给它。不产生任何编辑。
+    fn set_view_prefs(&mut self, prefs: ViewPrefs) -> Task<Message> {
+        self.view_prefs = prefs;
+        if let Some(path) = self.view_prefs_path.clone()
+            && let Err(error) = writing_view::save_to(&path, prefs)
+        {
+            self.last_error = Some(format!("视图偏好无法保存，本次仍然生效：{error}"));
+        }
+        if self.ready || self.is_selftest() {
+            let message = self.view_message();
+            return self.push(&message);
+        }
+        Task::none()
     }
 
     pub fn sync_theme(&self) -> Task<Message> {

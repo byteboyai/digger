@@ -45,6 +45,12 @@ pub enum Handled {
     },
     /// 自检上报,宿主打印并据此退出。
     Report(Report),
+    /// 正文里按了 ⌘S:宿主走 `Message::Save`(与顶栏按钮同一路径)。
+    SaveRequested,
+    /// 页面请求切换源码 / 预览。
+    ToggleSource,
+    /// 页面请求开关大纲。
+    ToggleOutline,
 }
 
 /// 宿主(iced 栏的按钮)驱动的 Agent 替身:不经过页面,页面也不能触发它(ADR-013 §5)。
@@ -298,6 +304,10 @@ impl Bridge {
                 version,
                 error,
             },
+            // 视图意图:不改文档,也不扩大写权限,只让宿主走既有路径。
+            EditorInbound::SaveRequest {} => Handled::SaveRequested,
+            EditorInbound::ToggleSource {} => Handled::ToggleSource,
+            EditorInbound::ToggleOutline {} => Handled::ToggleOutline,
             EditorInbound::Snapshot { request_id } => {
                 let fp = fingerprint(raw);
                 match self.gate(request_id, fp) {
@@ -656,6 +666,37 @@ mod tests {
     }
 
     #[test]
+    fn view_intents_are_answered_without_touching_the_document() {
+        let mut b = normal();
+        let (text, version) = (b.doc().text.clone(), b.doc().version);
+        assert_eq!(
+            b.handle(&msg(json!({"t": "save_request"}))),
+            Handled::SaveRequested
+        );
+        assert_eq!(
+            b.handle(&msg(json!({"t": "toggle_source"}))),
+            Handled::ToggleSource
+        );
+        assert_eq!(
+            b.handle(&msg(json!({"t": "toggle_outline"}))),
+            Handled::ToggleOutline
+        );
+        assert_eq!((b.doc().text.clone(), b.doc().version), (text, version));
+        // 与其他上行消息一样校验 nonce
+        assert_eq!(
+            reason(
+                b.handle(&json!({"n": "other", "t": "save_request"}).to_string())
+            ),
+            "bad nonce"
+        );
+        // 它们不是自检专用消息
+        assert!(matches!(
+            b.handle(&msg(json!({"t": "save_request"}))),
+            Handled::SaveRequested
+        ));
+    }
+
+    #[test]
     fn an_incompatible_protocol_stops_the_handshake() {
         let mut b = normal();
         match reply(b.handle(&msg(json!({"t": "ready", "protocol": 1})))) {
@@ -694,6 +735,15 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&r).unwrap(),
             json!({"t": "agent_error", "reason": "r", "stale": true})
+        );
+        let view = EditorOutbound::View {
+            source: true,
+            outline: false,
+        }
+        .to_json();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&view).unwrap(),
+            json!({"t": "view", "source": true, "outline": false})
         );
     }
 }

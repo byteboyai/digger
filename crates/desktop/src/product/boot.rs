@@ -18,6 +18,8 @@ pub fn boot() -> (ProductShell, Task<Msg>) {
     // 用户上次选的主题(缺失 → 保持上面的默认值;损坏 → 回退并显示提示)。
     shell.settings.load_theme();
     shell.settings.load_language();
+    // 写作台的源码 / 预览与大纲偏好也是全局的,和主题 / 语言同一处读盘。
+    shell.markdown.load_view_prefs(paths::writing_view_path());
     let size = default_window_size_for_boot();
     // 用量面板要 iced 运行时句柄在后台取数:`boot` 在 iced 运行时内执行,这里补挂。
     attach_all_handles(&mut shell);

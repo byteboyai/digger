@@ -97,6 +97,8 @@ export interface SyncOptions {
   getText?: () => string;
   /** called whenever the recovery state changes (the page uses it to show the conflict banner) */
   onState?: (state: SyncState) => void;
+  /** 宿主的视图偏好(源码 / 预览、大纲);宿主是唯一权威,页面只应用 */
+  onView?: (source: boolean, outline: boolean) => void;
   /** self-test only: compute the full-text FNV locally when Rust intentionally omits it */
   computeHash?: boolean;
   /** bounded wait for an edit / snapshot reply */
@@ -127,7 +129,8 @@ export type OutMsg =
   | { t: "reject"; request_id?: number; code: SyncErrorCode; reason: string }
   | { t: "agent_error"; reason: string }
   | { t: "flush"; request_id: number; freeze?: boolean }
-  | { t: "input_lock"; locked: boolean };
+  | { t: "input_lock"; locked: boolean }
+  | { t: "view"; source: boolean; outline: boolean };
 
 /** Validate the untrusted native boundary before touching sync state or CodeMirror. */
 export function decodeOutbound(value: unknown): OutMsg {
@@ -138,6 +141,10 @@ export function decodeOutbound(value: unknown): OutMsg {
   const m = value;
   if (m.request_id !== undefined && !uint(m.request_id)) return bad();
   if (m.t === "input_lock") { if (typeof m.locked !== "boolean") return bad(); return m as unknown as OutMsg; }
+  if (m.t === "view") {
+    if (typeof m.source !== "boolean" || typeof m.outline !== "boolean") return bad();
+    return m as unknown as OutMsg;
+  }
   if (m.t === "flush") {
     if (!uint(m.request_id) || (m.freeze !== undefined && typeof m.freeze !== "boolean")) return bad();
     return m as unknown as OutMsg;
@@ -520,7 +527,7 @@ export class RustSync {
     // Identity filtering precedes payload validation: a malformed replay cannot spend the
     // recovery budget of the newer request. It never reaches state mutation.
     const isFlush =
-      typeof value === "object" && value !== null && ["flush", "input_lock"].includes(String((value as { t?: unknown }).t));
+      typeof value === "object" && value !== null && ["flush", "input_lock", "view"].includes(String((value as { t?: unknown }).t));
     if (!isFlush && typeof value === "object" && value !== null && "request_id" in value) {
       const id = value.request_id;
       const expected = this.state === "sending" ? this.sentRequest : this.snapshotRequest;
@@ -533,6 +540,7 @@ export class RustSync {
   private receiveValidated(m: OutMsg) {
     if (this.state === "closed" || this.state === "failed") return;
     if (m.t === "input_lock") { if (!m.locked) this.flushWaiters.clear(); this.opts.onInputLock?.(m.locked); return; }
+    if (m.t === "view") { this.opts.onView?.(m.source, m.outline); return; }
     if (m.t === "flush") {
       this.requestFlush(m.request_id, m.freeze);
       return;

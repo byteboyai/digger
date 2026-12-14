@@ -607,8 +607,43 @@ test("cancelling a transition flush cannot freeze the page after a late IME end"
   assert.equal(posts.filter(p => p.t === "flushed" && p.request_id === 92).length, 0);
 });
 
-test("unsolicited wire rejections do not mutate an idle ready session", () => {
-  const { sync, posts } = harness();
+test("a host view message is applied without touching text, state or version", () => {
+  const views = [];
+  const { sync, posts } = harness({ onView: (source, outline) => views.push([source, outline]) });
+  openText(sync, "abcd", 4);
+  const before = { state: sync.state, version: sync.version, len16: sync.len16, blocks: sync.blocks };
+  sync.receive({ t: "view", source: true, outline: false });
+  assert.deepEqual(views, [[true, false]]);
+  sync.receive({ t: "view", source: false, outline: true });
+  assert.deepEqual(views, [[true, false], [false, true]]);
+  assert.deepEqual(
+    { state: sync.state, version: sync.version, len16: sync.len16, blocks: sync.blocks },
+    before,
+    "a view preference is not an edit",
+  );
+  assert.equal(posts.length, 0, "the page must not answer a view message");
+});
+
+test("a malformed view message takes the existing invalid-reply path", async () => {
+  for (const bad of [
+    { t: "view", source: 1, outline: false },
+    { t: "view", source: true },
+    { t: "view", source: true, outline: "no" },
+  ]) {
+    const { sync, posts } = harness();
+    openText(sync);
+    sync.local(insert("abcd", 4, 4, "x"));
+    const waiting = sync.settled();
+    sync.receive(bad);
+    assert.equal(sync.state, "recovering");
+    assert.equal(posts.at(-1).t, "snapshot");
+    assert.equal(sync.draftText(), "local draft");
+    void waiting.catch(() => {});
+    sync.close();
+  }
+});
+
+test("unsolicited wire rejections do not mutate an idle ready session", () => {  const { sync, posts } = harness();
   openText(sync, "unchanged", 7);
   const blocks = sync.blocks;
   for (const code of ["stale_base", "bad_position", "malformed_changes", "unauthorized"]) {

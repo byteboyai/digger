@@ -14,6 +14,7 @@ pub mod language;
 pub(crate) mod presentation;
 pub mod theme;
 pub mod window;
+pub mod writing_view;
 
 use bytehost_git_accounts::{
     AccountSnapshot, Admission, CommitOutcome, ConnectedAccount, GitAccountError, GitProvider,

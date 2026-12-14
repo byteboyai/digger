@@ -1,4 +1,5 @@
 use super::*;
+use crate::settings::writing_view::ViewPrefs;
 use digger_editor::bridge::Mode;
 use serde_json::json;
 
@@ -1175,8 +1176,119 @@ fn an_expired_external_confirmation_keeps_the_dirty_buffer_and_allows_a_fresh_co
 }
 
 #[test]
-fn ordinary_unbound_sessions_never_create_a_page_or_accept_unowned_input() {
-    let mut panel = MarkdownPanel::with_mode(Mode::Normal);
+fn the_source_preference_toggles_and_persists_for_the_next_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config/writing_view.json");
+    let mut panel = live_panel();
+    panel.load_view_prefs(path.clone());
+    assert_eq!(panel.view_prefs(), ViewPrefs::default());
+    let _ = panel.update(Message::ToggleSource);
+    assert!(panel.view_prefs().source);
+    assert!(!panel.view_prefs().outline);
+    let _ = panel.update(Message::ToggleOutline);
+    assert!(panel.view_prefs().source && panel.view_prefs().outline);
+    // 切回预览只改这一项
+    let _ = panel.update(Message::ToggleSource);
+    assert!(!panel.view_prefs().source && panel.view_prefs().outline);
+
+    let mut reopened = live_panel();
+    reopened.load_view_prefs(path);
+    assert!(!reopened.view_prefs().source && reopened.view_prefs().outline);
+    assert!(reopened.last_error.is_none());
+}
+
+#[test]
+fn an_unwritable_preference_path_still_toggles_and_reports_the_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let blocked = dir.path().join("blocked");
+    // 偏好“文件”其实是一个目录:写不进去,但切换仍须生效。
+    std::fs::create_dir_all(&blocked).unwrap();
+    let mut panel = live_panel();
+    panel.load_view_prefs(blocked);
+    let version = panel.bridge.doc().version;
+    let _ = panel.update(Message::ToggleSource);
+    assert!(panel.view_prefs().source, "不可写也要能切换");
+    assert!(
+        panel.last_error.is_some(),
+        "失败必须可见,而不是静默丢掉偏好"
+    );
+    assert_eq!(panel.bridge.doc().version, version);
+}
+
+#[test]
+fn a_corrupt_preference_file_falls_back_to_the_defaults_with_a_notice() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("writing_view.json");
+    std::fs::write(&path, "{").unwrap();
+    let mut panel = live_panel();
+    panel.load_view_prefs(path);
+    assert_eq!(panel.view_prefs(), ViewPrefs::default());
+    assert!(panel.last_error.is_some());
+}
+
+#[test]
+fn save_request_from_the_page_runs_the_same_save_path_as_the_button() {
+    let (dir, mut panel, a, _b) = writing_pair();
+    panel.ready = true;
+    panel.creation = CreationState::Ready {
+        generation: panel.generation(),
+    };
+    panel.test_edit_text("typed in the page");
+    assert!(panel.pending_flush.is_none());
+    let g = panel.generation();
+    let raw = page(&panel, json!({"t": "save_request"}));
+    let _ = panel.update(Message::Page(g, raw));
+    assert!(
+        panel.pending_flush.is_some(),
+        "正文里的 ⌘S 必须先经过页面 flush 屏障"
+    );
+    let task = panel.update(panel.test_flush_reply());
+    run_task(&mut panel, task);
+    assert!(matches!(panel.workbench.status(), WorkbenchStatus::Saved));
+    let store = digger_store::writing::WritingStore::open(dir.path()).unwrap();
+    assert_eq!(
+        store.load(&a).unwrap().snapshot.text,
+        "typed in the page"
+    );
+}
+
+#[test]
+fn the_page_toggle_intents_flip_the_prefs_without_editing_the_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut panel = live_panel();
+    panel.load_view_prefs(dir.path().join("writing_view.json"));
+    panel.ready = true;
+    panel.creation = CreationState::Ready {
+        generation: panel.generation(),
+    };
+    let g = panel.generation();
+    let version = panel.bridge.doc().version;
+    let text = panel.bridge.doc().text.clone();
+    for (message, source, outline) in [
+        (json!({"t": "toggle_source"}), true, false),
+        (json!({"t": "toggle_outline"}), true, true),
+        (json!({"t": "toggle_source"}), false, true),
+    ] {
+        let _ = panel.update(Message::Page(g, page(&panel, message)));
+        assert_eq!(
+            (panel.view_prefs().source, panel.view_prefs().outline),
+            (source, outline)
+        );
+    }
+    assert_eq!(panel.bridge.doc().version, version);
+    assert_eq!(panel.bridge.doc().text, text);
+    assert!(!panel.workbench.current().is_some_and(|doc| doc.dirty));
+    assert_eq!(
+        crate::settings::writing_view::load_from(&dir.path().join("writing_view.json")),
+        Ok(Some(ViewPrefs {
+            source: false,
+            outline: true
+        }))
+    );
+}
+
+#[test]
+fn ordinary_unbound_sessions_never_create_a_page_or_accept_unowned_input() {    let mut panel = MarkdownPanel::with_mode(Mode::Normal);
     panel.allow_unbound_editor = false;
     let _ = panel.sync_native(window::Id::unique(), true, rect(), 0.);
     assert!(matches!(panel.creation, CreationState::Idle));

@@ -8,6 +8,11 @@ pub fn ui_scale_path() -> std::path::PathBuf {
     config_dir().join("ui_scale.json")
 }
 
+/// 写作台的视图偏好(源码 / 预览、标题大纲);全局一份,与主题 / 语言并列。
+pub fn writing_view_path() -> std::path::PathBuf {
+    config_dir().join("writing_view.json")
+}
+
 pub use digger_paths::{
     PROJECT_TABS_FILE, PROJECTS_DB_FILE, bytehost_root, color_theme_path, config_dir,
     ensure_data_root, shell_path, state_dir, usage_db_path, usage_ledger_path,
