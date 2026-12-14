@@ -1,5 +1,6 @@
 // The heading outline for the open document: entries come from the block list Rust already owns
 // (no full-text scan on every keystroke), and the text is the heading with inline Markdown removed.
+import { GFM, parser } from "@lezer/markdown";
 import type { RBlock } from "./rust-sync.js";
 
 export interface OutlineEntry {
@@ -12,31 +13,40 @@ export interface OutlineEntry {
 
 export const UNTITLED = "（无标题）";
 
-/** Code spans and emphasis runs, stripped so the outline reads like a table of contents. */
-const CODE = /`+([^`]*)`+/g;
-const EMPHASIS = /(\*\*\*|\*\*|\*|___|__|_)([^\n]+?)\1/g;
+/** The same dialect the editor highlights with (GFM adds strikethrough). */
+const inline = parser.configure(GFM);
+/** Syntax that a rendered heading does not show. */
+const HIDDEN = new Set(["HeaderMark", "EmphasisMark", "StrikethroughMark", "CodeMark"]);
 
+/**
+ * The heading as a reader sees it. A real Markdown parse decides what is syntax: `2 * 3`, the inside of a code
+ * span and `snake_case` stay as typed. The title is parsed as heading content so `1.` or `-` never start a list.
+ */
 function stripInline(source: string): string {
-  return source
-    // images first: `![alt](url)` keeps the alt text, `[text](url)` keeps the text
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^\]]*)\]\[[^\]]*\]/g, "$1")
-    .replace(CODE, "$1")
-    .replace(
-      EMPHASIS,
-      (whole: string, mark: string, body: string, offset: number, all: string) => {
-        // CommonMark: `_` inside a word is not emphasis (`snake_case` stays as typed).
-        if (mark.includes("_")) {
-          const before = offset > 0 ? all[offset - 1] : "";
-          const after = all[offset + whole.length] ?? "";
-          if (/\w/.test(before) || /\w/.test(after)) return whole;
-        }
-        return body;
-      },
-    )
-    .replace(/\s+/g, " ")
-    .trim();
+  const text = `# ${source}`;
+  const cuts: { from: number; to: number }[] = [];
+  const cut = (from: number, to: number) => { cuts.push({ from, to }); };
+  inline.parse(text).iterate({
+    enter(node) {
+      if (HIDDEN.has(node.name)) return cut(node.from, node.to);
+      if (node.name === "Escape") return cut(node.from, node.from + 1);
+      if (node.name === "Link" || node.name === "Image") {
+        const marks = node.node.getChildren("LinkMark");
+        // Without a destination or a label `[text]` is ordinary text.
+        const target = node.node.getChild("URL") ?? node.node.getChild("LinkLabel");
+        if (!target || marks.length < 2) return;
+        cut(node.from, marks[0].to);
+        cut(marks[1].from, node.to);
+      }
+    },
+  });
+  let out = "";
+  let at = 0;
+  for (const { from, to } of cuts.sort((a, b) => a.from - b.from)) {
+    if (from > at) out += text.slice(at, from);
+    at = Math.max(at, to);
+  }
+  return (out + text.slice(at)).replace(/\s+/g, " ").trim();
 }
 
 /** One heading's display text: inline markers removed, empty headings named. */

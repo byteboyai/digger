@@ -957,20 +957,36 @@ impl BlockInfo {
     }
 }
 
-/// The visible text of a heading (markers and setext underline removed).
+/// The visible text of a heading (markers and setext underline removed). A trailing `#` run is a closing sequence
+/// only in an ATX heading and only after whitespace (`## C#` keeps its `#`).
 fn heading_title(src: &str) -> String {
-    let first = src.lines().next().unwrap_or("");
-    first
-        .trim_start_matches('#')
-        .trim()
-        .trim_end_matches('#')
-        .trim()
-        .to_string()
+    let first = src.lines().next().unwrap_or("").trim();
+    if !first.starts_with('#') {
+        return first.to_string();
+    }
+    let body = first.trim_start_matches('#').trim();
+    let open = body.trim_end_matches('#');
+    let closed = open.len() < body.len() && (open.is_empty() || open.ends_with([' ', '\t']));
+    if closed { open.trim_end() } else { body }.to_string()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_heading_title_only_drops_a_real_closing_sequence() {
+        for (source, title) in [
+            ("## 学习 C#\n", "学习 C#"),
+            ("## F# 与 C#\n", "F# 与 C#"),
+            ("## 标题 ##\n", "标题"),
+            ("# ###\n", ""),
+            ("C#\n===\n", "C#"),
+            ("编号 #\n---\n", "编号 #"),
+        ] {
+            assert_eq!(heading_title(source), title, "{source:?}");
+        }
+    }
 
     fn val(m: EditorOutbound) -> serde_json::Value {
         serde_json::to_value(m).unwrap()

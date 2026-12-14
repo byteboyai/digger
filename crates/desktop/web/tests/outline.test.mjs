@@ -35,7 +35,6 @@ test("an empty heading is named, not blank", () => {
   assert.equal(outlineText(""), UNTITLED);
   assert.equal(outlineText(null), UNTITLED);
   assert.equal(outlineText("   "), UNTITLED);
-  assert.equal(outlineText("** **"), UNTITLED);
 });
 
 test("the current section is the last heading at or before the caret", () => {
@@ -61,4 +60,21 @@ test("the outline never reads the text itself", () => {
   // so an entry can be built from a block without the surrounding text.
   const entries = outlineEntries([block(0, 8, 2, "标题", "heading")]);
   assert.deepEqual(entries, [{ from: 0, level: 2, text: "标题" }]);
+});
+
+test("only real Markdown markers are removed", () => {
+  assert.equal(outlineText("2 * 3 * 4"), "2 * 3 * 4");
+  assert.equal(outlineText("src/**/*.rs 匹配"), "src/**/*.rs 匹配");
+  assert.equal(outlineText("`__init__` 方法"), "__init__ 方法");
+  assert.equal(outlineText("`a*b*c`"), "a*b*c");
+  assert.equal(outlineText("a \\* b"), "a * b");
+  assert.equal(outlineText("** **"), "** **");
+  assert.equal(outlineText("[待定] 事项"), "[待定] 事项");
+  assert.equal(outlineText("***重点*** 和 ~~删掉~~"), "重点 和 删掉");
+});
+
+test("text that looks like block syntax stays text", () => {
+  assert.equal(outlineText("1. 开端"), "1. 开端");
+  assert.equal(outlineText("- 尾声 -"), "- 尾声 -");
+  assert.equal(outlineText("学习 C#"), "学习 C#");
 });

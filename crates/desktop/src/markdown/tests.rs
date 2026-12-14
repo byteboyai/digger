@@ -1194,7 +1194,7 @@ fn the_source_preference_toggles_and_persists_for_the_next_session() {
     let mut reopened = live_panel();
     reopened.load_view_prefs(path);
     assert!(!reopened.view_prefs().source && reopened.view_prefs().outline);
-    assert!(reopened.last_error.is_none());
+    assert!(reopened.view_notice.is_none());
 }
 
 #[test]
@@ -1209,7 +1209,7 @@ fn an_unwritable_preference_path_still_toggles_and_reports_the_error() {
     let _ = panel.update(Message::ToggleSource);
     assert!(panel.view_prefs().source, "不可写也要能切换");
     assert!(
-        panel.last_error.is_some(),
+        panel.view_notice.is_some(),
         "失败必须可见,而不是静默丢掉偏好"
     );
     assert_eq!(panel.bridge.doc().version, version);
@@ -1223,7 +1223,15 @@ fn a_corrupt_preference_file_falls_back_to_the_defaults_with_a_notice() {
     let mut panel = live_panel();
     panel.load_view_prefs(path);
     assert_eq!(panel.view_prefs(), ViewPrefs::default());
-    assert!(panel.last_error.is_some());
+    assert!(panel.view_notice.is_some());
+    // 启动时紧接着载入项目:提示不能被项目载入清掉。
+    let project = tempfile::tempdir().unwrap();
+    panel.set_project(Some(project.path().to_path_buf()));
+    panel.settle_load_for_test();
+    assert!(panel.view_notice.is_some());
+    // 之后成功写入一次,坏文件已被替换,提示撤掉。
+    let _ = panel.update(Message::ToggleOutline);
+    assert!(panel.view_notice.is_none());
 }
 
 #[test]

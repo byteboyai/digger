@@ -17,6 +17,7 @@ import {
 import type { Engine, RustApi } from "./engine";
 import { RustSync, fnv, type SyncState } from "./rust-sync";
 import { currentEntry, outlineEntries } from "./outline";
+import { DeferredSwitch } from "./view-switch";
 import { Footnote } from "./footnote";
 
 class ImageWidget extends WidgetType {
@@ -294,8 +295,8 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
   let eventLog: (line: string) => void = () => {};
   /** 视图偏好(源码 / 预览、大纲)。宿主是唯一权威:页面只在收到 `view` 时改变它。 */
   let viewState: { source: boolean; outline: boolean } = { source: false, outline: false };
-  /** 组字中收到的源码切换先挂起,`compositionend` 之后再生效,不打断组字。 */
-  let pendingSource: boolean | null = null;
+  /** 组字中收到的源码切换先挂起,组字结束后再生效,不打断组字。 */
+  const sourceSwitch = new DeferredSwitch((source) => setSourceMode(source), () => view.compositionStarted);
   /** 大纲栏(页面内右侧):数据只来自 `sync.blocks`,不做全文扫描。 */
   let outlineNav: HTMLElement | null = null;
   const outlineElement = (): HTMLElement => {
@@ -365,12 +366,7 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
     const sourceChanged = source !== viewState.source;
     viewState = { source, outline };
     setOutlineVisible(outline);
-    if (!sourceChanged) return;
-    if (view.composing) {
-      pendingSource = source;
-      return;
-    }
-    setSourceMode(source);
+    if (sourceChanged) sourceSwitch.request(source);
   };
   const rust: RustApi = {
     start(engine) { sync.start(engine); },
@@ -451,6 +447,13 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
       field.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
       return true;
     },
+    composeStart(text) {
+      view.focus();
+      view.contentDOM.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      document.execCommand("insertText", false, text);
+    },
+    composeEnd() { view.contentDOM.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true })); },
+    compositionOpen: () => view.compositionStarted,
     detach() { sync.close("editor detached"); sync.active = false; rustTops = () => null; view.dispatch({ effects: refresh.of(null) }); },
   };
   const blocks = (s: EditorState) => {
@@ -504,15 +507,12 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
       view.contentDOM.addEventListener("compositionend", () => {
         wasComposing = false; eventLog("compositionend");
         setTimeout(() => {
-          // A source switch asked for mid-composition waits for the composition to end (no lost characters).
-          const pending = pendingSource;
-          pendingSource = null;
-          if (pending !== null) setSourceMode(pending);
+          sourceSwitch.compositionEnded();
           sync.compositionEnded();
         }, 0);
       });
       // composition that stops without a compositionend event = something interrupted it
-      setInterval(() => { if (wasComposing && !view.composing) { wasComposing = false; eventLog("COMPOSITION INTERRUPTED (view stopped composing without compositionend)"); } }, 100);
+      setInterval(() => { if (wasComposing && !view.compositionStarted) { wasComposing = false; eventLog("COMPOSITION INTERRUPTED (view stopped composing without compositionend)"); sourceSwitch.compositionEnded(); } }, 100);
       sync = new RustSync(
         post,
         () => queueMicrotask(() => { view.dispatch({ effects: refresh.of(null) }); renderOutline(); }),

@@ -41,6 +41,17 @@
 
 另外覆盖的自动化检查：`bridge::view_intents_are_answered_without_touching_the_document`（三个新上行消息、nonce 校验、不改版本）、`writing_view::*`（缺文件 / 往返 / 损坏）、`rust-sync` 的 `view` 回包（不改状态与版本、字段不合法走现有非法回包路径）、harness `T30` 里“查找框内按 ⌘/、⌥⌘F、Esc”（快捷键在面板焦点下同样生效；⌥⌘F 按物理键位匹配，因为 macOS 在按住 Option 时会把 `key` 报成组合字符 `ƒ`）。
 
+### 审核后的修复（2026-12-14）
+
+| 问题 | 修复 | 检查 |
+|---|---|---|
+| 大纲清理行内标记时改错文字（`2 * 3 * 4`、代码段里的 `__init__`、`**/*.rs`） | 改用编辑器同一套 Markdown 解析器判断哪些是语法 | `outline.test.mjs` 新增两项 |
+| `## 学习 C#` 的标题丢掉 `#` | 只有前面带空白的结尾 `#` 串才算闭合序列 | `doc::tests::a_heading_title_only_drops_a_real_closing_sequence` |
+| 偏好读取失败提示在载入项目时被清掉 | 偏好提示单独存放，下次写入成功后撤掉 | `a_corrupt_preference_file_falls_back_to_the_defaults_with_a_notice` |
+| 组字中切换没有测试；组字异常打断后挂起的切换可能事后生效 | 挂起逻辑抽为 `view-switch.ts`；组字起点即开始挂起 | `view-switch.test.mjs`；harness `T31`（关掉挂起时该项失败） |
+
+修复后复跑：fmt、clippy 通过；`cargo test` 1175 通过 / 0 失败 / 1 ignored；`npm test` 48 通过；网页包一致性通过；harness 35 通过，lifecycle 11 通过。§1 表中是修复前的数字；`usage`、`settings` 两项本轮未复跑。实机 B4（组字中按 ⌘/）仍需用真实输入法确认。
+
 ## 2. 实机清单（待用户逐项确认）
 
 准备：

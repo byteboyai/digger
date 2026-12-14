@@ -67,6 +67,12 @@ export interface RustApi {
   replaceAllFind(): boolean;
   /** 测试 / 自检:在查找框里按键(焦点在面板里时快捷键同样要生效) */
   pressFindKey(init: KeyboardEventInit): boolean;
+  /** 测试 / 自检:像输入法那样开始组字并打进 `text`(真实的 DOM 事件与输入) */
+  composeStart(text: string): void;
+  /** 测试 / 自检:结束组字 */
+  composeEnd(): void;
+  /** 编辑器是否处在组字中 */
+  compositionOpen(): boolean;
   detach(): void;
 }
 

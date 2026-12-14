@@ -191,6 +191,8 @@ pub struct MarkdownPanel {
     view_prefs: ViewPrefs,
     /// 偏好落盘位置;`None` 时只保留在内存里(测试 / 未初始化)。
     view_prefs_path: Option<PathBuf>,
+    /// 视图偏好的读写提示。单独存放:`last_error` 会在载入项目 / 文稿时清空,启动时的提示会因此丢掉。
+    view_notice: Option<String>,
     tx: tokio::sync::mpsc::UnboundedSender<Message>,
     rx: Option<tokio::sync::mpsc::UnboundedReceiver<Message>>,
 }
@@ -291,6 +293,7 @@ impl MarkdownPanel {
             next_flush_request: 1,
             view_prefs: ViewPrefs::default(),
             view_prefs_path: None,
+            view_notice: None,
             tx,
             rx: Some(rx),
         }
@@ -1624,7 +1627,7 @@ impl MarkdownPanel {
             Ok(Some(prefs)) => prefs,
             Ok(None) => ViewPrefs::default(),
             Err(error) => {
-                self.last_error = Some(format!("写作台视图偏好无法读取，已用默认设置：{error}"));
+                self.view_notice = Some(format!("写作台视图偏好无法读取，已用默认设置：{error}"));
                 ViewPrefs::default()
             }
         };
@@ -1641,10 +1644,10 @@ impl MarkdownPanel {
     /// 翻转偏好:先尽力落盘,页面就绪时再把权威状态推给它。不产生任何编辑。
     fn set_view_prefs(&mut self, prefs: ViewPrefs) -> Task<Message> {
         self.view_prefs = prefs;
-        if let Some(path) = self.view_prefs_path.clone()
-            && let Err(error) = writing_view::save_to(&path, prefs)
-        {
-            self.last_error = Some(format!("视图偏好无法保存，本次仍然生效：{error}"));
+        if let Some(path) = self.view_prefs_path.clone() {
+            self.view_notice = writing_view::save_to(&path, prefs)
+                .err()
+                .map(|error| format!("视图偏好无法保存，本次仍然生效：{error}"));
         }
         if self.ready || self.is_selftest() {
             let message = self.view_message();
@@ -1958,6 +1961,9 @@ impl MarkdownPanel {
         }
         if let Some(error) = &self.last_error {
             bar = bar.push(text(format!("操作失败：{error}")));
+        }
+        if let Some(notice) = &self.view_notice {
+            bar = bar.push(text(notice));
         }
         let mut retry = button("重试");
         if matches!(self.creation, CreationState::Failed { .. }) {

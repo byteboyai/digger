@@ -527,6 +527,25 @@ async function run(e: Engine) {
           && panelKey && altFind && replaceFocused && escapeKey && escapeClosed,
         `replace=${lockedReplace} unchanged=${lockedAfter === lockedDoc} panel ${panelOpenBeforeLoad}→${panelOpenAfterLoad} panelKeys=${panelKey}/${altFind}/${replaceFocused}/${escapeKey}/${escapeClosed}`);
 
+      // T31: a source switch asked for mid-composition waits, and the composed text survives it.
+      await within(r.load(SRC), "T31 load");
+      r.caret(r.doc().indexOf("MARK_P1") + "MARK_P1".length);
+      r.composeStart("组字");
+      await raf2();
+      const open31 = r.compositionOpen();
+      r.setView(true, false);
+      await raf2();
+      const heldBack = !/^#/.test(e.visibleTextOf("MARK_H1").trim());
+      r.composeEnd();
+      await raf2();
+      await within(r.settled(), "T31 composed text");
+      const appliedAfter = e.visibleTextOf("MARK_H1").trimStart().startsWith("#");
+      const composed = r.doc().includes("MARK_P1组字") && r.rustHash() === r.editorHash();
+      r.setView(false, false);
+      result("T31 a source switch during a composition is applied only after it ends, with the composed text intact",
+        open31 && heldBack && appliedAfter && composed,
+        `composing=${open31} held=${heldBack} applied=${appliedAfter} text=${composed}`);
+
       r.detach();
     }
 
