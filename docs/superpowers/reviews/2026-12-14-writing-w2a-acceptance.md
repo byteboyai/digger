@@ -17,8 +17,8 @@
 | 命令 | 结果 |
 |---|---|
 | `cargo fmt --all --check` | 通过 |
-| `cargo clippy --workspace --all-targets --locked -- -D warnings` | 通过 |
-| `cargo test --locked --workspace` | 见下方逐包汇总，0 失败 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | 通过（只有 `block` 依赖的 future-incompat 提醒，与本次改动无关） |
+| `cargo test --locked --workspace` | 32 个测试目标，**1174 通过 / 0 失败 / 1 ignored**（`writing_queue_performance_samples`，需手动 `--ignored`） |
 | `npm run check`（`crates/desktop/web`） | 通过 |
 | `npm test` | 43 通过 / 0 失败（含新增 `outline.test.mjs` 6 项、`view` 回包 2 项） |
 | `npm run fixtures:check` | 12 个夹具与生产解析器一致 |
