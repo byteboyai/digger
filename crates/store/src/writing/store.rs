@@ -13,8 +13,8 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::types::{
-    CreateOutcome, DocStatus, Document, DocumentId, GroupId, LoadedDocument, NewDocument,
-    OutboxEntry, SaveReceipt, SaveRequest, StoreId, WritingError, WritingSnapshot,
+    CreateOutcome, DocStatus, Document, DocumentId, Group, GroupId, GroupKind, LoadedDocument,
+    NewDocument, OutboxEntry, SaveReceipt, SaveRequest, StoreId, WritingError, WritingSnapshot,
     validate_relative_path,
 };
 
@@ -831,6 +831,174 @@ impl WritingStore {
         .map_err(sql_error)
     }
 
+    /// 按分组间顺序返回全部分组。
+    pub fn groups(&self) -> Result<Vec<Group>, WritingError> {
+        self.verify_instance()?;
+        let conn = lock(&self.conn)?;
+        read_groups(&conn)
+    }
+
+    /// 组织类改动的共同外壳:一个 Immediate 事务,只推进 project revision,不产生正文版本。
+    fn organise<T>(
+        &self,
+        change: impl FnOnce(&Connection) -> Result<T, WritingError>,
+    ) -> Result<T, WritingError> {
+        self.verify_instance()?;
+        let mut conn = lock(&self.conn)?;
+        let tx = conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_error)?;
+        let result = change(&tx)?;
+        bump_project_revision(&tx)?;
+        tx.commit().map_err(sql_error)?;
+        Ok(result)
+    }
+
+    /// 新分组排在末尾。
+    pub fn create_group(&self, name: &str, kind: GroupKind) -> Result<Group, WritingError> {
+        let name = required_name(name)?;
+        self.organise(|conn| {
+            let group = Group {
+                id: GroupId(Uuid::now_v7().to_string()),
+                name,
+                kind,
+                position: read_groups(conn)?.len() as u32,
+            };
+            conn.execute(
+                "INSERT INTO groups(id,name,kind,position,created_ms,updated_ms)
+                 VALUES (?1,?2,?3,?4,?5,?5)",
+                params![
+                    group.id.as_str(),
+                    group.name,
+                    group.kind.as_str(),
+                    group.position,
+                    now_ms()
+                ],
+            )
+            .map_err(sql_error)?;
+            Ok(group)
+        })
+    }
+
+    pub fn rename_group(&self, id: &GroupId, name: &str) -> Result<(), WritingError> {
+        let name = required_name(name)?;
+        self.organise(|conn| {
+            changed_group(
+                conn.execute(
+                    "UPDATE groups SET name=?2, updated_ms=?3 WHERE id=?1",
+                    params![id.as_str(), name, now_ms()],
+                ),
+                id,
+            )
+        })
+    }
+
+    pub fn set_group_kind(&self, id: &GroupId, kind: GroupKind) -> Result<(), WritingError> {
+        self.organise(|conn| {
+            changed_group(
+                conn.execute(
+                    "UPDATE groups SET kind=?2, updated_ms=?3 WHERE id=?1",
+                    params![id.as_str(), kind.as_str(), now_ms()],
+                ),
+                id,
+            )
+        })
+    }
+
+    /// 把分组挪到第 `index` 位(越界夹到末尾)。
+    pub fn move_group(&self, id: &GroupId, index: usize) -> Result<(), WritingError> {
+        self.organise(|conn| {
+            let mut order: Vec<GroupId> = read_groups(conn)?.into_iter().map(|g| g.id).collect();
+            let from = order
+                .iter()
+                .position(|candidate| candidate == id)
+                .ok_or_else(|| no_group(id))?;
+            let moved = order.remove(from);
+            order.insert(index.min(order.len()), moved);
+            number_groups(conn, &order)
+        })
+    }
+
+    /// 删除分组;其中的文稿回到未分组,正文不动。
+    pub fn delete_group(&self, id: &GroupId) -> Result<(), WritingError> {
+        self.organise(|conn| {
+            conn.execute(
+                "UPDATE documents SET group_id=NULL, position=0 WHERE group_id=?1",
+                params![id.as_str()],
+            )
+            .map_err(sql_error)?;
+            changed_group(
+                conn.execute("DELETE FROM groups WHERE id=?1", params![id.as_str()]),
+                id,
+            )?;
+            let order: Vec<GroupId> = read_groups(conn)?.into_iter().map(|g| g.id).collect();
+            number_groups(conn, &order)
+        })
+    }
+
+    /// 把文稿放进分组(`None` = 未分组)的第 `index` 位;`index` 为 `None` 或越界时放末尾。
+    pub fn place_document(
+        &self,
+        id: &DocumentId,
+        group: Option<&GroupId>,
+        index: Option<usize>,
+    ) -> Result<(), WritingError> {
+        self.organise(|conn| {
+            let document = document_by_id(conn, id)?.ok_or_else(|| no_document(id))?;
+            if let Some(group) = group
+                && !read_groups(conn)?.iter().any(|g| &g.id == group)
+            {
+                return Err(no_group(group));
+            }
+            if let Some(old) = &document.group
+                && Some(old) != group
+            {
+                let rest = group_members(conn, old, id)?;
+                number_documents(conn, &rest)?;
+            }
+            let order = match group {
+                Some(group) => {
+                    let mut order = group_members(conn, group, id)?;
+                    order.insert(index.unwrap_or(order.len()).min(order.len()), id.clone());
+                    order
+                }
+                None => Vec::new(),
+            };
+            conn.execute(
+                "UPDATE documents SET group_id=?2, position=0 WHERE id=?1",
+                params![id.as_str(), group.map(GroupId::as_str)],
+            )
+            .map_err(sql_error)?;
+            number_documents(conn, &order)
+        })
+    }
+
+    pub fn set_status(&self, id: &DocumentId, status: DocStatus) -> Result<(), WritingError> {
+        self.organise(|conn| {
+            changed_document(
+                conn.execute(
+                    "UPDATE documents SET status=?2 WHERE id=?1",
+                    params![id.as_str(), status.as_str()],
+                ),
+                id,
+            )
+        })
+    }
+
+    /// 只改标题,不动文件。
+    pub fn rename_document(&self, id: &DocumentId, title: &str) -> Result<(), WritingError> {
+        let title = required_name(title)?;
+        self.organise(|conn| {
+            changed_document(
+                conn.execute(
+                    "UPDATE documents SET title=?2 WHERE id=?1",
+                    params![id.as_str(), title],
+                ),
+                id,
+            )
+        })
+    }
+
     pub fn list(&self) -> Result<Vec<Document>, WritingError> {
         self.verify_instance()?;
         let conn = lock(&self.conn)?;
@@ -1076,6 +1244,95 @@ pub(super) fn create_schema(conn: &Connection) -> Result<(), WritingError> {
          COMMIT;",
     )
     .map_err(sql_error)
+}
+
+fn required_name(name: &str) -> Result<String, WritingError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(WritingError::InvalidPath("名称不能为空".into()));
+    }
+    Ok(name.to_owned())
+}
+
+fn no_group(id: &GroupId) -> WritingError {
+    WritingError::NotFound(format!("分组 {}", id.as_str()))
+}
+
+fn no_document(id: &DocumentId) -> WritingError {
+    WritingError::NotFound(format!("文稿 {}", id.as_str()))
+}
+
+fn changed_group(result: rusqlite::Result<usize>, id: &GroupId) -> Result<(), WritingError> {
+    match result.map_err(sql_error)? {
+        0 => Err(no_group(id)),
+        _ => Ok(()),
+    }
+}
+
+fn changed_document(result: rusqlite::Result<usize>, id: &DocumentId) -> Result<(), WritingError> {
+    match result.map_err(sql_error)? {
+        0 => Err(no_document(id)),
+        _ => Ok(()),
+    }
+}
+
+fn read_groups(conn: &Connection) -> Result<Vec<Group>, WritingError> {
+    let mut stmt = conn
+        .prepare("SELECT id,name,kind,position FROM groups ORDER BY position, created_ms, id")
+        .map_err(sql_error)?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok(Group {
+                id: GroupId(row.get(0)?),
+                name: row.get(1)?,
+                kind: GroupKind::parse(&row.get::<_, String>(2)?).unwrap_or(GroupKind::Work),
+                position: row.get::<_, i64>(3)?.max(0) as u32,
+            })
+        })
+        .map_err(sql_error)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(sql_error)
+}
+
+fn number_groups(conn: &Connection, order: &[GroupId]) -> Result<(), WritingError> {
+    for (position, id) in order.iter().enumerate() {
+        conn.execute(
+            "UPDATE groups SET position=?2 WHERE id=?1",
+            params![id.as_str(), position as i64],
+        )
+        .map_err(sql_error)?;
+    }
+    Ok(())
+}
+
+/// 分组里除 `without` 之外的文稿,按当前手动顺序。
+fn group_members(
+    conn: &Connection,
+    group: &GroupId,
+    without: &DocumentId,
+) -> Result<Vec<DocumentId>, WritingError> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT id FROM documents WHERE group_id=?1 AND id<>?2
+             ORDER BY position, created_ms, id",
+        )
+        .map_err(sql_error)?;
+    let rows = stmt
+        .query_map(params![group.as_str(), without.as_str()], |row| {
+            row.get(0).map(DocumentId)
+        })
+        .map_err(sql_error)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(sql_error)
+}
+
+fn number_documents(conn: &Connection, order: &[DocumentId]) -> Result<(), WritingError> {
+    for (position, id) in order.iter().enumerate() {
+        conn.execute(
+            "UPDATE documents SET position=?2 WHERE id=?1",
+            params![id.as_str(), position as i64],
+        )
+        .map_err(sql_error)?;
+    }
+    Ok(())
 }
 
 fn document_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Document> {

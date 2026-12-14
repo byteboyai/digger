@@ -1245,3 +1245,156 @@ fn a_v1_backup_restores_and_upgrades() {
     let store = WritingStore::open(&restored).unwrap();
     assert_eq!(store.load(&id).unwrap().snapshot.text, before.text);
 }
+
+fn added(store: &WritingStore, path: &str) -> DocumentId {
+    match store.create(new_doc(path, path, "x")).unwrap() {
+        CreateOutcome::Created(doc) => doc.id,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Ids in a group (or ungrouped) in manual order.
+fn members(store: &WritingStore, group: Option<&GroupId>) -> Vec<(DocumentId, u32)> {
+    let mut rows: Vec<_> = store
+        .list()
+        .unwrap()
+        .into_iter()
+        .filter(|d| d.group.as_ref() == group)
+        .map(|d| (d.id, d.position))
+        .collect();
+    rows.sort_by_key(|row| row.1);
+    rows
+}
+
+#[test]
+fn placing_documents_keeps_positions_contiguous_and_survives_reopen() {
+    let dir = project();
+    let store = WritingStore::open(dir.path()).unwrap();
+    let book = store.create_group("长篇", GroupKind::Work).unwrap().id;
+    let other = store.create_group("别的", GroupKind::Work).unwrap().id;
+    let [a, b, c] = ["a.md", "b.md", "c.md"].map(|p| added(&store, p));
+    store.place_document(&a, Some(&book), None).unwrap();
+    store.place_document(&b, Some(&book), None).unwrap();
+    store.place_document(&c, Some(&book), Some(1)).unwrap();
+    assert_eq!(
+        members(&store, Some(&book)),
+        [(a.clone(), 0), (c.clone(), 1), (b.clone(), 2)]
+    );
+    // Moving out renumbers what stays behind; an index past the end lands at the end.
+    store.place_document(&a, Some(&other), Some(99)).unwrap();
+    assert_eq!(
+        members(&store, Some(&book)),
+        [(c.clone(), 0), (b.clone(), 1)]
+    );
+    // Reordering inside the same group.
+    store.place_document(&b, Some(&book), Some(0)).unwrap();
+    drop(store);
+    let store = WritingStore::open(dir.path()).unwrap();
+    assert_eq!(members(&store, Some(&book)), [(b, 0), (c, 1)]);
+    assert_eq!(members(&store, Some(&other)), [(a, 0)]);
+}
+
+#[test]
+fn groups_are_ordered_renamed_retyped_and_deleting_one_keeps_its_documents() {
+    let dir = project();
+    let store = WritingStore::open(dir.path()).unwrap();
+    let first = store.create_group("甲", GroupKind::Work).unwrap().id;
+    let second = store.create_group(" 乙 ", GroupKind::Column).unwrap().id;
+    let doc = added(&store, "a.md");
+    store.place_document(&doc, Some(&first), None).unwrap();
+    store.move_group(&second, 0).unwrap();
+    store.rename_group(&first, "甲改").unwrap();
+    store.set_group_kind(&first, GroupKind::Column).unwrap();
+    let names: Vec<_> = store
+        .groups()
+        .unwrap()
+        .into_iter()
+        .map(|g| (g.name, g.kind, g.position))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("乙".to_owned(), GroupKind::Column, 0),
+            ("甲改".to_owned(), GroupKind::Column, 1)
+        ]
+    );
+    store.delete_group(&first).unwrap();
+    assert_eq!(store.groups().unwrap().len(), 1);
+    assert_eq!(store.groups().unwrap()[0].position, 0);
+    let loaded = store.load(&doc).unwrap();
+    assert_eq!(loaded.document.group, None);
+    assert_eq!(loaded.snapshot.text, "x");
+    assert!(store.create_group("  ", GroupKind::Work).is_err());
+}
+
+#[test]
+fn status_survives_leaving_and_rejoining_a_column() {
+    let dir = project();
+    let store = WritingStore::open(dir.path()).unwrap();
+    let column = store.create_group("公众号", GroupKind::Column).unwrap().id;
+    let doc = added(&store, "a.md");
+    store.place_document(&doc, Some(&column), None).unwrap();
+    store.set_status(&doc, DocStatus::Published).unwrap();
+    store.place_document(&doc, None, None).unwrap();
+    store.place_document(&doc, Some(&column), None).unwrap();
+    assert_eq!(
+        store.load(&doc).unwrap().document.status,
+        DocStatus::Published
+    );
+}
+
+#[test]
+fn organisation_changes_do_not_touch_revision_or_save_time() {
+    let dir = project();
+    let store = WritingStore::open(dir.path()).unwrap();
+    let doc = added(&store, "a.md");
+    let before = store.load(&doc).unwrap().document;
+    let project_revision = store.project_revision().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(3));
+    let group = store.create_group("甲", GroupKind::Column).unwrap().id;
+    store.place_document(&doc, Some(&group), None).unwrap();
+    store.set_status(&doc, DocStatus::Ready).unwrap();
+    store.rename_document(&doc, " 新标题 ").unwrap();
+    let after = store.load(&doc).unwrap().document;
+    assert_eq!(
+        (after.revision, after.updated_ms),
+        (before.revision, before.updated_ms)
+    );
+    assert_eq!(after.title, "新标题");
+    assert_eq!(after.relative_path, "a.md");
+    assert!(store.project_revision().unwrap() > project_revision);
+    store
+        .save(SaveRequest {
+            document: doc,
+            expected_revision: before.revision,
+            operation_id: "after-organising".into(),
+            snapshot: snapshot("y"),
+            expected_file_digest: None,
+        })
+        .unwrap();
+}
+
+#[test]
+fn organising_something_that_does_not_exist_is_not_found() {
+    let dir = project();
+    let store = WritingStore::open(dir.path()).unwrap();
+    let doc = added(&store, "a.md");
+    let ghost_group = GroupId("nope".into());
+    let ghost_doc = DocumentId("nope".into());
+    for result in [
+        store.place_document(&doc, Some(&ghost_group), None),
+        store.place_document(&ghost_doc, None, None),
+        store.rename_group(&ghost_group, "x"),
+        store.set_group_kind(&ghost_group, GroupKind::Work),
+        store.move_group(&ghost_group, 0),
+        store.delete_group(&ghost_group),
+        store.set_status(&ghost_doc, DocStatus::Ready),
+        store.rename_document(&ghost_doc, "x"),
+    ] {
+        assert!(
+            matches!(result, Err(WritingError::NotFound(_))),
+            "{result:?}"
+        );
+    }
+    assert!(store.rename_document(&doc, "  ").is_err());
+}
