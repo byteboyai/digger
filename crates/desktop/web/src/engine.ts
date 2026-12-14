@@ -51,6 +51,12 @@ export interface RustApi {
   viewState(): { source: boolean; outline: boolean };
   /** 测试 / 自检:直接把视图切成给定状态(真实路径是宿主的 `view` 消息) */
   setView(source: boolean, outline: boolean): void;
+  /** 大纲栏此刻显示的条目(级别、去掉行内标记的文字、是否是光标所在小节) */
+  outline(): { level: number; text: string; current: boolean }[];
+  /** 没有标题时大纲栏的提示文字;大纲收起时为 null */
+  outlineEmpty(): string | null;
+  /** 测试 / 自检:点击第 index 个大纲条目(与用户点击同一条路径) */
+  clickOutline(index: number): boolean;
   detach(): void;
 }
 

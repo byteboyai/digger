@@ -417,6 +417,54 @@ async function run(e: Engine) {
       result("T27 ⌘/ flips source / preview through the host round trip and changes no text",
         keySourceHeading.trimStart().startsWith("#") && r.doc() === keyDoc && r.version() === keyVersion && r.rustHash() === r.editorHash() && !/^#/.test(e.visibleTextOf("MARK_H1").trim()),
         `sourceHeading=${JSON.stringify(keySourceHeading.slice(0, 10))} doc=${r.doc() === keyDoc} version=${r.version() === keyVersion} back=${JSON.stringify(e.visibleTextOf("MARK_H1").slice(0, 10))}`);
+
+      // T28: the heading outline is built from Rust's block list, not from scanning the text.
+      const OUTLINE = "# 第一章 MARK_H1\n\n正文 MARK_P1。\n\n## 小节 MARK_H2\n\n```\n# 代码里的井号 MARK_CODE\n```\n\n### \n\n末段 MARK_END\n";
+      await within(r.load(OUTLINE), "T28 load");
+      r.setView(false, true);
+      await raf2();
+      const entries = r.outline();
+      const outlineOk =
+        entries.length === 3 &&
+        entries[0].level === 1 && entries[0].text.includes("第一章") &&
+        entries[1].level === 2 && entries[1].text.includes("小节") &&
+        entries[2].level === 3 && entries[2].text === "（无标题）";
+      const codeNotListed = !entries.some((entry) => entry.text.includes("代码里的井号"));
+      // Editing: a new heading shows up once Rust has parsed it.
+      const before = entries.length;
+      r.replace(0, 0, "# 新的一章 MARK_NEW\n\n");
+      await within(r.settled(), "T28 new heading");
+      await raf2();
+      const grown = r.outline();
+      // Hiding the outline removes the items, not the document.
+      const docBeforeHide = r.doc();
+      r.setView(false, false);
+      await raf2();
+      const hidden = r.outline().length === 0 && r.outlineEmpty() === null && r.doc() === docBeforeHide;
+      r.setView(false, true);
+      await raf2();
+      // Clicking an entry moves the caret to the end of that heading line and changes no text.
+      const docBeforeClick = r.doc();
+      const clickedIndex = r.outline().findIndex((entry) => entry.text.includes("第一章"));
+      const clicked = r.clickOutline(clickedIndex);
+      const caretAt = e.sourceOffsetOfCaret() ?? -1;
+      const headingEnd = docBeforeClick.indexOf("MARK_H1") + "MARK_H1".length;
+      const clickKeptText = r.doc() === docBeforeClick;
+      // Another document leaves no stale headings behind.
+      await within(r.load("# 只有标题的甲\n\n段落一。\n"), "T28 other document");
+      await raf2();
+      const replaced = r.outline();
+      await within(r.load("只有正文，没有标题。\n"), "T28 no headings");
+      await raf2();
+      const placeholder = r.outlineEmpty();
+      const noEntries = r.outline().length === 0;
+      r.setView(false, false);
+      result("T28 outline lists the headings of the open document from Rust's blocks, follows edits, jumps on click and never survives a document switch",
+        outlineOk && codeNotListed && grown.length === before + 1 && hidden
+          && clicked && caretAt === headingEnd && clickKeptText
+          && replaced.length === 1 && replaced[0].text === "只有标题的甲" && noEntries && placeholder === "没有标题",
+        `entries=${JSON.stringify(entries)} codeListed=${!codeNotListed} grown=${before}→${grown.length} hidden=${hidden} clicked=${clicked} caret=${caretAt} want=${headingEnd} textKept=${clickKeptText} replaced=${JSON.stringify(replaced)} noHeadings=${noEntries}/${JSON.stringify(placeholder)}`);
+
       r.detach();
     }
 

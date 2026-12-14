@@ -5,6 +5,7 @@ import { syntaxTree } from "@codemirror/language";
 import { history, historyKeymap, undo } from "@codemirror/commands";
 import type { Engine, RustApi } from "./engine";
 import { RustSync, fnv, type SyncState } from "./rust-sync";
+import { currentEntry, outlineEntries } from "./outline";
 import { Footnote } from "./footnote";
 
 class ImageWidget extends WidgetType {
@@ -235,6 +236,8 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
   let viewState: { source: boolean; outline: boolean } = { source: false, outline: false };
   /** 组字中收到的源码切换先挂起,`compositionend` 之后再生效,不打断组字。 */
   let pendingSource: boolean | null = null;
+  /** 大纲栏(页面内右侧):数据只来自 `sync.blocks`,不做全文扫描。 */
+  let outlineNav: HTMLElement | null = null;
   const setSourceMode = (source: boolean) => {
     view.dispatch({
       effects: [
@@ -247,12 +250,67 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
   const applyView = (source: boolean, outline: boolean) => {
     const sourceChanged = source !== viewState.source;
     viewState = { source, outline };
+    setOutlineVisible(outline);
     if (!sourceChanged) return;
     if (view.composing) {
       pendingSource = source;
       return;
     }
     setSourceMode(source);
+  };
+  const outlineElement = (): HTMLElement => {
+    if (outlineNav) return outlineNav;
+    outlineNav = document.createElement("nav");
+    outlineNav.id = "outline";
+    outlineNav.setAttribute("aria-label", "标题大纲");
+    outlineNav.hidden = true;
+    outlineNav.addEventListener("click", (event) => {
+      const target = event.target as HTMLElement | null;
+      const item = target?.closest<HTMLElement>("button[data-from]");
+      if (!item) return;
+      const from = Number(item.dataset.from);
+      if (!Number.isFinite(from)) return;
+      const line = view.state.doc.lineAt(from);
+      view.dispatch({
+        selection: { anchor: line.to },
+        effects: EditorView.scrollIntoView(line.from, { y: "start" }),
+      });
+      view.focus();
+      // 窄面板里大纲浮在正文上:点了就收起,把正文让出来。
+      if (window.matchMedia("(max-width: 719px)").matches) post({ t: "toggle_outline" });
+    });
+    document.body.appendChild(outlineNav);
+    return outlineNav;
+  };
+  const renderOutline = () => {
+    if (!outlineNav || outlineNav.hidden) return;
+    const entries = sync ? outlineEntries(sync.blocks) : [];
+    const caret = view ? view.state.selection.main.head : 0;
+    const current = currentEntry(entries, caret);
+    outlineNav.textContent = "";
+    if (entries.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "outline-empty";
+      empty.textContent = "没有标题";
+      outlineNav.appendChild(empty);
+      return;
+    }
+    entries.forEach((entry, index) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.dataset.from = String(entry.from);
+      item.dataset.level = String(entry.level);
+      item.style.paddingLeft = `${6 + (entry.level - 1) * 12}px`;
+      item.textContent = entry.text;
+      item.title = entry.text;
+      if (index === current) item.className = "current";
+      outlineNav!.appendChild(item);
+    });
+  };
+  const setOutlineVisible = (visible: boolean) => {
+    const nav = outlineElement();
+    nav.hidden = !visible;
+    if (visible) renderOutline();
   };
   const rust: RustApi = {
     start(engine) { sync.start(engine); },
@@ -291,6 +349,21 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
     stats: () => ({ remoteApplied: sync.remoteApplied, remoteTransformed: sync.remoteTransformed }),
     viewState: () => ({ ...viewState }),
     setView(source, outline) { applyView(source, outline); },
+    outline() {
+      if (!outlineNav || outlineNav.hidden) return [];
+      return Array.from(outlineNav.querySelectorAll<HTMLElement>("button[data-from]")).map((item) => ({
+        level: Number(item.dataset.level),
+        text: item.textContent ?? "",
+        current: item.classList.contains("current"),
+      }));
+    },
+    outlineEmpty: () => (outlineNav?.hidden ? null : (outlineNav?.querySelector(".outline-empty")?.textContent ?? null)),
+    clickOutline(index) {
+      const item = outlineNav?.querySelectorAll<HTMLElement>("button[data-from]")[index];
+      if (!item) return false;
+      item.click();
+      return true;
+    },
     detach() { sync.close("editor detached"); sync.active = false; rustTops = () => null; view.dispatch({ effects: refresh.of(null) }); },
   };
   const blocks = (s: EditorState) => {
@@ -325,7 +398,11 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
             EditorView.lineWrapping,
             livePreviewCompartment.of(viewState.source ? [] : livePreview),
             theme,
-            EditorView.updateListener.of((u) => { if (u.docChanged && !u.transactions.some((t) => t.annotation(fromRust))) sync.local(u.changes); }),
+            EditorView.updateListener.of((u) => {
+              if (u.docChanged && !u.transactions.some((t) => t.annotation(fromRust))) sync.local(u.changes);
+              // Keep the outline's "current section" in step with the caret and the text.
+              if (u.docChanged || u.selectionSet) renderOutline();
+            }),
           ],
         }),
       });
@@ -347,7 +424,7 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
       setInterval(() => { if (wasComposing && !view.composing) { wasComposing = false; eventLog("COMPOSITION INTERRUPTED (view stopped composing without compositionend)"); } }, 100);
       sync = new RustSync(
         post,
-        () => queueMicrotask(() => view.dispatch({ effects: refresh.of(null) })),
+        () => queueMicrotask(() => { view.dispatch({ effects: refresh.of(null) }); renderOutline(); }),
         // The Agent's change goes into the author's undo history like any edit: one Ctrl-Z takes it back.
         (changes) => {
           const during = view.composing;

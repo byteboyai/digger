@@ -1879,6 +1879,12 @@ impl MarkdownPanel {
                         "源码"
                     })
                     .on_press(Message::ToggleSource))
+                    .push(button(if self.view_prefs.outline {
+                        "收起大纲"
+                    } else {
+                        "大纲"
+                    })
+                    .on_press(Message::ToggleOutline))
                     .push(button("比较文件").on_press(Message::ReviewExternal));
             } else {
                 bar = bar.push(
