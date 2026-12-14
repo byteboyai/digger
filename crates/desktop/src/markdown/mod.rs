@@ -158,6 +158,8 @@ pub struct MarkdownPanel {
     transition_flushed: bool,
     prepared_transition: Option<(WritingIdentity, u64)>,
     bridge: Bridge,
+    /// 原生自检夹具(无项目的内存会话):这类会话不该自动进首页,否则首页会停放它的原生 webview。
+    native_fixture: bool,
     allow_unbound_editor: bool,
     nonce: String,
     /// 当前 webview 的 generation;每次销毁 / 重建都 +1,迟到的旧消息据此丢弃。
@@ -255,6 +257,11 @@ impl MarkdownPanel {
             transition_flushed: false,
             prepared_transition: None,
             bridge: Bridge::new(initial, mode, nonce.clone()),
+            // 原生自检(编辑器 harness / 窗口骨架 / 用量 / 设置)全是没有项目的内存夹具。
+            native_fixture: mode == Mode::SelfTest
+                || ["DIGGER_LIFECYCLE_SELFTEST", "DIGGER_SETTINGS_SELFTEST"]
+                    .iter()
+                    .any(|name| std::env::var_os(name).is_some()),
             // Lifecycle is an explicit memory-only geometry fixture. Ordinary
             // writing sessions require a bound document before creating a page.
             allow_unbound_editor: mode == Mode::SelfTest
@@ -873,6 +880,13 @@ impl MarkdownPanel {
     /// 自检模式下产品壳启动即打开本面板。
     pub fn is_selftest(&self) -> bool {
         self.bridge.mode() == Mode::SelfTest
+    }
+
+    /// 内存夹具(编辑器 harness / 生命周期 / 用量 / 设置自检):没有项目、页面不落盘。
+    ///
+    /// 这类会话不该自动进首页:首页会盖住工作区并停放原生 webview,夹具就读不到真实的显示状态。
+    pub fn is_fixture(&self) -> bool {
+        self.native_fixture
     }
 
     /// 测试 / 生命周期自检读取当前真实文稿。

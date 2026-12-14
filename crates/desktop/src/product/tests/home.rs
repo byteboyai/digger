@@ -19,10 +19,10 @@ fn home_is_entered_only_when_no_project_is_open_and_not_already_there() {
 }
 
 #[test]
-fn the_editor_selftest_stays_in_the_workspace_so_its_webview_keeps_running() {
-    // 首页会盖住工作区并停放写作台 webview;停放的 webview 不跑动画帧,harness 就卡住。
-    let mut selftest = fresh("home-writing-selftest");
-    selftest.writing_selftest = true;
+fn the_native_fixtures_stay_in_the_workspace_so_their_webviews_keep_running() {
+    // 首页会盖住工作区并停放原生 webview;停放的 webview 不跑动画帧,自检夹具就卡住。
+    let mut selftest = fresh("home-writing-fixture");
+    selftest.writing_fixture = true;
     send(
         &mut selftest,
         Msg::Projects(crate::projects::Message::Listed(Ok(

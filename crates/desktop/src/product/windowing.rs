@@ -631,9 +631,9 @@ impl ProductShell {
         } else {
             task
         };
-        // 自检页是内存夹具:没有项目也应停在写作台(首页会停放它的 webview,harness 就停了)。
+        // 自检夹具没有项目也应留在工作区:首页会停放原生 webview,夹具就读不到真实状态。
         if maybe_enter_home
-            && !self.writing_selftest
+            && !self.writing_fixture
             && should_enter_home(self.projects.open_ids().len(), self.page)
         {
             return Task::batch([task, self.enter_home()]);
