@@ -251,8 +251,8 @@ function hostKeymap(post: (o: unknown) => void) {
     { key: "Shift-Mod-g", scope: "editor search-panel", run: findPrevious, preventDefault: true },
     { key: "Escape", scope: "editor search-panel", run: closeSearchPanel },
     {
-      // ⌥⌘F 打开查找并把焦点放到替换框。macOS 在按住 Option 时可能把 `key` 报成组合字符(⌥F = ƒ),
-      // 所以按物理键位匹配,不依赖 CodeMirror 的键名归一化。
+      // ⌥⌘F 打开查找并把焦点放到替换框:macOS 按住 Option 时 `key` 是组合字符(⌥F = ƒ),
+      // CodeMirror 靠 keyCode 回退也能命中,这里再按物理键位兜一层(合成事件没有 keyCode)。
       scope: "editor search-panel",
       any: (view: EditorView, event: KeyboardEvent) => {
         if (!event.metaKey || !event.altKey || event.shiftKey || event.ctrlKey) return false;
@@ -298,26 +298,6 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
   let pendingSource: boolean | null = null;
   /** 大纲栏(页面内右侧):数据只来自 `sync.blocks`,不做全文扫描。 */
   let outlineNav: HTMLElement | null = null;
-  const setSourceMode = (source: boolean) => {
-    view.dispatch({
-      effects: [
-        livePreviewCompartment.reconfigure(source ? [] : livePreview),
-        // 切换前后光标所在行都留在可视区;正文、选区、撤销栈都不动。
-        EditorView.scrollIntoView(view.state.selection.main.head, { y: "nearest" }),
-      ],
-    });
-  };
-  const applyView = (source: boolean, outline: boolean) => {
-    const sourceChanged = source !== viewState.source;
-    viewState = { source, outline };
-    setOutlineVisible(outline);
-    if (!sourceChanged) return;
-    if (view.composing) {
-      pendingSource = source;
-      return;
-    }
-    setSourceMode(source);
-  };
   const outlineElement = (): HTMLElement => {
     if (outlineNav) return outlineNav;
     outlineNav = document.createElement("nav");
@@ -371,6 +351,26 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
     const nav = outlineElement();
     nav.hidden = !visible;
     if (visible) renderOutline();
+  };
+  const setSourceMode = (source: boolean) => {
+    view.dispatch({
+      effects: [
+        livePreviewCompartment.reconfigure(source ? [] : livePreview),
+        // 切换前后光标所在行都留在可视区;正文、选区、撤销栈都不动。
+        EditorView.scrollIntoView(view.state.selection.main.head, { y: "nearest" }),
+      ],
+    });
+  };
+  const applyView = (source: boolean, outline: boolean) => {
+    const sourceChanged = source !== viewState.source;
+    viewState = { source, outline };
+    setOutlineVisible(outline);
+    if (!sourceChanged) return;
+    if (view.composing) {
+      pendingSource = source;
+      return;
+    }
+    setSourceMode(source);
   };
   const rust: RustApi = {
     start(engine) { sync.start(engine); },
