@@ -1246,10 +1246,7 @@ fn save_request_from_the_page_runs_the_same_save_path_as_the_button() {
     run_task(&mut panel, task);
     assert!(matches!(panel.workbench.status(), WorkbenchStatus::Saved));
     let store = digger_store::writing::WritingStore::open(dir.path()).unwrap();
-    assert_eq!(
-        store.load(&a).unwrap().snapshot.text,
-        "typed in the page"
-    );
+    assert_eq!(store.load(&a).unwrap().snapshot.text, "typed in the page");
 }
 
 #[test]
@@ -1288,7 +1285,8 @@ fn the_page_toggle_intents_flip_the_prefs_without_editing_the_document() {
 }
 
 #[test]
-fn ordinary_unbound_sessions_never_create_a_page_or_accept_unowned_input() {    let mut panel = MarkdownPanel::with_mode(Mode::Normal);
+fn ordinary_unbound_sessions_never_create_a_page_or_accept_unowned_input() {
+    let mut panel = MarkdownPanel::with_mode(Mode::Normal);
     panel.allow_unbound_editor = false;
     let _ = panel.sync_native(window::Id::unique(), true, rect(), 0.);
     assert!(matches!(panel.creation, CreationState::Idle));

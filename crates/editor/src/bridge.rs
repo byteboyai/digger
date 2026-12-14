@@ -702,9 +702,7 @@ mod tests {
         assert_eq!((b.doc().text.clone(), b.doc().version), (text, version));
         // 与其他上行消息一样校验 nonce
         assert_eq!(
-            reason(
-                b.handle(&json!({"n": "other", "t": "save_request"}).to_string())
-            ),
+            reason(b.handle(&json!({"n": "other", "t": "save_request"}).to_string())),
             "bad nonce"
         );
         // 它们不是自检专用消息
