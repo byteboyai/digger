@@ -13,11 +13,12 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::types::{
-    CreateOutcome, Document, DocumentId, LoadedDocument, NewDocument, OutboxEntry, SaveReceipt,
-    SaveRequest, StoreId, WritingError, WritingSnapshot, validate_relative_path,
+    CreateOutcome, DocStatus, Document, DocumentId, GroupId, LoadedDocument, NewDocument,
+    OutboxEntry, SaveReceipt, SaveRequest, StoreId, WritingError, WritingSnapshot,
+    validate_relative_path,
 };
 
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 pub const PROJECT_DB_RELATIVE: &str = ".digger/project.db";
 
 #[derive(Debug)]
@@ -109,6 +110,7 @@ impl WritingStore {
             "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;",
         )
         .map_err(sql_error)?;
+        upgrade_to_current(&conn, project_root)?;
         let store_id = ensure_schema(&conn)?;
         #[cfg(unix)]
         let database_identity = {
@@ -307,6 +309,9 @@ impl WritingStore {
             bom: new.bom,
             created_ms: ts,
             updated_ms: ts,
+            group: None,
+            position: 0,
+            status: DocStatus::Draft,
         };
         let _ = commit_id;
         tx.commit().map_err(sql_error)?;
@@ -831,13 +836,110 @@ impl WritingStore {
         let conn = lock(&self.conn)?;
         let mut stmt = conn
             .prepare(
-                "SELECT id,title,relative_path,durable_revision,newline,bom,created_ms,updated_ms
+                "SELECT id,title,relative_path,durable_revision,newline,bom,created_ms,updated_ms,group_id,position,status
                  FROM documents ORDER BY created_ms, id",
             )
             .map_err(sql_error)?;
         let rows = stmt.query_map([], document_from_row).map_err(sql_error)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(sql_error)
     }
+}
+
+/// schema 2 在 v1 之上新增的表和列。新库与升级走同一份定义。
+fn add_organisation_schema(conn: &Connection) -> Result<(), WritingError> {
+    conn.execute_batch(
+        "CREATE TABLE groups (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK(kind IN ('work','column')),
+            position INTEGER NOT NULL,
+            created_ms INTEGER NOT NULL,
+            updated_ms INTEGER NOT NULL
+         );
+         ALTER TABLE documents ADD COLUMN group_id TEXT REFERENCES groups(id);
+         ALTER TABLE documents ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE documents ADD COLUMN status TEXT NOT NULL DEFAULT 'draft'
+            CHECK(status IN ('draft','ready','published'));
+         CREATE TABLE moves (
+            document_id TEXT PRIMARY KEY REFERENCES documents(id),
+            from_path TEXT NOT NULL,
+            to_path TEXT NOT NULL,
+            digest TEXT NOT NULL,
+            created_ms INTEGER NOT NULL
+         );",
+    )
+    .map_err(sql_error)
+}
+
+fn stored_schema(conn: &Connection) -> Result<Option<u32>, WritingError> {
+    let has_meta: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='meta'",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(sql_error)?;
+    if has_meta == 0 {
+        return Ok(None);
+    }
+    let version: Option<String> = conn
+        .query_row(
+            "SELECT value FROM meta WHERE key='schema_version'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(sql_error)?;
+    Ok(version.and_then(|v| v.parse().ok()))
+}
+
+/// 把 schema 1 的库升到当前版本:先做一致性备份,再在一个事务里改结构。任何一步失败库都保持原样。
+/// 与镜像 worker 共用一把写锁,两个同时打开的进程只升级一次。其他版本交给 [`ensure_schema`] 判断。
+fn upgrade_to_current(conn: &Connection, project_root: &Path) -> Result<(), WritingError> {
+    if stored_schema(conn)? != Some(1) {
+        return Ok(());
+    }
+    let _lock = dozer_file_io::lock::WriteLock::acquire(
+        &project_root.join(".digger/locks"),
+        &project_root.join(PROJECT_DB_RELATIVE),
+        std::time::Duration::from_secs(10),
+    )
+    .map_err(|error| WritingError::Unavailable(error.to_string()))?;
+    if stored_schema(conn)? != Some(1) {
+        return Ok(());
+    }
+    back_up_before_upgrade(conn, project_root)?;
+    conn.execute_batch("BEGIN IMMEDIATE;").map_err(sql_error)?;
+    let upgraded = add_organisation_schema(conn).and_then(|()| {
+        conn.execute(
+            "UPDATE meta SET value=?1 WHERE key='schema_version'",
+            params![SCHEMA_VERSION.to_string()],
+        )
+        .map_err(sql_error)?;
+        conn.execute_batch("COMMIT;").map_err(sql_error)
+    });
+    if upgraded.is_err() {
+        // The original error is the one worth reporting; a failed rollback leaves the same v1 database.
+        let _ = conn.execute_batch("ROLLBACK;");
+    }
+    upgraded
+}
+
+/// `.digger/project.db.v1.bak`;已有同名文件时依次加 `.2`、`.3`,绝不覆盖旧备份。
+fn back_up_before_upgrade(conn: &Connection, project_root: &Path) -> Result<(), WritingError> {
+    let base = project_root.join(format!("{PROJECT_DB_RELATIVE}.v1.bak"));
+    let path = (1..100)
+        .map(|n| match n {
+            1 => base.clone(),
+            n => PathBuf::from(format!("{}.{n}", base.display())),
+        })
+        .find(|path| !path.exists())
+        .ok_or_else(|| WritingError::Unavailable("升级备份命名已耗尽".into()))?;
+    conn.execute("VACUUM INTO ?1", params![path.to_string_lossy()])
+        .map_err(sql_error)?;
+    std::fs::File::open(&path)
+        .and_then(|file| file.sync_all())
+        .map_err(|error| WritingError::Unavailable(format!("写入升级备份失败: {error}")))
 }
 
 fn ensure_schema(conn: &Connection) -> Result<StoreId, WritingError> {
@@ -863,6 +965,7 @@ fn ensure_schema(conn: &Connection) -> Result<StoreId, WritingError> {
             ));
         }
         create_schema(conn)?;
+        add_organisation_schema(conn)?;
         let id = Uuid::now_v7().to_string();
         conn.execute(
             "INSERT INTO meta(key,value) VALUES ('schema_version',?1),('store_uuid',?2)",
@@ -905,7 +1008,7 @@ fn ensure_schema(conn: &Connection) -> Result<StoreId, WritingError> {
         .ok_or_else(|| WritingError::Corrupt("meta.store_uuid 缺失".into()))
 }
 
-fn create_schema(conn: &Connection) -> Result<(), WritingError> {
+pub(super) fn create_schema(conn: &Connection) -> Result<(), WritingError> {
     conn.execute_batch(
         "BEGIN IMMEDIATE;
          CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -986,12 +1089,15 @@ fn document_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Document> {
         bom: row.get::<_, i64>(5)? != 0,
         created_ms: row.get(6)?,
         updated_ms: row.get(7)?,
+        group: row.get::<_, Option<String>>(8)?.map(GroupId),
+        position: row.get::<_, i64>(9)?.max(0) as u32,
+        status: DocStatus::parse(&row.get::<_, String>(10)?).unwrap_or_default(),
     })
 }
 
 fn document_by_id(conn: &Connection, id: &DocumentId) -> Result<Option<Document>, WritingError> {
     conn.query_row(
-        "SELECT id,title,relative_path,durable_revision,newline,bom,created_ms,updated_ms
+        "SELECT id,title,relative_path,durable_revision,newline,bom,created_ms,updated_ms,group_id,position,status
          FROM documents WHERE id=?1",
         params![id.as_str()],
         document_from_row,
@@ -1002,7 +1108,7 @@ fn document_by_id(conn: &Connection, id: &DocumentId) -> Result<Option<Document>
 
 fn document_by_path(conn: &Connection, path: &str) -> Result<Option<Document>, WritingError> {
     conn.query_row(
-        "SELECT id,title,relative_path,durable_revision,newline,bom,created_ms,updated_ms
+        "SELECT id,title,relative_path,durable_revision,newline,bom,created_ms,updated_ms,group_id,position,status
          FROM documents WHERE relative_path=?1",
         params![path],
         document_from_row,

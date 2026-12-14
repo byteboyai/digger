@@ -64,6 +64,79 @@ impl NewlineStyle {
     }
 }
 
+/// 分组身份(UUIDv7)。
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct GroupId(pub String);
+
+impl GroupId {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// 分组类型:作品(手动顺序)或栏目(各篇独立,带状态)。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GroupKind {
+    Work,
+    Column,
+}
+
+impl GroupKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Work => "work",
+            Self::Column => "column",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "work" => Some(Self::Work),
+            "column" => Some(Self::Column),
+            _ => None,
+        }
+    }
+}
+
+/// 文章状态,只由用户修改。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DocStatus {
+    #[default]
+    Draft,
+    Ready,
+    Published,
+}
+
+impl DocStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::Ready => "ready",
+            Self::Published => "published",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "draft" => Some(Self::Draft),
+            "ready" => Some(Self::Ready),
+            "published" => Some(Self::Published),
+            _ => None,
+        }
+    }
+}
+
+/// 一层分组:逻辑归属,不对应磁盘目录。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Group {
+    pub id: GroupId,
+    pub name: String,
+    pub kind: GroupKind,
+    pub position: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Document {
     pub id: DocumentId,
@@ -74,7 +147,13 @@ pub struct Document {
     pub newline: NewlineStyle,
     pub bom: bool,
     pub created_ms: i64,
+    /// 正文最后一次提交的时间;组织类改动不更新它。
     pub updated_ms: i64,
+    /// `None` = 未分组。
+    pub group: Option<GroupId>,
+    /// 组内手动顺序(从 0 起);只对有分组的文稿有意义。
+    pub position: u32,
+    pub status: DocStatus,
 }
 
 /// 一次保存/导入的不可变快照。

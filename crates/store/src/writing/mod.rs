@@ -20,9 +20,9 @@ pub use recovery::{
 };
 pub use store::{PROJECT_DB_RELATIVE, SCHEMA_VERSION, WritingStore};
 pub use types::{
-    CreateOutcome, Document, DocumentId, LoadedDocument, MAX_STATE_BYTES, MAX_TEXT_BYTES,
-    NewDocument, NewlineStyle, OutboxEntry, SaveReceipt, SaveRequest, StoreId, WritingError,
-    WritingSnapshot, validate_relative_path,
+    CreateOutcome, DocStatus, Document, DocumentId, Group, GroupId, GroupKind, LoadedDocument,
+    MAX_STATE_BYTES, MAX_TEXT_BYTES, NewDocument, NewlineStyle, OutboxEntry, SaveReceipt,
+    SaveRequest, StoreId, WritingError, WritingSnapshot, validate_relative_path,
 };
 
 #[cfg(test)]

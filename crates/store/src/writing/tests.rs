@@ -1089,3 +1089,159 @@ fn a_hardlink_alias_cannot_be_used_to_overwrite_a_mirror() {
         "original"
     );
 }
+
+/// A schema 1 store as W1 wrote it: the v1 tables, one saved document, no groups.
+fn v1_project() -> (TempDir, DocumentId, WritingSnapshot) {
+    let dir = project();
+    std::fs::create_dir(dir.path().join(".digger")).unwrap();
+    let conn = rusqlite::Connection::open(dir.path().join(PROJECT_DB_RELATIVE)).unwrap();
+    conn.execute_batch("PRAGMA journal_mode=WAL;").unwrap();
+    super::store::create_schema(&conn).unwrap();
+    let snapshot = snapshot("# 旧文稿\n\n正文。\n");
+    let id = DocumentId("0190-v1-document".into());
+    conn.execute_batch(
+        "INSERT INTO meta(key,value) VALUES ('schema_version','1'),('store_uuid','v1-store');",
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO documents
+            (id,title,relative_path,durable_revision,newline,bom,created_ms,updated_ms)
+         VALUES (?1,'旧文稿','old.md',1,'lf',0,10,20)",
+        rusqlite::params![id.as_str()],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO document_versions
+            (document_id,revision,text,state_json,schema,digest,created_ms)
+         VALUES (?1,1,?2,?3,?4,?5,10)",
+        rusqlite::params![
+            id.as_str(),
+            snapshot.text,
+            snapshot.state_json,
+            i64::from(snapshot.schema),
+            snapshot.digest()
+        ],
+    )
+    .unwrap();
+    drop(conn);
+    (dir, id, snapshot)
+}
+
+fn schema_version(db: &std::path::Path) -> String {
+    rusqlite::Connection::open(db)
+        .unwrap()
+        .query_row(
+            "SELECT value FROM meta WHERE key='schema_version'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+fn backups(root: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(root.join(".digger"))
+        .unwrap()
+        .filter_map(|e| e.unwrap().file_name().into_string().ok())
+        .filter(|name| name.contains(".bak"))
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_v1_store_is_upgraded_keeping_documents_and_block_identity() {
+    let (dir, id, before) = v1_project();
+    let store = WritingStore::open(dir.path()).unwrap();
+    let loaded = store.load(&id).unwrap();
+    assert_eq!(loaded.snapshot.text, before.text);
+    assert_eq!(loaded.snapshot.state_json, before.state_json);
+    assert_eq!(loaded.document.group, None);
+    assert_eq!(loaded.document.status, DocStatus::Draft);
+    assert_eq!(loaded.document.updated_ms, 20);
+    assert_eq!(schema_version(&dir.path().join(PROJECT_DB_RELATIVE)), "2");
+    assert_eq!(backups(dir.path()), ["project.db.v1.bak"]);
+    assert_eq!(
+        schema_version(&dir.path().join(".digger/project.db.v1.bak")),
+        "1"
+    );
+}
+
+#[test]
+fn a_failed_upgrade_leaves_the_store_at_v1() {
+    let (dir, _, _) = v1_project();
+    let db = dir.path().join(PROJECT_DB_RELATIVE);
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch("CREATE TABLE groups (unrelated INTEGER);")
+        .unwrap();
+    assert!(WritingStore::open(dir.path()).is_err());
+    assert_eq!(schema_version(&db), "1");
+    let columns: i64 = rusqlite::Connection::open(&db)
+        .unwrap()
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('documents')
+             WHERE name IN ('group_id','position','status')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(columns, 0);
+}
+
+#[test]
+fn opening_an_already_upgraded_store_does_not_back_up_again() {
+    let (dir, _, _) = v1_project();
+    drop(WritingStore::open(dir.path()).unwrap());
+    drop(WritingStore::open(dir.path()).unwrap());
+    assert_eq!(backups(dir.path()), ["project.db.v1.bak"]);
+    let fresh = project();
+    drop(WritingStore::open(fresh.path()).unwrap());
+    assert!(
+        backups(fresh.path()).is_empty(),
+        "a new store has nothing to back up"
+    );
+}
+
+#[test]
+fn two_openers_upgrade_once() {
+    for _ in 0..8 {
+        let (dir, id, _) = v1_project();
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            let open = || {
+                barrier.wait();
+                let store = WritingStore::open(dir.path()).unwrap();
+                store.load(&id).unwrap();
+            };
+            let other = scope.spawn(open);
+            open();
+            other.join().unwrap();
+        });
+        assert_eq!(backups(dir.path()), ["project.db.v1.bak"]);
+    }
+}
+
+#[test]
+fn a_v1_backup_restores_and_upgrades() {
+    let (dir, id, before) = v1_project();
+    // Today's backup tool opens (and so upgrades) its snapshot; a W1 build wrote v1 bytes. Reproduce that layout.
+    let backup = project();
+    let archive = backup.path().join("v1");
+    std::fs::create_dir_all(archive.join(".digger")).unwrap();
+    std::fs::copy(
+        dir.path().join(PROJECT_DB_RELATIVE),
+        archive.join(PROJECT_DB_RELATIVE),
+    )
+    .unwrap();
+    let digest = digest_bytes(&std::fs::read(archive.join(PROJECT_DB_RELATIVE)).unwrap());
+    std::fs::write(
+        archive.join("manifest.json"),
+        serde_json::json!({"schema": 1, "store": "v1-store", "files": [[PROJECT_DB_RELATIVE, digest]]})
+            .to_string(),
+    )
+    .unwrap();
+    let restored = backup.path().join("restored");
+    restore_writing(&archive, &restored).unwrap();
+    let store = WritingStore::open(&restored).unwrap();
+    assert_eq!(store.load(&id).unwrap().snapshot.text, before.text);
+}
