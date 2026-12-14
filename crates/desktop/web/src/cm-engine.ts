@@ -144,7 +144,8 @@ const theme = EditorView.theme({
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--editor-fg)" },
   "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": { backgroundColor: "var(--editor-selection)" },
   ".cm-scroller": { fontFamily: '-apple-system, "PingFang SC", sans-serif', lineHeight: "1.8", padding: "24px 40px" },
-  ".cm-content": { maxWidth: "720px", margin: "0 auto" },
+  // 没有启用 drawSelection,看到的是原生光标:不设 caretColor 会沿用 CodeMirror 浅色基底的黑色。
+  ".cm-content": { maxWidth: "720px", margin: "0 auto", caretColor: "var(--editor-fg)" },
   ".cm-h1": { fontSize: "1.6em", fontWeight: "700" },
   ".cm-h2": { fontSize: "1.35em", fontWeight: "700" },
   ".cm-h3": { fontSize: "1.15em", fontWeight: "700" },
@@ -454,6 +455,10 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
     },
     composeEnd() { view.contentDOM.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true })); },
     compositionOpen: () => view.compositionStarted,
+    caretColors() {
+      const style = getComputedStyle(view.contentDOM);
+      return { caret: style.caretColor, text: style.color };
+    },
     detach() { sync.close("editor detached"); sync.active = false; rustTops = () => null; view.dispatch({ effects: refresh.of(null) }); },
   };
   const blocks = (s: EditorState) => {

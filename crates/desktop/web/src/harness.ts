@@ -546,6 +546,16 @@ async function run(e: Engine) {
         open31 && heldBack && appliedAfter && composed,
         `composing=${open31} held=${heldBack} applied=${appliedAfter} text=${composed}`);
 
+      // T32: the native caret follows the text colour in both themes (a black caret on the dark page is invisible).
+      const theme0 = document.documentElement.dataset.theme ?? "light";
+      const carets = ["light", "dark"].map((theme) => {
+        document.documentElement.dataset.theme = theme;
+        return { theme, ...r.caretColors() };
+      });
+      document.documentElement.dataset.theme = theme0;
+      result("T32 the caret takes the text colour in the light and the dark theme",
+        carets.every((c) => c.caret === c.text) && carets[0].text !== carets[1].text, JSON.stringify(carets));
+
       r.detach();
     }
 

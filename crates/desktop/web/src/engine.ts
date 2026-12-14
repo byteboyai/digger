@@ -71,6 +71,8 @@ export interface RustApi {
   composeStart(text: string): void;
   /** 测试 / 自检:结束组字 */
   composeEnd(): void;
+  /** 正文原生光标与文字此刻的计算颜色 */
+  caretColors(): { caret: string; text: string };
   /** 编辑器是否处在组字中 */
   compositionOpen(): boolean;
   detach(): void;
