@@ -3,6 +3,17 @@ import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { syntaxTree } from "@codemirror/language";
 import { history, historyKeymap, undo } from "@codemirror/commands";
+import {
+  SearchQuery,
+  closeSearchPanel,
+  findNext,
+  findPrevious,
+  openSearchPanel,
+  replaceAll,
+  search,
+  searchPanelOpen,
+  setSearchQuery,
+} from "@codemirror/search";
 import type { Engine, RustApi } from "./engine";
 import { RustSync, fnv, type SyncState } from "./rust-sync";
 import { currentEntry, outlineEntries } from "./outline";
@@ -142,6 +153,16 @@ const theme = EditorView.theme({
   ".cm-link": { color: "var(--editor-link)", textDecoration: "underline" },
   ".cm-footnote": { fontSize: "0.9em", color: "var(--editor-muted)", borderLeft: "2px solid var(--editor-border)", paddingLeft: "10px" },
   ".cm-quote": { borderLeft: "3px solid var(--editor-border)", paddingLeft: "10px", color: "var(--editor-muted)" },
+  // 查找面板与命中高亮:只用现有 --editor-* 变量,深浅色都可读。
+  ".cm-panels": { background: "var(--editor-bg)", color: "var(--editor-fg)", borderBottom: "1px solid var(--editor-border)" },
+  ".cm-panel.cm-search": { fontFamily: '-apple-system, "PingFang SC", sans-serif', fontSize: "13px", padding: "6px 8px" },
+  ".cm-panel.cm-search .cm-textfield": { font: "inherit", color: "var(--editor-fg)", background: "var(--editor-code)", border: "1px solid var(--editor-border)", borderRadius: "6px", padding: "3px 8px" },
+  ".cm-panel.cm-search .cm-button": { font: "inherit", color: "var(--editor-fg)", background: "var(--editor-code)", backgroundImage: "none", border: "1px solid var(--editor-border)", borderRadius: "6px", padding: "3px 8px" },
+  ".cm-panel.cm-search .cm-button:hover": { background: "var(--editor-selection)" },
+  ".cm-panel.cm-search label": { color: "var(--editor-muted)" },
+  ".cm-panel.cm-search [name=close]": { color: "var(--editor-muted)", fontSize: "15px" },
+  ".cm-searchMatch": { background: "var(--editor-selection)" },
+  ".cm-searchMatch.cm-searchMatch-selected": { background: "var(--editor-link)", color: "var(--editor-bg)" },
 });
 
 /** A small, first-party banner for a sync conflict: show the draft, let the author copy it or choose explicitly. */
@@ -202,25 +223,55 @@ function makeConflictBanner(actions: {
 
 /**
  * Shortcuts that must work wherever focus sits inside the editor, including the find panel:
- * these are DOM listeners on the editor root rather than keymap entries, which only see the content element.
+ * `scope: "editor search-panel"` registers each binding for both the text and the panel's fields
+ * (the panel runs its own scope handlers), which a plain content-element listener could not do.
  */
-function bindHostShortcuts(view: EditorView, post: (o: unknown) => void) {
-  view.dom.addEventListener("keydown", (event) => {
-    if (event.defaultPrevented) return;
-    const mod = event.metaKey || event.ctrlKey;
-    if (!mod || event.altKey || event.shiftKey) return;
-    const key = event.key.toLowerCase();
-    if (key === "s") {
-      // ⌘S in the text is the host's save: same path as the toolbar button, flush barrier included.
-      event.preventDefault();
-      post({ t: "save_request" });
-    } else if (key === "/") {
-      // ⌘/ asks the host to flip source / preview; the page never decides this on its own.
-      event.preventDefault();
-      post({ t: "toggle_source" });
-    }
-  });
+function hostKeymap(post: (o: unknown) => void) {
+  const openFind = (field: "search" | "replace") => (view: EditorView) => {
+    openSearchPanel(view);
+    const input = view.dom.querySelector<HTMLInputElement>(`input[name=${field}]`);
+    if (!input) return false;
+    input.focus();
+    input.select();
+    return true;
+  };
+  return keymap.of([
+    {
+      key: "Mod-s",
+      scope: "editor search-panel",
+      run: () => { post({ t: "save_request" }); return true; },
+    },
+    {
+      key: "Mod-/",
+      scope: "editor search-panel",
+      run: () => { post({ t: "toggle_source" }); return true; },
+    },
+    { key: "Mod-f", scope: "editor search-panel", run: openFind("search"), preventDefault: true },
+    { key: "Mod-Alt-f", scope: "editor search-panel", run: openFind("replace"), preventDefault: true },
+    { key: "Mod-g", scope: "editor search-panel", run: findNext, preventDefault: true },
+    { key: "Shift-Mod-g", scope: "editor search-panel", run: findPrevious, preventDefault: true },
+    { key: "Escape", scope: "editor search-panel", run: closeSearchPanel },
+  ]);
 }
+
+/** 查找面板的全部界面文字(面板与朗读提示都取这里)。 */
+const findPanelPhrases = EditorState.phrases.of({
+  Find: "查找",
+  Replace: "替换为",
+  next: "下一个",
+  previous: "上一个",
+  all: "全部选中",
+  "match case": "区分大小写",
+  regexp: "正则",
+  "by word": "全词",
+  replace: "替换",
+  "replace all": "全部替换",
+  close: "关闭",
+  "current match": "当前匹配",
+  "on line": "所在行号",
+  "replaced match on line $": "已替换第 $ 行的匹配",
+  "replaced $ matches": "已替换 $ 处",
+});
 
 export function createCm(post: (o: unknown) => void = () => {}): Engine {
   let view: EditorView;
@@ -315,6 +366,8 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
   const rust: RustApi = {
     start(engine) { sync.start(engine); },
     async load(text) {
+      // Another document: the find panel belongs to the previous one.
+      closeSearchPanel(view);
       sync.loading = true;
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: 0 } });
       sync.loading = false;
@@ -364,6 +417,31 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
       item.click();
       return true;
     },
+    findPanelOpen: () => searchPanelOpen(view.state),
+    openFind(replace) {
+      const target = replace ? "replace" : "search";
+      const input = (() => {
+        openSearchPanel(view);
+        return view.dom.querySelector<HTMLInputElement>(`input[name=${target}]`);
+      })();
+      if (!input) return false;
+      input.focus();
+      input.select();
+      return true;
+    },
+    setFindQuery(text, replace = "") {
+      view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: text, replace })) });
+    },
+    replaceAllFind: () => replaceAll(view),
+    pressFindKey(init) {
+      const field =
+        view.dom.querySelector<HTMLInputElement>(".cm-search input[name=replace]") ??
+        view.dom.querySelector<HTMLInputElement>(".cm-search input[name=search]");
+      if (!field) return false;
+      field.focus();
+      field.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+      return true;
+    },
     detach() { sync.close("editor detached"); sync.active = false; rustTops = () => null; view.dispatch({ effects: refresh.of(null) }); },
   };
   const blocks = (s: EditorState) => {
@@ -391,6 +469,11 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
           extensions: [
             history(),
             inputAccess.of([EditorView.editable.of(true), EditorState.readOnly.of(false)]),
+            // Host shortcuts and the find panel both work from the page: ⌘S / ⌘/ must reach the host
+            // and ⌘F / ⌘G / Esc must work even while a find-panel field has focus.
+            hostKeymap(post),
+            findPanelPhrases,
+            search({ top: true }),
             // Cmd/Ctrl-Z, Shift-Cmd-Z, Cmd-Y: without this keymap the shortcuts do nothing (the undo COMMAND works,
             // the key was never bound — found by hand-testing the Agent-patch undo).
             keymap.of(historyKeymap),
@@ -407,7 +490,6 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
         }),
       });
       // not inside an update (this is called from the update listener): rebuild the live preview right after it
-      bindHostShortcuts(view, post);
       let wasComposing = false;
       view.contentDOM.addEventListener("compositionstart", () => { wasComposing = true; eventLog("compositionstart"); });
       view.contentDOM.addEventListener("compositionend", () => {
@@ -434,6 +516,8 @@ export function createCm(post: (o: unknown) => void = () => {}): Engine {
         },
         // Rust's answer to `ready`: put its text into the editor without echoing it back, then adopt its blocks.
         (m) => {
+          // A new document: the find panel from the previous one must not stay open.
+          closeSearchPanel(view);
           sync.loading = true;
           view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: m.text }, selection: { anchor: 0 } });
           sync.loading = false;

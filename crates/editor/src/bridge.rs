@@ -666,6 +666,24 @@ mod tests {
     }
 
     #[test]
+    fn a_replace_all_style_edit_with_thousands_of_adjacent_changes_is_accepted() {
+        // 「全部替换」一次事务里可能有上千处首尾相接的单字符替换(`aaaa` 里把每个 `a` 换掉)。
+        let mut b = Bridge::new(&"a".repeat(2000), Mode::Normal, N);
+        let v = b.doc().version;
+        let changes: Vec<_> = (0..2000)
+            .map(|i| json!({"from": i, "to": i + 1, "insert": "b"}))
+            .collect();
+        match reply(b.handle(&msg(
+            json!({"t": "edit", "request_id": 1, "base": v, "changes": changes}),
+        ))) {
+            EditorOutbound::Blocks { version, .. } => assert_eq!(version, v + 1),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(b.doc().version, v + 1);
+        assert_eq!(b.doc().text, "b".repeat(2000));
+    }
+
+    #[test]
     fn view_intents_are_answered_without_touching_the_document() {
         let mut b = normal();
         let (text, version) = (b.doc().text.clone(), b.doc().version);

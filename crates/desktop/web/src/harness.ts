@@ -209,6 +209,8 @@ async function run(e: Engine) {
         stale.code === "stale_base" && badPosition.code === "bad_position" && r.rustHash() === r.editorHash(),
         `wire rejects: ${JSON.stringify([stale, badPosition])}`);
       const rawPost = (o: unknown) => window.ipc.postMessage(JSON.stringify(o));
+      // 直接把一条宿主回包交给页面的生产接收器(输入锁等没有上行请求的消息只能这样模拟)。
+      const receive = (o: unknown) => (window as unknown as { __md?: { receive(json: string): void } }).__md?.receive(JSON.stringify(o));
       const docBefore = r.doc(), verBefore = r.version();
       const missingNonce = await wireReject(() => rawPost({ t: "edit", base: r.version(), changes: [{ from: 0, to: 0, insert: "x" }] }), "missing nonce rejection");
       const wrongNonce = await wireReject(() => rawPost({ n: "forged", t: "edit", base: r.version(), changes: [{ from: 0, to: 0, insert: "x" }] }), "wrong nonce rejection");
@@ -464,6 +466,63 @@ async function run(e: Engine) {
           && clicked && caretAt === headingEnd && clickKeptText
           && replaced.length === 1 && replaced[0].text === "只有标题的甲" && noEntries && placeholder === "没有标题",
         `entries=${JSON.stringify(entries)} codeListed=${!codeNotListed} grown=${before}→${grown.length} hidden=${hidden} clicked=${clicked} caret=${caretAt} want=${headingEnd} textKept=${clickKeptText} replaced=${JSON.stringify(replaced)} noHeadings=${noEntries}/${JSON.stringify(placeholder)}`);
+
+      // T29: find / replace works on the raw Markdown, including syntax Live mode hides.
+      const FIND = "甲[链接](https://example.com/甲) 与 甲，还有 __甲__ 和 `甲`。\n\n第二段也有甲。\n";
+      await within(r.load(FIND), "T29 load");
+      r.caret(r.doc().indexOf("第二段") + 1); // caret in the second block: the link above is rendered as text
+      const openFind = r.openFind(false);
+      r.setFindQuery("甲", "乙");
+      const replacedAll = r.replaceAllFind();
+      await within(r.settled(), "T29 replace all");
+      const afterAll = r.doc();
+      r.undo();
+      await within(r.settled(), "T29 undo");
+      const findRestored = r.doc();
+      result("T29 replace-all searches the raw Markdown (also inside a hidden link destination), reaches Rust in one transaction and one undo restores it",
+        openFind && replacedAll && !afterAll.includes("甲") && afterAll.includes("example.com/乙")
+          && findRestored === FIND && r.rustHash() === r.editorHash(),
+        `openFind=${openFind} all=${replacedAll} undo=${findRestored === FIND} equal=${r.rustHash() === r.editorHash()} doc=${JSON.stringify(afterAll.slice(0, 48))}`);
+
+      // Thousands of matches still finish in time (and still cost one transaction).
+      const MANY = Array.from({ length: 1200 }, (_, i) => `第${i}段 aaaa 文字\n\n`).join("");
+      await within(r.load(MANY), "T29 large load");
+      r.setFindQuery("a", "b");
+      const bulkStart = performance.now();
+      const bulkOk = r.replaceAllFind();
+      const bulkMs = performance.now() - bulkStart;
+      await within(r.settled(), "T29 large replace");
+      const bulkDoc = r.doc();
+      result("T29 4800 single-character matches replace in one transaction inside the timeout",
+        bulkOk && bulkMs < 4000 && bulkDoc.includes("bbbb") && !bulkDoc.includes("aaaa") && r.rustHash() === r.editorHash(),
+        `replace-all ${bulkMs.toFixed(0)} ms, equal=${r.rustHash() === r.editorHash()}`);
+
+      // T30: a locked input may search but not replace, and another document closes the panel.
+      await within(r.load(FIND), "T30 load");
+      r.openFind(true);
+      r.setFindQuery("甲", "乙");
+      const lockedDoc = r.doc();
+      // The same message the host sends for a save / transition barrier.
+      receive({ t: "input_lock", locked: true });
+      r.setFindQuery("甲", "乙");
+      const lockedReplace = r.replaceAllFind();
+      const lockedAfter = r.doc();
+      receive({ t: "input_lock", locked: false });
+      r.openFind(false);
+      const panelOpenBeforeLoad = r.findPanelOpen();
+      await within(r.load("# 另一篇\n\n正文。\n"), "T30 other document");
+      const panelOpenAfterLoad = r.findPanelOpen();
+      // Shortcuts must also work while a find-panel field has focus.
+      r.openFind(false);
+      const panelKey = r.pressFindKey({ key: "/", code: "Slash", keyCode: 191, metaKey: true });
+      await until(() => r.viewState().source, "⌘/ from inside the find panel");
+      const escapeKey = r.pressFindKey({ key: "Escape", code: "Escape", keyCode: 27 });
+      const escapeClosed = !r.findPanelOpen();
+      r.setView(false, false);
+      result("T30 a locked editor searches but never replaces, and another document closes the find panel",
+        lockedReplace === false && lockedAfter === lockedDoc && panelOpenBeforeLoad && !panelOpenAfterLoad
+          && panelKey && escapeKey && escapeClosed,
+        `replace=${lockedReplace} unchanged=${lockedAfter === lockedDoc} panel ${panelOpenBeforeLoad}→${panelOpenAfterLoad} panelKeys=${panelKey}/${escapeKey}/${escapeClosed}`);
 
       r.detach();
     }

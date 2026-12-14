@@ -57,6 +57,16 @@ export interface RustApi {
   outlineEmpty(): string | null;
   /** 测试 / 自检:点击第 index 个大纲条目(与用户点击同一条路径) */
   clickOutline(index: number): boolean;
+  /** 查找面板是否打开 */
+  findPanelOpen(): boolean;
+  /** 测试 / 自检:像 ⌘F(或 ⌘⌥F)那样打开查找面板 */
+  openFind(replace: boolean): boolean;
+  /** 测试 / 自检:把面板的查找 / 替换文字设成给定值 */
+  setFindQuery(search: string, replace?: string): void;
+  /** 测试 / 自检:点“全部替换”(与面板按钮同一条命令) */
+  replaceAllFind(): boolean;
+  /** 测试 / 自检:在查找框里按键(焦点在面板里时快捷键同样要生效) */
+  pressFindKey(init: KeyboardEventInit): boolean;
   detach(): void;
 }
 
