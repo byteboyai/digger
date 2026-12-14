@@ -193,6 +193,8 @@ pub enum Edit {
     NewDocument(Option<GroupId>),
     RenameDocument(DocumentId),
     MoveFile(DocumentId),
+    /// 删除分组前的确认;章节顺序删掉就找不回来。
+    DeleteGroup(GroupId),
 }
 
 #[derive(Debug, Clone)]

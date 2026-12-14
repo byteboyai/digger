@@ -1077,8 +1077,15 @@ fn upgrade_to_current(conn: &Connection, project_root: &Path) -> Result<(), Writ
     if stored_schema(conn)? != Some(1) {
         return Ok(());
     }
-    back_up_before_upgrade(conn, project_root)?;
+    let backup = back_up_before_upgrade(conn, project_root)?;
     conn.execute_batch("BEGIN IMMEDIATE;").map_err(sql_error)?;
+    // 经不同路径打开同一项目时文件锁挡不住,事务里必须再看一次版本。
+    if stored_schema(conn)? != Some(1) {
+        conn.execute_batch("ROLLBACK;").map_err(sql_error)?;
+        // 这次的备份可能拍到的已经是新结构,不能顶着 v1 的名字留下。
+        let _ = std::fs::remove_file(backup);
+        return Ok(());
+    }
     let upgraded = add_organisation_schema(conn).and_then(|()| {
         conn.execute(
             "UPDATE meta SET value=?1 WHERE key='schema_version'",
@@ -1095,20 +1102,31 @@ fn upgrade_to_current(conn: &Connection, project_root: &Path) -> Result<(), Writ
 }
 
 /// `.digger/project.db.v1.bak`;已有同名文件时依次加 `.2`、`.3`,绝不覆盖旧备份。
-fn back_up_before_upgrade(conn: &Connection, project_root: &Path) -> Result<(), WritingError> {
+fn back_up_before_upgrade(conn: &Connection, project_root: &Path) -> Result<PathBuf, WritingError> {
     let base = project_root.join(format!("{PROJECT_DB_RELATIVE}.v1.bak"));
-    let path = (1..100)
-        .map(|n| match n {
+    for n in 1..100 {
+        let path = match n {
             1 => base.clone(),
             n => PathBuf::from(format!("{}.{n}", base.display())),
-        })
-        .find(|path| !path.exists())
-        .ok_or_else(|| WritingError::Unavailable("升级备份命名已耗尽".into()))?;
-    conn.execute("VACUUM INTO ?1", params![path.to_string_lossy()])
-        .map_err(sql_error)?;
-    std::fs::File::open(&path)
-        .and_then(|file| file.sync_all())
-        .map_err(|error| WritingError::Unavailable(format!("写入升级备份失败: {error}")))
+        };
+        if path.exists() {
+            continue;
+        }
+        match conn.execute("VACUUM INTO ?1", params![path.to_string_lossy()]) {
+            Ok(_) => {
+                std::fs::File::open(&path)
+                    .and_then(|file| file.sync_all())
+                    .map_err(|error| {
+                        WritingError::Unavailable(format!("写入升级备份失败: {error}"))
+                    })?;
+                return Ok(path);
+            }
+            // 另一个打开者刚好占了这个名字:换下一个。
+            Err(error) if error.to_string().contains("already exists") => continue,
+            Err(error) => return Err(sql_error(error)),
+        }
+    }
+    Err(WritingError::Unavailable("升级备份命名已耗尽".into()))
 }
 
 fn ensure_schema(conn: &Connection) -> Result<StoreId, WritingError> {

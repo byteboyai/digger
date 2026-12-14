@@ -57,7 +57,16 @@ impl MarkdownPanel {
                 Task::none()
             }
             Action::SetKind(id, kind) => self.organise(OrganiseOp::SetKind(id, kind)),
-            Action::DeleteGroup(id) => self.organise(OrganiseOp::DeleteGroup(id)),
+            Action::DeleteGroup(id) => {
+                let name = self
+                    .workbench
+                    .groups()
+                    .iter()
+                    .find(|group| group.id == id)
+                    .map(|group| group.name.clone())
+                    .unwrap_or_default();
+                self.begin(Edit::DeleteGroup(id), name)
+            }
             Action::MoveGroup(id, index) => self.organise(OrganiseOp::MoveGroup(id, index)),
             Action::SetStatus(id, status) => self.organise(OrganiseOp::SetStatus(id, status)),
             Action::Place(id, to) => self.organise(OrganiseOp::Place(id, to.group, to.index)),
@@ -83,11 +92,12 @@ impl MarkdownPanel {
                 self.show_menu(sidebar::document_menu(&sections, &id))
             }
             Action::Press(id) => {
-                self.drag = Some((id.clone(), Some(Hover::Row(id))));
+                self.drag = Some((id.clone(), Some(Hover::Row(id)), false));
                 Task::none()
             }
             Action::Enter(hover) => {
-                if let Some((_, current)) = &mut self.drag {
+                if let Some((dragged, current, moved)) = &mut self.drag {
+                    *moved |= hover != Hover::Row(dragged.clone());
                     *current = Some(hover);
                 }
                 Task::none()
@@ -97,10 +107,11 @@ impl MarkdownPanel {
                 Task::none()
             }
             Action::Release => {
-                let Some((dragged, hover)) = self.drag.take() else {
+                let Some((dragged, hover, moved)) = self.drag.take() else {
                     return Task::none();
                 };
-                if hover == Some(Hover::Row(dragged.clone())) {
+                // 没离开过按下的行才算点击;拖出去又拖回来什么都不做。
+                if !moved && hover == Some(Hover::Row(dragged.clone())) {
                     return self.update(Message::OpenDocument(dragged));
                 }
                 match sidebar::drop_placement(&self.sections(), &dragged, hover.as_ref()) {
@@ -168,6 +179,7 @@ impl MarkdownPanel {
             }),
             Edit::RenameDocument(id) => self.organise(OrganiseOp::RenameDocument(id, text)),
             Edit::MoveFile(id) => self.organise(OrganiseOp::MoveFile(id, text)),
+            Edit::DeleteGroup(id) => self.organise(OrganiseOp::DeleteGroup(id)),
         }
     }
 
@@ -227,6 +239,22 @@ impl MarkdownPanel {
     pub(super) fn editor_row(&self) -> Option<Element<'_, Message>> {
         use iced::widget::{button, column, row, text_input};
         let editing = self.editing.as_ref()?;
+        if matches!(editing.kind, Edit::DeleteGroup(_)) {
+            let question = format!(
+                "删除分组「{}」？里面的文稿回到未分组，章节顺序不会保留。",
+                editing.text
+            );
+            let actions = row![
+                button("删除").on_press(Message::Sidebar(Action::Confirm)),
+                button("取消").on_press(Message::Sidebar(Action::Cancel))
+            ]
+            .spacing(6);
+            return Some(
+                column![iced::widget::text(question), actions]
+                    .spacing(4)
+                    .into(),
+            );
+        }
         let hint = match &editing.kind {
             Edit::NewGroup(GroupKind::Work) => "作品名",
             Edit::NewGroup(GroupKind::Column) => "栏目名",
@@ -234,6 +262,8 @@ impl MarkdownPanel {
             Edit::NewDocument(_) => "标题",
             Edit::RenameDocument(_) => "新标题",
             Edit::MoveFile(_) => "新路径，如 book/01.md",
+            // 删除确认在上面已经返回。
+            Edit::DeleteGroup(_) => "",
         };
         let confirm = Message::Sidebar(Action::Confirm);
         let mut fields = column![
@@ -312,7 +342,7 @@ impl MarkdownPanel {
                 let selected = current == Some(&entry.id);
                 let hovered = matches!(
                     &self.drag,
-                    Some((dragged, Some(Hover::Row(over))))
+                    Some((dragged, Some(Hover::Row(over)), _))
                         if over == &entry.id && dragged != &entry.id
                 );
                 let id = entry.id.clone();
@@ -340,6 +370,8 @@ impl MarkdownPanel {
                 .width(iced::Length::Fixed(width as f32))
                 .height(iced::Length::Fill),
         )
+        // 行和节头先处理松手;落在空白处的松手到这里,结束这次拖动。
+        .on_release(Message::Sidebar(Action::Leave))
         .on_exit(Message::Sidebar(Action::Leave))
         .into()
     }

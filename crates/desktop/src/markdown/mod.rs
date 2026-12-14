@@ -189,8 +189,12 @@ pub struct MarkdownPanel {
     workbench: Workbench,
     /// 侧栏(或顶栏)里正在输入的名称。
     editing: Option<sidebar::Editing>,
-    /// 按下的文稿,以及指针此刻停在哪。
-    drag: Option<(digger_store::writing::DocumentId, Option<sidebar::Hover>)>,
+    /// 按下的文稿、指针此刻停在哪、是否离开过按下的那一行。
+    drag: Option<(
+        digger_store::writing::DocumentId,
+        Option<sidebar::Hover>,
+        bool,
+    )>,
     last_error: Option<String>,
     recovery_operation: u64,
     recovery_busy: bool,

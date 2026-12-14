@@ -298,7 +298,14 @@ impl Workbench {
         group: Option<&GroupId>,
     ) -> Result<(), WritingError> {
         let path = match path {
-            Some(path) => path.to_owned(),
+            Some(path) => {
+                if self.documents.iter().any(|d| d.relative_path == path) {
+                    return Err(WritingError::InvalidPath(format!(
+                        "{path} 已经是另一篇文稿"
+                    )));
+                }
+                path.to_owned()
+            }
             None => {
                 let root = self
                     .project_root

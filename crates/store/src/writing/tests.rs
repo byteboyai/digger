@@ -1596,3 +1596,26 @@ fn a_save_between_journal_and_finish_mirrors_to_the_new_path() {
     );
     assert_eq!(read(dir.path(), "a.md"), None);
 }
+
+/// The same project opened through two paths takes two different file locks; the version
+/// check inside the upgrade transaction is what keeps the second opener from failing.
+#[cfg(unix)]
+#[test]
+fn openers_using_different_paths_to_one_project_both_succeed() {
+    for _ in 0..12 {
+        let (dir, id, _) = v1_project();
+        let alias_parent = project();
+        let alias = alias_parent.path().join("alias");
+        std::os::unix::fs::symlink(dir.path(), &alias).unwrap();
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            let other = scope.spawn(|| {
+                barrier.wait();
+                WritingStore::open(&alias).unwrap().load(&id).unwrap();
+            });
+            barrier.wait();
+            WritingStore::open(dir.path()).unwrap().load(&id).unwrap();
+            other.join().unwrap();
+        });
+    }
+}

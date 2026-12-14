@@ -1583,3 +1583,62 @@ fn importing_a_file_outside_the_project_is_refused() {
     assert!(panel.last_error.is_some());
     assert_eq!(panel.workbench.documents().len(), 2);
 }
+
+#[test]
+fn deleting_a_group_asks_first() {
+    use digger_store::writing::GroupKind;
+    let (_dir, mut panel, _a, _b) = writing_pair();
+    named(&mut panel, sidebar::Action::NewGroup(GroupKind::Work), "书");
+    let group = panel.workbench.groups()[0].id.clone();
+    sidebar_act(&mut panel, sidebar::Action::DeleteGroup(group.clone()));
+    assert_eq!(
+        panel.workbench.groups().len(),
+        1,
+        "a menu click alone deletes nothing"
+    );
+    sidebar_act(&mut panel, sidebar::Action::Cancel);
+    assert_eq!(panel.workbench.groups().len(), 1);
+    sidebar_act(&mut panel, sidebar::Action::DeleteGroup(group));
+    sidebar_act(&mut panel, sidebar::Action::Confirm);
+    assert!(panel.workbench.groups().is_empty());
+}
+
+#[test]
+fn dragging_away_and_back_neither_opens_nor_moves() {
+    use sidebar::{Action, Hover};
+    let (_dir, mut panel, a, b) = writing_pair();
+    sidebar_act(&mut panel, Action::Press(b.clone()));
+    sidebar_act(&mut panel, Action::Enter(Hover::Row(a.clone())));
+    sidebar_act(&mut panel, Action::Enter(Hover::Row(b)));
+    sidebar_act(&mut panel, Action::Release);
+    assert_eq!(panel.workbench.current().unwrap().document.id, a);
+}
+
+#[test]
+fn creating_at_a_path_that_is_already_a_document_is_refused() {
+    use digger_store::writing::GroupKind;
+    let (_dir, mut panel, _a, b) = writing_pair();
+    named(&mut panel, sidebar::Action::NewGroup(GroupKind::Work), "书");
+    let group = panel.workbench.groups()[0].id.clone();
+    sidebar_act(&mut panel, sidebar::Action::NewDocument(Some(group)));
+    sidebar_act(&mut panel, sidebar::Action::Title("新的".into()));
+    sidebar_act(&mut panel, sidebar::Action::Path("b.md".into()));
+    sidebar_act(&mut panel, sidebar::Action::Confirm);
+    assert!(
+        panel
+            .last_error
+            .as_deref()
+            .is_some_and(|e| e.contains("b.md"))
+    );
+    let existing = panel
+        .workbench
+        .documents()
+        .iter()
+        .find(|d| d.id == b)
+        .unwrap();
+    assert_eq!(
+        existing.group, None,
+        "the existing document stays where it was"
+    );
+    assert_eq!(panel.workbench.documents().len(), 2);
+}
