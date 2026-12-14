@@ -19,6 +19,30 @@ fn home_is_entered_only_when_no_project_is_open_and_not_already_there() {
 }
 
 #[test]
+fn the_editor_selftest_stays_in_the_workspace_so_its_webview_keeps_running() {
+    // 首页会盖住工作区并停放写作台 webview;停放的 webview 不跑动画帧,harness 就卡住。
+    let mut selftest = fresh("home-writing-selftest");
+    selftest.writing_selftest = true;
+    send(
+        &mut selftest,
+        Msg::Projects(crate::projects::Message::Listed(Ok(
+            crate::projects::Listing::scan(vec![]),
+        ))),
+    );
+    assert_eq!(selftest.page, Page::Workspace);
+
+    // 普通会话没有项目时仍然自动进首页。
+    let mut ordinary = fresh("home-writing-ordinary");
+    send(
+        &mut ordinary,
+        Msg::Projects(crate::projects::Message::Listed(Ok(
+            crate::projects::Listing::scan(vec![]),
+        ))),
+    );
+    assert_eq!(ordinary.page, Page::Home);
+}
+
+#[test]
 fn the_home_shell_ignores_everything_that_would_move_or_resize_a_panel() {
     use bytehost_chrome::{Divider, Side};
     for msg in [

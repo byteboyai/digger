@@ -300,6 +300,9 @@ pub struct ProductShell {
     group_chat: crate::adapters::group_chat::GroupChatPanel,
     /// 「编辑器」面板:自包含的第一方面板(文本与协议在 `digger-editor`,这里只有宿主适配)。
     markdown: crate::markdown::MarkdownPanel,
+    /// 编辑器自检页(`DIGGER_EDITOR_SELFTEST`)是内存夹具:它不需要项目,而且首页会把写作台的
+    /// webview 停放起来(隐藏的 webview 不跑动画帧),harness 会卡住。这一轮不自动进首页。
+    writing_selftest: bool,
     /// 项目注册表与已开页签(Project 是 host 层共享业务,ADR-014)。
     projects: crate::projects::ProjectsState,
     /// 「项目」面板适配(共享 `dozer-panel-project` 库 + 注入的项目/记忆服务)。
@@ -463,7 +466,8 @@ impl ProductShell {
         let preview_cmds_rx = std::sync::Mutex::new(Some(preview_cmds_rx));
         let lifecycle = crate::lifecycle_selftest::Driver::from_env();
         // 先显示场景对应的页面,再由 driver 等待它的 ready。
-        if markdown.is_selftest() {
+        let writing_selftest = markdown.is_selftest();
+        if writing_selftest {
             shell::update(&mut model, ShellMsg::ShowPanel(shell::markdown_id()));
         }
         if let Some(driver) = &lifecycle {
@@ -495,6 +499,7 @@ impl ProductShell {
             usage,
             todo,
             markdown,
+            writing_selftest,
             projects,
             project,
             files,

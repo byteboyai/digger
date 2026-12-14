@@ -631,7 +631,11 @@ impl ProductShell {
         } else {
             task
         };
-        if maybe_enter_home && should_enter_home(self.projects.open_ids().len(), self.page) {
+        // 自检页是内存夹具:没有项目也应停在写作台(首页会停放它的 webview,harness 就停了)。
+        if maybe_enter_home
+            && !self.writing_selftest
+            && should_enter_home(self.projects.open_ids().len(), self.page)
+        {
             return Task::batch([task, self.enter_home()]);
         }
         // 切到已开项目且 Agent 面板仍可见:恢复它的会话(同一项目只启动一次)。
