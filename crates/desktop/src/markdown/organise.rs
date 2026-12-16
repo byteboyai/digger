@@ -323,6 +323,9 @@ impl MarkdownPanel {
             list = list.push(editor);
         }
         let sections = self.sections();
+        // 只有拖动中才需要知道指针经过了哪一行;不拖时不挂 `on_enter`,
+        // 光标划过侧栏就不会为每一行发一次消息、触发一次无用的重绘。
+        let dragging = self.drag.is_some();
         // 拖动中指针停在某个分组标题上,而且松手真会放进去时,给这个标题画落点框。
         let drop_target = self.drag.as_ref().and_then(|(dragged, hover, _)| {
             sidebar::highlighted_group(&sections, dragged, hover.as_ref())
@@ -349,9 +352,10 @@ impl MarkdownPanel {
             } else {
                 container(header)
             };
-            let mut area = mouse_area(header)
-                .on_enter(Message::Sidebar(Action::Enter(Hover::Group(key.clone()))))
-                .on_release(Message::Sidebar(Action::Release));
+            let mut area = mouse_area(header).on_release(Message::Sidebar(Action::Release));
+            if dragging {
+                area = area.on_enter(Message::Sidebar(Action::Enter(Hover::Group(key.clone()))));
+            }
             if let Some(id) = &key {
                 area = area.on_right_press(Message::Sidebar(Action::GroupMenu(id.clone())));
             }
@@ -377,13 +381,14 @@ impl MarkdownPanel {
                 } else {
                     line
                 };
-                list = list.push(
-                    mouse_area(line)
-                        .on_press(Message::Sidebar(Action::Press(id.clone())))
-                        .on_release(Message::Sidebar(Action::Release))
-                        .on_enter(Message::Sidebar(Action::Enter(Hover::Row(id.clone()))))
-                        .on_right_press(Message::Sidebar(Action::DocumentMenu(id))),
-                );
+                let mut area = mouse_area(line)
+                    .on_press(Message::Sidebar(Action::Press(id.clone())))
+                    .on_release(Message::Sidebar(Action::Release))
+                    .on_right_press(Message::Sidebar(Action::DocumentMenu(id.clone())));
+                if dragging {
+                    area = area.on_enter(Message::Sidebar(Action::Enter(Hover::Row(id))));
+                }
+                list = list.push(area);
             }
         }
         mouse_area(
