@@ -1,8 +1,8 @@
 //! Agent 页签四件与溢出菜单(S6d-3 Task 2)。
 //!
-//! 页签、溢出入口、溢出下拉的渲染已迁到 `byteui::interaction::panel_tabs`(X1,与 Dozer 共用;原先
-//! 这里抄过一份 Dozer 的 `chrome/tab_widget.rs`)。本文件只剩把库的显示参数(`TabArgs`、`OverflowEntry`,
-//! 带状态点颜色)映射到 byteui 部件的接线,以及 Agent 页签条自己的布局常量。
+//! 溢出入口、溢出下拉的渲染已迁到 `byteui::interaction::panel_tabs`(X1,与 Dozer 共用;原先
+//! 这里抄过一份 Dozer 的 `chrome/tab_widget.rs`)。本文件只剩把库的溢出显示参数(`OverflowEntry`,
+//! 带状态点颜色)映射到 byteui 部件的接线。页签本体由库内的 `TabBar` 画。
 //!
 //! Digger 的已知差异(设计 D3):悬停是阶跃不是渐变;延迟提示精度是 1 秒 `Tick`。
 //!
@@ -10,8 +10,8 @@
 //! 迁移前这里的 `overflow_geometry` 把三个常量都乘了 scale;scale = 1 时两者完全相同(byteui 里有等价性测试),
 //! 只有放大/缩小界面时下拉的宽度与高度上限会和以前不同。
 
-use byteui::interaction::panel_tabs::{self, PanelTabArgs, TabOverflowEntry, TabOverflowMenuArgs};
-use dozer_panel_agent::display::{El, OverflowEntry, TabArgs};
+use byteui::interaction::panel_tabs::{self, TabOverflowEntry, TabOverflowMenuArgs};
+use dozer_panel_agent::display::{El, OverflowEntry};
 #[cfg(test)]
 use dozer_panel_agent::state::AgentPanelState;
 #[cfg(test)]
@@ -23,43 +23,6 @@ use iced_widget::text;
 use crate::product::Msg;
 
 pub use byteui::interaction::panel_tabs::{close_color, combined_hover, title_color};
-
-/// 页签条右侧固定占宽:两颗按钮(折叠 / 溢出)32×2 + 间距 4×2。
-const TAB_BAR_RESERVE: f32 = 72.0;
-
-/// 页签条可用宽度 = 终端块宽 − 72·scale(不小于 0)。
-pub fn tab_bar_avail_px(block_width: f32, scale: f32) -> f32 {
-    (block_width - TAB_BAR_RESERVE * scale).max(0.0)
-}
-
-/// 一个横向页签。`hover`/`close_hover` 是产品阶跃悬停值(0 或 1)。渲染委托给 byteui 的 `panel_tab`,
-/// 标题前带库给的状态点。
-pub fn panel_tab<'a, F1, F2>(
-    args: TabArgs<Msg>,
-    hover: f32,
-    close_hover: f32,
-    show_tooltip: bool,
-    on_select_hover: F1,
-    on_close_hover: F2,
-) -> El<'a, Msg>
-where
-    F1: Fn(bool) -> Msg + 'a,
-    F2: Fn(bool) -> Msg + 'a,
-{
-    panel_tabs::panel_tab(PanelTabArgs {
-        title: args.title,
-        active: args.active,
-        hover_t: hover,
-        close_hover_t: close_hover,
-        prefix: Some(byteui::feedback::status::dot(args.dot)),
-        suffix: None,
-        on_select: args.on_select,
-        on_close: args.on_close,
-        show_tooltip,
-        title_hover: on_select_hover,
-        close_hover: on_close_hover,
-    })
-}
 
 /// 延迟提示:气泡恒在页签上方(`Top`),2 秒延迟与结构恒定见 byteui 的 `controlled_tooltip`。
 pub fn controlled_tooltip<'a, M>(
@@ -183,13 +146,6 @@ mod tests {
         assert_eq!(shape(true), shape(false));
     }
 
-    #[test]
-    fn tab_bar_avail_is_block_width_minus_72_and_never_negative() {
-        assert_eq!(tab_bar_avail_px(400.0, 1.0), 328.0);
-        assert_eq!(tab_bar_avail_px(400.0, 2.0), 256.0);
-        assert_eq!(tab_bar_avail_px(40.0, 1.0), 0.0);
-    }
-
     fn approx(a: Color, b: Color) -> bool {
         (a.r - b.r).abs() < 1e-5
             && (a.g - b.g).abs() < 1e-5
@@ -286,49 +242,6 @@ mod tests {
     }
 
     #[test]
-    fn panel_tab_with_empty_or_huge_titles_builds_without_panicking() {
-        for title in ["", "a".repeat(10_000).as_str(), "中文标题", "emoji 🚀"] {
-            let args = TabArgs {
-                title: title.to_string(),
-                active: false,
-                dot: byteui::theme::color::current().cyan,
-                item: AgentHover::TabItem(0),
-                close: AgentHover::TabClose(0),
-                on_select: Msg::ZoomToggle,
-                on_close: Msg::ZoomToggle,
-            };
-            let _ = panel_tab(
-                args,
-                0.0,
-                0.0,
-                false,
-                |_| Msg::ZoomToggle,
-                |_| Msg::ZoomToggle,
-            );
-            let _ = panel_tab(
-                args2(title),
-                1.0,
-                1.0,
-                true,
-                |_| Msg::ZoomToggle,
-                |_| Msg::ZoomToggle,
-            );
-        }
-    }
-
-    fn args2(title: &str) -> TabArgs<Msg> {
-        TabArgs {
-            title: title.to_string(),
-            active: true,
-            dot: byteui::theme::color::current().red,
-            item: AgentHover::TabItem(1),
-            close: AgentHover::TabClose(1),
-            on_select: Msg::ZoomToggle,
-            on_close: Msg::ZoomToggle,
-        }
-    }
-
-    #[test]
     fn dismiss_layer_is_part_of_the_menu_element() {
         // 菜单外框带整窗透明遮罩(byteui 的 `tab_overflow_menu`);空条目也应能构造。
         let el = overflow_menu(
@@ -360,7 +273,7 @@ mod tests {
                         title: "t".repeat(500),
                         active: true,
                         dot: byteui::theme::color::current().cyan,
-                        row: AgentHover::TabItem(0),
+                        row: AgentHover::OverflowRow(0),
                     }],
                     anchor,
                     window,

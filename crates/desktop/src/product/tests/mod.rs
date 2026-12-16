@@ -770,7 +770,7 @@ fn preview_rect_is_the_second_block_below_the_chrome() {
     );
     let style = {
         use dozer_panel_preview::display::PanelDisplay;
-        preview_display(0.0, 1, 0).pane_style()
+        preview_display(1, 0, 0).pane_style()
     };
     assert_eq!(
         style.padding,
@@ -956,172 +956,6 @@ fn default_conversations_shell_matches_actual_dozer_native_geometry() {
                 < 0.01
         );
     }
-}
-
-/// G-C3:页签条可用宽度必须每帧取自 `PreviewHub` 的真实几何,不能是常量 0。
-/// 库在用 `avail` 做翻页窗口数学,`0` 会让 50 个页签只剩 1 个可见。
-#[test]
-fn the_tab_bar_gets_the_real_available_width_each_frame() {
-    use crate::adapters::preview_display::PreviewDisplay;
-    use dozer_panel_preview::ViewerPanel;
-    use dozer_panel_preview::display::PanelDisplay;
-
-    let dir = std::env::temp_dir().join(format!("digger-tabbar-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let mut shell = ProductShell::new();
-    let project = dozer_model::ProjectInfo {
-        id: 5,
-        path: dir.to_string_lossy().into_owned(),
-        name: "p5".into(),
-        last_active_ms: 0,
-        created_ms: 0,
-        updated_ms: 0,
-    };
-    shell.preview = Some(crate::adapters::preview::PreviewHub::with_config_dir(
-        crate::adapters::preview_native::Host::new(&dir),
-        &dir,
-    ));
-    let hub = shell.preview.as_mut().expect("预览 hub 常在");
-    hub.set_current_project(Some(&project));
-    hub.set_tab_bar_width(640.0, 320.0);
-
-    let display: PreviewDisplay<'_> = preview_display(
-        shell
-            .preview
-            .as_ref()
-            .unwrap()
-            .tab_bar_px(ViewerPanel::Files),
-        5,
-        0,
-    );
-    assert_eq!(
-        display.tab_bar_avail_px(ViewerPanel::Files),
-        640.0,
-        "文件面板的页签条宽度来自配对几何"
-    );
-    let display: PreviewDisplay<'_> = preview_display(
-        shell
-            .preview
-            .as_ref()
-            .unwrap()
-            .tab_bar_px(ViewerPanel::Project),
-        5,
-        0,
-    );
-    assert_eq!(
-        display.tab_bar_avail_px(ViewerPanel::Project),
-        320.0,
-        "Project 面板读自己那一份"
-    );
-    assert!(
-        display.tab_bar_avail_px(ViewerPanel::Files) > 0.0,
-        "宽度不许再是常量 0"
-    );
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// G-C3:50 个页签时,页签条必须真的翻页(多于 1 个可见);宽度若恒为 0,
-/// 库的 `tab_window` 只会保底放 1 个。
-#[test]
-fn fifty_tabs_show_more_than_one_tab_and_paginate() {
-    use byteui::interaction::tab_strip::tab_window;
-    use dozer_panel_preview::{TabKind, ViewerPanel};
-
-    let dir = std::env::temp_dir().join(format!("digger-tab50-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let mut shell = ProductShell::new();
-    let project = dozer_model::ProjectInfo {
-        id: 6,
-        path: dir.to_string_lossy().into_owned(),
-        name: "p6".into(),
-        last_active_ms: 0,
-        created_ms: 0,
-        updated_ms: 0,
-    };
-    shell.preview = Some(crate::adapters::preview::PreviewHub::with_config_dir(
-        crate::adapters::preview_native::Host::new(&dir),
-        &dir,
-    ));
-    let hub = shell.preview.as_mut().expect("预览 hub 常在");
-    hub.set_current_project(Some(&project));
-    hub.set_tab_bar_width(640.0, 320.0);
-    for i in 0..50 {
-        let path = dir.join(format!("file_{i:02}.txt"));
-        std::fs::write(&path, "x\n").unwrap();
-        hub.open(ViewerPanel::Files, &project, path, None);
-    }
-    let state = hub.state(ViewerPanel::Files, 6).expect("文件面板状态");
-    let widths: Vec<f32> = state
-        .pane
-        .tabs()
-        .iter()
-        .map(|t| match &t.kind {
-            TabKind::File(p) => crate::adapters::tab_chrome::tab_display_width(
-                p.file_name().unwrap().to_string_lossy().as_ref(),
-            ),
-            _ => crate::adapters::tab_chrome::tab_display_width("Blank"),
-        })
-        .collect();
-    let avail = hub.tab_bar_px(ViewerPanel::Files);
-    let window = tab_window(&widths, 4.0, avail, 0);
-    assert!(
-        window.visible_end - window.first > 1,
-        "50 个页签只放出 1 个(avail={avail}): {}..{}",
-        window.first,
-        window.visible_end
-    );
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// G-C3:页签条宽度确实由 `sync_native` 的接线写回 hub,而不是测试自己
-/// 手动 `set_tab_bar_width`。走真实的 `collect_preview_desired`。
-#[test]
-fn syncing_the_native_pages_writes_back_the_tab_bar_width() {
-    let dir = std::env::temp_dir().join(format!("digger-gc3-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let d = shell::defaults();
-    let mut shell =
-        ShellModel::new(d.rails.clone(), d.selected.clone(), d.left_width, d.window).unwrap();
-    let files_side = shell.side_of(&shell::files_id()).expect("文件面板在布局里");
-    let _ = shell::update(
-        &mut shell,
-        ShellMsg::PanelPress {
-            panel: shell::files_id(),
-        },
-    );
-    let Some(pair) = shell::pair_rects(&shell, files_side).map(|p| p.second) else {
-        panic!("选中文件面板后该有配对预览块");
-    };
-    let rects = shell.rects(&bytehost_chrome::metrics_from_theme());
-    let mut hub = crate::adapters::preview::PreviewHub::with_config_dir(
-        crate::adapters::preview_native::Host::new(&dir),
-        &dir,
-    );
-    let project = dozer_model::ProjectInfo {
-        id: 1,
-        path: dir.display().to_string(),
-        name: "p".into(),
-        last_active_ms: 0,
-        created_ms: 0,
-        updated_ms: 0,
-    };
-    // 之前是 0:证明宽度不是构造时就有的。
-    assert_eq!(hub.tab_bar_px(ViewerPanel::Files), 0.0);
-
-    let _ = collect_preview_desired(&mut hub, &shell, &rects, &project, false);
-
-    let expected = (pair.w - PREVIEW_CHROME_RESERVE_PX).max(0.0);
-    assert!(expected > 0.0, "配对预览块得有宽度: {pair:?}");
-    assert_eq!(
-        hub.tab_bar_px(ViewerPanel::Files),
-        expected,
-        "sync 必须把页签条可用宽度写回 hub(G-C3)"
-    );
-    // 没有页签时不该有页面,但宽度照样写回。
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// 原生菜单不再依赖进程级内容 view 登记:所有生产调用经
@@ -2388,6 +2222,29 @@ fn a_shell_change_is_saved_and_restored_on_the_next_start() {
     assert!(path.exists(), "a layout change is written right away");
     let again = ProductShell::with_shell_path(path);
     assert_eq!(again.shell.selected(Side::Left), &shell::files_id());
+}
+
+/// 页签栏拖拽:库报"在拖"时原生页面要停放,在页签栏之外松手时用代次让页签栏结束拖拽并恢复页面。
+#[test]
+fn a_tab_bar_drag_parks_native_pages_and_a_release_elsewhere_ends_it() {
+    use dozer_panel_agent::adapter::AgentHostEvent;
+    let mut shell = fresh("tab-drag");
+    assert!(!shell.tab_bar_dragging());
+    let epoch = shell.tab_drag_epoch;
+
+    shell
+        .agent
+        .push_host_event_for_test(1, AgentHostEvent::TabDragging(true));
+    let _ = update_host(&mut shell, HostMessage::Product(Msg::Shell(ShellMsg::Noop)));
+    assert!(shell.tab_bar_dragging(), "库报来的拖拽标志被记下");
+    assert_eq!(shell.tab_drag_epoch, epoch, "拖拽中代次不动");
+
+    let _ = Product::update(&mut shell, HostMessage::Product(Msg::AgentPointerRelease));
+    assert!(!shell.tab_bar_dragging(), "在别处松手结束拖拽");
+    assert_eq!(shell.tab_drag_epoch, epoch + 1, "代次递增让页签栏收尾");
+
+    let _ = Product::update(&mut shell, HostMessage::Product(Msg::AgentPointerRelease));
+    assert_eq!(shell.tab_drag_epoch, epoch + 1, "没在拖时松手不动代次");
 }
 
 /// 复盘发现 4:高版本布局文件退出时**不得覆盖**。

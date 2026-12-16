@@ -11,6 +11,7 @@ fn main() {
             todos: true,
             preview: true,
             file_edit: true,
+            git_log: false,
         },
     );
 }

@@ -6,15 +6,15 @@
 use super::*;
 
 /// 预览展示上下文:Digger 面板外观固定(无悬停动画 D2、列表恒在左 D3),
-/// 页签条宽度与项目 id 每帧随当前状态构造。
+/// 项目 id 与页签拖拽代次每帧随当前状态构造。
 pub(crate) fn preview_display(
-    tab_bar_px: f32,
     project_id: i64,
     epoch: u64,
+    tab_drag_epoch: u64,
 ) -> crate::adapters::preview_display::PreviewDisplay<'static> {
     crate::adapters::preview_display::PreviewDisplay {
         locale: crate::settings::language::code(),
-        tab_bar_px,
+        tab_drag_epoch,
         list_on_left: true,
         project_id,
         epoch,
@@ -41,9 +41,6 @@ pub(crate) fn files_menu_is_rendered(files_visible: bool, project_visible: bool)
 pub(crate) fn hover_survives_tab_change(before: Option<usize>, after: Option<usize>) -> bool {
     before == after
 }
-
-/// 预览页签条右侧三颗模式按钮的估算占宽(按钮边长 + 与页签组之间的间距,Dozer 同款)。
-pub(crate) const PREVIEW_CHROME_RESERVE_PX: f32 = 32.0 * 3.0 + 4.0 * 3.0;
 
 pub(crate) fn now_ms() -> u64 {
     std::time::SystemTime::now()
@@ -222,8 +219,7 @@ pub(crate) fn todo_native_rect(content: Rect, pair: Option<PairRects>, add_input
 
 /// 本帧要把哪些预览页面放到哪:`sync_native` 的纯数据半段。
 ///
-/// 只读骨架(选中的配对面板)与预览状态,顺便把两个面板的页签条可用宽度
-/// 写回 hub。与 `window::run` / `Task` 无关,所以能在无头测试里走真实接线
+/// 只读骨架(选中的配对面板)与预览状态。与 `window::run` / `Task` 无关,所以能在无头测试里走真实接线
 /// (G-C3 的「宽度确实被 `sync_preview_native` 写回」、G-C5 的「关闭 / 无项目
 /// 时同步空清单」都靠它)。
 pub(crate) fn collect_preview_desired(
@@ -234,7 +230,6 @@ pub(crate) fn collect_preview_desired(
     overlay_open: bool,
 ) -> Vec<(dozer_panel_preview::PreviewWebviewSpec, LogicalRect)> {
     let mut desired: Vec<(dozer_panel_preview::PreviewWebviewSpec, LogicalRect)> = Vec::new();
-    let mut tab_bar = (0.0_f32, 0.0_f32);
     for panel in [ViewerPanel::Files, ViewerPanel::Project] {
         let id = match panel {
             ViewerPanel::Project => shell::project_id(),
@@ -257,14 +252,7 @@ pub(crate) fn collect_preview_desired(
             crate::panel_surface::native_radius(maximized),
         ));
         desired.extend(preview.desired(panel, project, |_| Some(rect)));
-        // 页签条可用宽度:预览块真实宽度减三颗按钮与间距(Dozer 同款估算)。
-        let avail = (slot.w - PREVIEW_CHROME_RESERVE_PX).max(0.0);
-        match panel {
-            ViewerPanel::Project => tab_bar.1 = avail,
-            _ => tab_bar.0 = avail,
-        }
     }
-    preview.set_tab_bar_width(tab_bar.0, tab_bar.1);
     hide_for_overlay(&mut desired, overlay_open);
     desired
 }

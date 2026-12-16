@@ -151,6 +151,7 @@ mod tests {
                             Ok(Request::Hello { .. }) => Reply::Hello {
                                 protocol: PROTOCOL_VERSION,
                                 product: "digger".into(),
+                                release: None,
                             },
                             Ok(Request::UpdatePreviewContext { context, .. }) => {
                                 seen.lock().unwrap().contexts.push(context);

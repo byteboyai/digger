@@ -36,7 +36,7 @@ pub fn hook_exe_beside(exe: &Path) -> PathBuf {
 }
 
 /// 这个 agent 有没有 `digger-hook install` 目标。名单与 Dozer
-/// `hook_install_target` 的 `Some` 一侧一致:Aider 走 launcher、V8agent 走
+/// `hook_install_target` 的 `Some` 一侧一致:Aider 走 launcher、Doubao 只启动展示、V8agent 走
 /// 自己的 UDS 上报、Unknown 不装。刻意穷尽 match,新增枚举变体时不会静默落进
 /// 默认分支。
 pub fn install_target(agent: AgentKind) -> Option<&'static str> {
@@ -47,7 +47,7 @@ pub fn install_target(agent: AgentKind) -> Option<&'static str> {
         | AgentKind::Qodercn
         | AgentKind::Opencode
         | AgentKind::Goose => Some(agent.label()),
-        AgentKind::Unknown | AgentKind::Aider | AgentKind::V8agent => None,
+        AgentKind::Unknown | AgentKind::Aider | AgentKind::V8agent | AgentKind::Doubao => None,
     }
 }
 
@@ -134,7 +134,7 @@ pub fn run_child_with_timeout(exe: &Path, args: &[&str], timeout: Duration) -> C
     }
 }
 
-/// MCP 支持安装的 Agent(D5 名单;Aider/Goose/V8agent/Unknown 空操作)。
+/// MCP 支持安装的 Agent(D5 名单;Aider/Goose/V8agent/Doubao/Unknown 空操作)。
 pub fn mcp_install_target(agent: AgentKind) -> Option<&'static str> {
     match agent {
         AgentKind::Claude
@@ -142,7 +142,11 @@ pub fn mcp_install_target(agent: AgentKind) -> Option<&'static str> {
         | AgentKind::Codex
         | AgentKind::Opencode
         | AgentKind::Qodercn => Some(agent.label()),
-        AgentKind::Unknown | AgentKind::Aider | AgentKind::Goose | AgentKind::V8agent => None,
+        AgentKind::Unknown
+        | AgentKind::Aider
+        | AgentKind::Goose
+        | AgentKind::V8agent
+        | AgentKind::Doubao => None,
     }
 }
 

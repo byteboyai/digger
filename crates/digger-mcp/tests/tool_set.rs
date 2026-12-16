@@ -10,6 +10,7 @@ fn digger_features() -> McpFeatures {
         todos: true,
         preview: true,
         file_edit: true,
+        git_log: false,
     }
 }
 

@@ -75,6 +75,7 @@ fn features() -> McpFeatures {
         todos: true,
         preview: false,
         file_edit: false,
+        git_log: false,
     }
 }
 
@@ -91,13 +92,15 @@ async fn project(d: &Daemon, name: &str) -> dozer_core::protocol::ProjectInfo {
 async fn session(sock: &Path, project_id: i64) -> String {
     Client::new(sock.to_path_buf())
         .create_for_agent(
-            "todo-mcp-test",
-            "/bin/sh",
-            &["-c".into(), "cat".into()],
-            "/tmp",
-            80,
-            24,
-            project_id,
+            &dozer_client::NewSession {
+                name: "todo-mcp-test",
+                command: "/bin/sh",
+                args: &["-c".into(), "cat".into()],
+                cwd: "/tmp",
+                cols: 80,
+                rows: 24,
+                project_id,
+            },
             AgentKind::Claude,
         )
         .await

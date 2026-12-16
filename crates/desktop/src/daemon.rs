@@ -306,6 +306,7 @@ mod tests {
                             Ok(Request::Hello { .. }) => Reply::Hello {
                                 protocol,
                                 product: "digger".into(),
+                                release: None,
                             },
                             Ok(Request::ListProjects) => Reply::Projects { projects: vec![] },
                             Ok(Request::ListSessions) => Reply::Sessions { sessions: vec![] },
@@ -424,6 +425,7 @@ mod tests {
                             Request::Hello { .. } => Reply::Hello {
                                 protocol: PROTOCOL_VERSION,
                                 product: "digger".into(),
+                                release: None,
                             },
                             Request::ListConversationsWithSummaries { .. } => {
                                 calls.lock().unwrap().push("conversation");

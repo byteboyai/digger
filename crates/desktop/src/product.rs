@@ -114,7 +114,6 @@ pub enum Msg {
         bool,
     ),
     /// 光标移到第 `index` 个页签上(拖拽换位用,不经库的消息)。
-    AgentTabHover(i64, usize),
     /// 鼠标松开:结束页签拖拽。
     AgentPointerRelease,
     /// 关闭溢出下拉(点空白)。
@@ -357,6 +356,11 @@ pub struct ProductShell {
     /// 最近一次光标位置(`ShellMsg::CursorMoved`):鼠标事件本身不带坐标,
     /// 终端焦点判断用它。
     last_cursor: iced::Point,
+    /// Agent 终端页签栏(byteui `TabBar`)正在拖(库经 `AgentHostEvent::TabDragging` 报来)。
+    /// 预览与浏览器的拖拽标志在各自适配器里,合起来见 [`ProductShell::tab_bar_dragging`]。
+    agent_tab_dragging: bool,
+    /// 页签栏拖拽代次:在别处(原生网页上)收到松手时递增,页签栏据此结束拖拽。
+    tab_drag_epoch: u64,
     /// 预览页签条里此刻被悬停的部件与进入时刻(Files 与 Project 两个面板共用一份)。
     preview_hover: crate::adapters::hover::HoverTracker<(
         ViewerPanel,
@@ -521,8 +525,8 @@ impl ProductShell {
             preview_cmds_tx,
             preview_cmds_rx,
             preview_displays: [
-                std::cell::Cell::new(preview_display(0.0, 0, 0)),
-                std::cell::Cell::new(preview_display(0.0, 0, 0)),
+                std::cell::Cell::new(preview_display(0, 0, 0)),
+                std::cell::Cell::new(preview_display(0, 0, 0)),
             ],
             delete_tx,
             delete_rx,
@@ -533,6 +537,8 @@ impl ProductShell {
             left_down: false,
             modifiers: iced::keyboard::Modifiers::default(),
             last_cursor: iced::Point::new(0.0, 0.0),
+            agent_tab_dragging: false,
+            tab_drag_epoch: 0,
             preview_hover: crate::adapters::hover::HoverTracker::new(),
             shutdown_started: false,
             shutdown_error: None,
@@ -1031,9 +1037,11 @@ impl Product<Msg> for ProductShell {
                     .on_hover((panel, hover), entered, std::time::Instant::now());
                 Task::none()
             }
-            Msg::AgentTabHover(pid, index) => self.on_agent_tab_hover(pid, index),
             Msg::AgentPointerRelease => {
-                self.agent.on_pointer_released();
+                // 页签栏自己收不到的松手(落在原生网页上等):用代次让它结束拖拽。
+                if self.tab_bar_dragging() {
+                    self.end_tab_drag();
+                }
                 Task::none()
             }
             Msg::AgentOverflowDismiss => {
@@ -1369,6 +1377,10 @@ pub fn update_host(shell: &mut ProductShell, msg: HostMessage<Msg>) -> Task<Msg>
     // One drain fans turn completion out to Project memories and Conversations.
     let mut turn_tasks = vec![];
     for (pid, event) in shell.agent.drain_host_events() {
+        if let dozer_panel_agent::adapter::AgentHostEvent::TabDragging(dragging) = event {
+            shell.agent_tab_dragging = dragging;
+            continue;
+        }
         if matches!(
             event,
             dozer_panel_agent::adapter::AgentHostEvent::TurnEnded { .. }

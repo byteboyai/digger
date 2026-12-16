@@ -301,7 +301,7 @@ impl ProductShell {
         // 其它面板落到 0 槽也不会有调用者读到。
         let slot = if panel == ViewerPanel::Project { 0 } else { 1 };
         let epoch = preview.epoch();
-        let mut display = preview_display(preview.tab_bar_px(panel), current.id, epoch);
+        let mut display = preview_display(current.id, epoch, self.tab_drag_epoch);
         display.hover = self.preview_hover.current();
         self.preview_displays[slot].set(display);
         // SAFETY: 见 `preview_displays` 字段说明——槽位在壳的生命周期内地址
@@ -332,7 +332,9 @@ impl ProductShell {
                 .and_then(|hub| hub.state(panel, project.id))
                 .is_some_and(|state| state.overflow_anchor.is_some())
         };
-        overflow(ViewerPanel::Files)
+        // 页签拖拽进行中也停放原生页面:原生页面收不到也不转发松手,拖进页面区松手会让拖拽永远结束不了。
+        self.tab_bar_dragging()
+            || overflow(ViewerPanel::Files)
             || overflow(ViewerPanel::Project)
             || self.files.menu().is_some()
             // 文件的移动 / 删除确认是独立弹窗窗口,不再停放网页;只有退回窗内弹窗的平台才要停放。
@@ -734,8 +736,29 @@ impl ProductShell {
             self.preview_hover.clear();
         }
         self.sync_preview_context_from_hub();
+        // 文件页签右键:库只报路径,菜单由 Files 库的页签菜单弹出。
+        let menus = self
+            .preview
+            .as_mut()
+            .map(|hub| hub.drain_tab_menus())
+            .unwrap_or_default();
+        let mut tasks: Vec<Task<Msg>> = menus
+            .into_iter()
+            .map(|(panel, path)| {
+                let kind = if panel == ViewerPanel::Project {
+                    dozer_panel_files::adapter::PreviewKind::Project
+                } else {
+                    dozer_panel_files::adapter::PreviewKind::Files
+                };
+                Task::done(Msg::Files(dozer_panel_files::Message::TabContextMenuOpen {
+                    kind,
+                    path,
+                }))
+            })
+            .collect();
         // 页签状态变了:原生页面的清单 / 编辑命令要在同一帧里跟上。
-        self.sync_native()
+        tasks.push(self.sync_native());
+        Task::batch(tasks)
     }
 
     pub(super) fn on_preview_commands_fetched(&mut self, message: PreviewCommands) -> Task<Msg> {

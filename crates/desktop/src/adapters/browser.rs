@@ -11,6 +11,7 @@ use bytehost_chrome::{BodyArea, Rect};
 use bytehost_core::LogicalRect;
 use bytehost_core::id::PanelId;
 use bytehost_desktop::web_child::WebTabSpec;
+use byteui::interaction::tab_bar::TabBarEvent;
 use dozer_model::ProjectInfo;
 use dozer_panel_browser::{FindRequest, Message, NavAction, State, addr_field_id, chrome_top_px};
 use dozer_services::BookmarkService;
@@ -57,6 +58,8 @@ pub struct BrowserPanel {
     tx: tokio::sync::mpsc::UnboundedSender<(BrowserScope, Message)>,
     rx: Option<tokio::sync::mpsc::UnboundedReceiver<(BrowserScope, Message)>>,
     nav: Vec<(BrowserScope, NavAction)>,
+    /// 页签栏(byteui `TabBar`)正在拖:产品据此在拖拽期间停放网页。
+    tab_dragging: bool,
     display: DiggerBrowserDisplay,
     pub native: BrowserNative,
     find_tx: tokio::sync::mpsc::UnboundedSender<()>,
@@ -109,6 +112,7 @@ impl BrowserPanel {
             tx,
             rx: Some(rx),
             nav: vec![],
+            tab_dragging: false,
             display: DiggerBrowserDisplay,
             native: BrowserNative::new(),
             find_tx,
@@ -443,6 +447,16 @@ impl BrowserPanel {
         std::mem::take(&mut self.nav)
     }
 
+    /// 页签栏此刻是否在拖。
+    pub fn tab_dragging(&self) -> bool {
+        self.tab_dragging
+    }
+
+    /// 在别处收到松手:拖拽已由产品代次结束,把标志清掉。
+    pub fn end_tab_drag(&mut self) {
+        self.tab_dragging = false;
+    }
+
     pub fn update(
         &mut self,
         scope: BrowserScope,
@@ -462,6 +476,7 @@ impl BrowserPanel {
                 | Message::AddrSuggestionAccept(_)
                 | Message::SelectTab(_)
                 | Message::CloseTab(_)
+                | Message::TabBar(TabBarEvent::Select(_) | TabBarEvent::Close(_))
         ) && self.page_error_text(scope).is_some()
         {
             self.page_error = None;
@@ -475,8 +490,12 @@ impl BrowserPanel {
                 }
                 return Task::none();
             }
-            // v1 不做页签拖拽换位和收藏夹分隔条拖拽(Digger 的壳没有对应通路)。
-            Message::DragHover(_) | Message::ColumnDragStart => return Task::none(),
+            // 页签栏拖拽的开始 / 结束:只记标志(产品拖拽期间停放网页),消息仍交给库。
+            Message::TabBar(TabBarEvent::DragStart) => self.tab_dragging = true,
+            Message::TabBar(TabBarEvent::DragEnd) => self.tab_dragging = false,
+            // v1 不做收藏夹分隔条拖拽(Digger 的壳没有对应通路)。页签的选中 / 关闭 / 换位
+            // 都由库内 `Message::TabBar` 处理,宿主不拦截。
+            Message::ColumnDragStart => return Task::none(),
             _ => {}
         }
         self.update_library(scope, msg, project)
@@ -1236,16 +1255,6 @@ mod tests {
             }
             fn tab_divider<'a, M: 'a>(&self) -> Element<'a, M, iced::Theme, iced::Renderer> {
                 DiggerBrowserDisplay.tab_divider()
-            }
-            fn tab<'a, M: Clone + 'a>(
-                &self,
-                v: dozer_panel_browser::TabView,
-                on_select: M,
-                on_close: M,
-                title_hover: impl Fn(bool) -> M + 'a,
-                close_hover: impl Fn(bool) -> M + 'a,
-            ) -> Element<'a, M, iced::Theme, iced::Renderer> {
-                DiggerBrowserDisplay.tab(v, on_select, on_close, title_hover, close_hover)
             }
             fn bookmarks_divider<'a, M: Clone + 'a>(
                 &self,

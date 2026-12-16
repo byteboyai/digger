@@ -154,18 +154,12 @@ impl ProductShell {
         let state = &self.agent.states[&project.id];
         let pid = project.id;
         crate::adapters::agent::set_current_agent_project(pid);
-        let block =
-            crate::adapters::agent_layout::terminal_block(area.rect, area.collapsed, area.pair);
-        let tab_bar_px = crate::adapters::agent_tabs::tab_bar_avail_px(
-            block.w,
-            byteui::theme::icon_size::scale(),
-        );
         let display = crate::adapters::agent_display::AgentDisplay {
             panel: &self.agent,
             pid,
             term_style: &self.term_style,
             locale: crate::settings::language::code(),
-            tab_bar_px,
+            tab_drag_epoch: self.tab_drag_epoch,
             list_on_left: area.pair.is_some_and(|p| p.first.x <= p.second.x),
         };
         let list_w = area.pair.map(|p| p.first.w).unwrap_or(area.rect.w);
@@ -445,17 +439,26 @@ impl ProductShell {
 
     pub(super) fn on_agent_cursor_left(&mut self) -> Task<Msg> {
         self.agent.clear_hover();
-        self.agent.clear_drag();
         // 光标离开窗口 / 窗口失焦:没有 leave 事件可等,预览页签的悬停也一并清掉。
         self.preview_hover.clear();
         Task::none()
     }
 
-    pub(super) fn on_agent_tab_hover(&mut self, pid: i64, index: usize) -> Task<Msg> {
-        if self.agent.is_dragging() && self.projects.current_project_id() == Some(pid) {
-            let _ = self.agent.on_drag_move(pid, index);
+    /// 任一页签栏(Agent 终端 / 文件与 Project 预览 / 浏览器)此刻在拖。
+    pub(super) fn tab_bar_dragging(&self) -> bool {
+        self.agent_tab_dragging
+            || self.preview.as_ref().is_some_and(|hub| hub.tab_dragging())
+            || self.browser.tab_dragging()
+    }
+
+    /// 在页签栏之外收到松手:递增代次让各页签栏结束拖拽,并清掉所有拖拽标志(网页随之恢复)。
+    pub(super) fn end_tab_drag(&mut self) {
+        self.tab_drag_epoch = self.tab_drag_epoch.wrapping_add(1);
+        self.agent_tab_dragging = false;
+        if let Some(hub) = self.preview.as_mut() {
+            hub.end_tab_drag();
         }
-        Task::none()
+        self.browser.end_tab_drag();
     }
 
     pub(super) fn on_agent_escape(&mut self) -> Task<Msg> {

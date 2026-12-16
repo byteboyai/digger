@@ -15,11 +15,9 @@
 //!   `font::body()` 与 `geometry::*` 取出的已经是含全局缩放的逻辑像素,
 //!   再乘一次会与渲染侧的真实宽度错位。
 
-use std::path::PathBuf;
-
 use bytehost_chrome::ShellMsg;
 use dozer_panel_preview::display::{
-    ActionButtonStyle, Element, OverflowMenuArgs, PaneStyle, PanelDisplay, PreviewHover, TabArgs,
+    ActionButtonStyle, Element, OverflowMenuArgs, PaneStyle, PanelDisplay, PreviewHover,
 };
 use dozer_panel_preview::{Message as LibMessage, ViewerPanel};
 use iced_widget::core::{Border, Color, Padding};
@@ -34,12 +32,12 @@ use super::tab_chrome;
 /// 预览内容区的内边距(库的 `pane_style().padding` 与本文件的 `content_padding` 共用)。
 const PREVIEW_PADDING: f32 = 8.0;
 
-/// 预览面板的展示上下文:外观只跟 locale / 页签条可用宽度走。
+/// 预览面板的展示上下文:外观只跟 locale 走。
 #[derive(Clone, Copy)]
 pub struct PreviewDisplay<'a> {
     pub locale: &'a str,
-    /// 页签条此刻的可用宽度(逻辑像素):翻页窗口数学用,由骨架的配对几何给出。
-    pub tab_bar_px: f32,
+    /// 页签栏拖拽代次:在别处(如原生网页上)收到松手时由产品递增,页签栏据此结束拖拽。
+    pub tab_drag_epoch: u64,
     /// Digger 一期的配对布局把列表放在左边(D3),收起按钮据此画方向。
     pub list_on_left: bool,
     /// 这棵预览属于哪个项目(G-C2):库消息回投时带上,产品据此丢弃迟到消息。
@@ -89,7 +87,6 @@ pub fn pane<'a>(
 ) -> Element<'a, Msg> {
     dozer_panel_preview::view::pane(
         &state.pane,
-        state.tab_first,
         state.error.as_ref(),
         panel,
         display,
@@ -151,66 +148,14 @@ impl PanelDisplay<Msg> for PreviewDisplay<'_> {
         Msg::PreviewHover(panel, hover, hovered)
     }
 
-    fn tab_bar_avail_px(&self, _panel: ViewerPanel) -> f32 {
-        self.tab_bar_px
-    }
-
-    fn tab_display_width(&self, title: &str) -> f32 {
-        tab_chrome::tab_display_width(title)
-    }
-
     fn tab_divider<'a>(&self) -> Element<'a, Msg> {
         byteui::layout::divider::horizontal()
     }
 
-    fn panel_tab<'a>(&self, args: TabArgs<'a, Msg>) -> Element<'a, Msg> {
-        let TabArgs {
-            title,
-            active,
-            hover_t,
-            close_hover_t,
-            on_select,
-            on_close,
-            show_tooltip,
-            title_hover,
-            close_hover,
-        } = args;
-        tab_chrome::panel_tab(
-            title,
-            active,
-            hover_t,
-            close_hover_t,
-            on_select,
-            on_close,
-            show_tooltip,
-            title_hover,
-            close_hover,
-        )
+    fn tab_drag_epoch(&self) -> u64 {
+        self.tab_drag_epoch
     }
 
-    fn tab_gestures<'a>(
-        &self,
-        panel: ViewerPanel,
-        _index: usize,
-        tab: Element<'a, Msg>,
-        path: Option<PathBuf>,
-    ) -> Element<'a, Msg> {
-        // Digger 一期不做页签拖拽换位。页签右键菜单只对真实文件页签生效。
-        let Some(path) = path else {
-            return tab;
-        };
-        let kind = if panel == ViewerPanel::Project {
-            dozer_panel_files::adapter::PreviewKind::Project
-        } else {
-            dozer_panel_files::adapter::PreviewKind::Files
-        };
-        iced_widget::mouse_area(tab)
-            .on_right_press(Msg::Files(dozer_panel_files::Message::TabContextMenuOpen {
-                kind,
-                path,
-            }))
-            .into()
-    }
     fn overflow_button<'a>(
         &self,
         tab_count: usize,
@@ -372,7 +317,7 @@ mod tests {
     fn display() -> PreviewDisplay<'static> {
         PreviewDisplay {
             locale: "en",
-            tab_bar_px: 400.0,
+            tab_drag_epoch: 0,
             list_on_left: true,
             project_id: 42,
             epoch: 0,
@@ -385,53 +330,53 @@ mod tests {
         // 悬停高亮 / 2 秒气泡只对"正被悬停的那个面板里的那个槽位"成立。
         let start = std::time::Instant::now();
         let d = PreviewDisplay {
-            hover: Some(((ViewerPanel::Files, PreviewHover::TabItem(1)), start)),
+            hover: Some(((ViewerPanel::Files, PreviewHover::TabOverflowRow(1)), start)),
             ..display()
         };
         assert_eq!(
-            d.hover_progress(ViewerPanel::Files, PreviewHover::TabItem(1)),
+            d.hover_progress(ViewerPanel::Files, PreviewHover::TabOverflowRow(1)),
             1.0
         );
         assert_eq!(
-            d.hover_progress(ViewerPanel::Files, PreviewHover::TabItem(0)),
+            d.hover_progress(ViewerPanel::Files, PreviewHover::TabOverflowRow(0)),
             0.0
         );
         assert_eq!(
-            d.hover_progress(ViewerPanel::Project, PreviewHover::TabItem(1)),
+            d.hover_progress(ViewerPanel::Project, PreviewHover::TabOverflowRow(1)),
             0.0,
             "另一个面板同下标的页签不亮"
         );
         let later = PreviewDisplay {
             hover: Some((
-                (ViewerPanel::Files, PreviewHover::TabItem(1)),
+                (ViewerPanel::Files, PreviewHover::TabOverflowRow(1)),
                 std::time::Instant::now() - crate::adapters::hover::TOOLTIP_DELAY,
             )),
             ..display()
         };
-        assert!(later.hover_tooltip_ready(ViewerPanel::Files, PreviewHover::TabItem(1)));
-        assert!(!d.hover_tooltip_ready(ViewerPanel::Files, PreviewHover::TabItem(1)));
+        assert!(later.hover_tooltip_ready(ViewerPanel::Files, PreviewHover::TabOverflowRow(1)));
+        assert!(!d.hover_tooltip_ready(ViewerPanel::Files, PreviewHover::TabOverflowRow(1)));
     }
 
     #[test]
     fn nothing_hovered_means_no_highlight_and_no_tooltip() {
         let d = display();
         assert_eq!(
-            d.hover_progress(ViewerPanel::Files, PreviewHover::TabItem(0)),
+            d.hover_progress(ViewerPanel::Files, PreviewHover::TabOverflowRow(0)),
             0.0
         );
-        assert!(!d.hover_tooltip_ready(ViewerPanel::Files, PreviewHover::TabItem(0)));
+        assert!(!d.hover_tooltip_ready(ViewerPanel::Files, PreviewHover::TabOverflowRow(0)));
     }
 
     #[test]
     fn hover_messages_carry_the_panel_the_slot_and_the_direction() {
         let d = display();
         assert!(matches!(
-            d.hover_message(ViewerPanel::Project, PreviewHover::TabClose(2), true),
-            Msg::PreviewHover(ViewerPanel::Project, PreviewHover::TabClose(2), true)
+            d.hover_message(ViewerPanel::Project, PreviewHover::TabOverflow, true),
+            Msg::PreviewHover(ViewerPanel::Project, PreviewHover::TabOverflow, true)
         ));
         assert!(matches!(
-            d.hover_message(ViewerPanel::Files, PreviewHover::TabItem(0), false),
-            Msg::PreviewHover(ViewerPanel::Files, PreviewHover::TabItem(0), false)
+            d.hover_message(ViewerPanel::Files, PreviewHover::TabOverflowRow(0), false),
+            Msg::PreviewHover(ViewerPanel::Files, PreviewHover::TabOverflowRow(0), false)
         ));
     }
 
@@ -469,15 +414,5 @@ mod tests {
         assert_eq!(d.product_name(), "Digger AI Creator");
         let text = dozer_model::LocalizedText::literal("dozer.preview_panel", "Nope");
         assert_eq!(d.render_text(&text), "Nope");
-    }
-
-    #[test]
-    fn the_tab_bar_width_is_the_one_the_shell_gave() {
-        let d = display();
-        assert_eq!(d.tab_bar_avail_px(ViewerPanel::Files), 400.0);
-        assert_eq!(
-            d.tab_display_width("a.rs"),
-            tab_chrome::tab_display_width("a.rs")
-        );
     }
 }

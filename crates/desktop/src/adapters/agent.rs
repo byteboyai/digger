@@ -115,13 +115,6 @@ pub struct PickerMenu {
     pub at: Option<(f32, f32)>,
 }
 
-/// 被按下、准备拖动的页签(Dozer 的拖拽状态机在产品侧,库只做换位)。
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct TabDrag {
-    pub source: usize,
-    pub press_pos: iced::Point,
-}
-
 /// 一条键盘事件在终端上的语义(纯决策,`on_key` 只负责把动作变成 `Task`)。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyAction {
@@ -220,8 +213,6 @@ pub struct AgentPanel {
     hover: Option<(AgentHover, Instant)>,
     /// 最近一次光标位置(窗口坐标):页签拖拽阈值与命中判断用。
     pub cursor: iced::Point,
-    /// 按下页签后武装的拖拽;越过阈值才换位。
-    drag: Option<TabDrag>,
     last_grid: HashMap<i64, (u16, u16)>,
     /// 恢复开始时那一刻的网格:新会话按它创建,恢复完成前窗口又变了则用完成时的。
     start_grid: HashMap<i64, (u16, u16)>,
@@ -268,7 +259,6 @@ impl AgentPanel {
             preedit: None,
             hover: None,
             cursor: iced::Point::new(0.0, 0.0),
-            drag: None,
             last_grid: HashMap::new(),
             start_grid: HashMap::new(),
             picker: None,
@@ -443,10 +433,6 @@ impl AgentPanel {
             self.on_hover(*slot, *hovered, Instant::now());
             return Task::none();
         }
-        // 按下页签 = 选中并武装拖拽;卡片用 `SelectTabNoDrag`,不武装。
-        if let Message::SelectTab(idx) = &message {
-            self.on_select_tab(pid, *idx);
-        }
         let Some(handle) = self.handle() else {
             return Task::none();
         };
@@ -466,7 +452,6 @@ impl AgentPanel {
             handle: &handle,
             cols: grid.0,
             rows: grid.1,
-            term_tab_bar_avail_px: 0.0,
             caps: self.caps,
             hooks: &self.hooks,
             track_exit_critical: &track,
@@ -604,7 +589,6 @@ impl AgentPanel {
             self.focus = false;
             self.preedit = None;
             self.clear_hover();
-            self.clear_drag();
             self.close_picker();
             self.close_overlay();
         }
@@ -615,7 +599,6 @@ impl AgentPanel {
         self.focus = false;
         self.preedit = None;
         self.clear_hover();
-        self.clear_drag();
         self.close_picker();
         self.close_overlay();
     }
@@ -688,65 +671,6 @@ impl AgentPanel {
         self.cursor = point;
     }
 
-    /// 按下页签(`SelectTab`)时武装拖拽;卡片点选走 `SelectTabNoDrag`,不武装
-    /// (否则光标划过页签条就会换位——Dozer 2026-08-17 修过的真实 bug)。
-    pub fn on_select_tab(&mut self, pid: i64, idx: usize) {
-        if self
-            .states
-            .get(&pid)
-            .is_some_and(|state| idx < state.tabs.len())
-        {
-            self.drag = Some(TabDrag {
-                source: idx,
-                press_pos: self.cursor,
-            });
-        }
-    }
-
-    /// 光标移到第 `to` 个页签上。没有武装、未越过阈值、目标越界或原地不动时
-    /// 什么都不做;换位成功以新位置继续拖。
-    pub fn on_drag_move(&mut self, pid: i64, to: usize) -> bool {
-        let Some(drag) = self.drag else {
-            return false;
-        };
-        if !byteui::interaction::tab_strip::tab_drag_past_threshold(
-            (drag.press_pos.x, drag.press_pos.y),
-            (self.cursor.x, self.cursor.y),
-        ) {
-            return false;
-        }
-        let Some(state) = self.states.get_mut(&pid) else {
-            self.drag = None;
-            return false;
-        };
-        if state.tabs.len() < 2 || to >= state.tabs.len() || to == drag.source {
-            return false;
-        }
-        if dozer_panel_agent::update::reorder_term_tab(state, drag.source, to) {
-            self.hover = None;
-            self.drag = Some(TabDrag {
-                source: to,
-                press_pos: drag.press_pos,
-            });
-            true
-        } else {
-            false
-        }
-    }
-
-    /// 鼠标松开:结束拖拽(在窗口外松开也走这里)。
-    pub fn on_pointer_released(&mut self) {
-        self.drag = None;
-    }
-
-    pub fn clear_drag(&mut self) {
-        self.drag = None;
-    }
-
-    pub fn is_dragging(&self) -> bool {
-        self.drag.is_some()
-    }
-
     /// 页签数量变化后,悬停槽位若已不存在(关闭 / 换位后越界)就清掉。
     fn validate_hover(&mut self, pid: i64) {
         let Some((slot, _)) = self.hover else {
@@ -758,9 +682,7 @@ impl AgentPanel {
             .map(|state| state.tabs.len())
             .unwrap_or(0);
         let stale = match slot {
-            AgentHover::TabItem(idx) | AgentHover::TabClose(idx) | AgentHover::OverflowRow(idx) => {
-                idx >= count
-            }
+            AgentHover::OverflowRow(idx) => idx >= count,
             AgentHover::PickerToggle | AgentHover::TabOverflow => false,
         };
         if stale {
@@ -856,7 +778,6 @@ impl AgentPanel {
     /// 成功,任务随后发来的 `Attached` 由 `emitter` 回收(kill),不留孤儿。
     pub fn close_project(&mut self, pid: i64) -> Task<crate::product::Msg> {
         self.bump_epoch(pid);
-        self.clear_drag();
         self.clear_hover();
         if self.picker.is_some_and(|p| p.pid == pid) {
             self.close_picker();
@@ -1797,22 +1718,14 @@ pub(crate) mod tests {
         );
     }
 
-    fn tab_ids(panel: &AgentPanel, pid: i64) -> Vec<String> {
-        panel.states[&pid]
-            .tabs
-            .iter()
-            .map(|tab| tab.info.id.clone())
-            .collect()
-    }
-
     #[test]
     fn entering_a_slot_makes_its_progress_one_and_others_zero() {
         let mut panel = make_panel(&FakeSessions::default());
         let now = Instant::now();
-        panel.on_hover(AgentHover::TabItem(1), true, now);
-        assert_eq!(panel.hover_progress(AgentHover::TabItem(1)), 1.0);
-        assert_eq!(panel.hover_progress(AgentHover::TabItem(0)), 0.0);
-        assert_eq!(panel.hover_progress(AgentHover::TabClose(1)), 0.0);
+        panel.on_hover(AgentHover::OverflowRow(1), true, now);
+        assert_eq!(panel.hover_progress(AgentHover::OverflowRow(1)), 1.0);
+        assert_eq!(panel.hover_progress(AgentHover::OverflowRow(0)), 0.0);
+        assert_eq!(panel.hover_progress(AgentHover::TabOverflow), 0.0);
     }
 
     #[test]
@@ -1820,11 +1733,11 @@ pub(crate) mod tests {
         let mut panel = make_panel(&FakeSessions::default());
         let now = Instant::now();
         // 事件顺序:新槽位 enter 先于旧槽位 leave。
-        panel.on_hover(AgentHover::TabItem(2), true, now);
-        panel.on_hover(AgentHover::TabItem(1), false, now);
-        assert_eq!(panel.hover_progress(AgentHover::TabItem(2)), 1.0);
-        panel.on_hover(AgentHover::TabItem(2), false, now);
-        assert_eq!(panel.hover_progress(AgentHover::TabItem(2)), 0.0);
+        panel.on_hover(AgentHover::OverflowRow(2), true, now);
+        panel.on_hover(AgentHover::OverflowRow(1), false, now);
+        assert_eq!(panel.hover_progress(AgentHover::OverflowRow(2)), 1.0);
+        panel.on_hover(AgentHover::OverflowRow(2), false, now);
+        assert_eq!(panel.hover_progress(AgentHover::OverflowRow(2)), 0.0);
     }
 
     #[test]
@@ -1838,7 +1751,7 @@ pub(crate) mod tests {
             start + Duration::from_millis(1999)
         ));
         assert!(panel.hover_tooltip_ready_at(AgentHover::PickerToggle, start + TOOLTIP_DELAY));
-        assert!(!panel.hover_tooltip_ready_at(AgentHover::TabItem(0), start + TOOLTIP_DELAY));
+        assert!(!panel.hover_tooltip_ready_at(AgentHover::OverflowRow(0), start + TOOLTIP_DELAY));
         assert_eq!(panel.tooltip_deadline(), Some(start + TOOLTIP_DELAY));
     }
 
@@ -1852,9 +1765,9 @@ pub(crate) mod tests {
         insert_tab(&mut state, "b", AgentKind::Claude);
         insert_tab(&mut state, "c", AgentKind::Claude);
         panel.states.insert(7, state);
-        panel.on_hover(AgentHover::TabItem(2), true, Instant::now());
+        panel.on_hover(AgentHover::OverflowRow(2), true, Instant::now());
         let _ = panel.update(7, Message::CloseTab(2), Some(&project), (80, 24));
-        assert_eq!(panel.hover_progress(AgentHover::TabItem(2)), 0.0);
+        assert_eq!(panel.hover_progress(AgentHover::OverflowRow(2)), 0.0);
         assert_eq!(panel.hover, None);
     }
 
@@ -1898,7 +1811,7 @@ pub(crate) mod tests {
         // 现在,提示刚出现计时又归零、提示随即消失,表现为"悬停 2 秒没有气泡"。
         let mut panel = AgentPanel::new();
         let start = Instant::now();
-        let slot = AgentHover::TabItem(0);
+        let slot = AgentHover::OverflowRow(0);
         panel.on_hover(slot, true, start);
         panel.on_hover(slot, true, start + Duration::from_millis(1500));
         assert!(
@@ -1912,15 +1825,15 @@ pub(crate) mod tests {
     fn entering_a_different_slot_restarts_the_delay() {
         let mut panel = AgentPanel::new();
         let start = Instant::now();
-        panel.on_hover(AgentHover::TabItem(0), true, start);
+        panel.on_hover(AgentHover::OverflowRow(0), true, start);
         panel.on_hover(
-            AgentHover::TabItem(1),
+            AgentHover::OverflowRow(1),
             true,
             start + Duration::from_millis(1500),
         );
-        assert!(!panel.hover_tooltip_ready_at(AgentHover::TabItem(1), start + TOOLTIP_DELAY));
+        assert!(!panel.hover_tooltip_ready_at(AgentHover::OverflowRow(1), start + TOOLTIP_DELAY));
         assert!(panel.hover_tooltip_ready_at(
-            AgentHover::TabItem(1),
+            AgentHover::OverflowRow(1),
             start + Duration::from_millis(1500) + TOOLTIP_DELAY
         ));
     }
@@ -1965,135 +1878,6 @@ pub(crate) mod tests {
         let panel = make_panel(&FakeSessions::default());
         assert_eq!(panel.tooltip_deadline(), None);
         assert_eq!(panel.hover_progress(AgentHover::PickerToggle), 0.0);
-    }
-
-    #[tokio::test]
-    async fn select_tab_arms_the_drag_but_select_without_drag_does_not() {
-        let fake = FakeSessions::default();
-        let mut panel = make_panel(&fake);
-        let project = project(7, "/tmp/p7");
-        let mut state = AgentPanelState::new();
-        insert_tab(&mut state, "a", AgentKind::Claude);
-        insert_tab(&mut state, "b", AgentKind::Claude);
-        panel.states.insert(7, state);
-        panel.cursor = iced::Point::new(0.0, 0.0);
-
-        let _ = panel.update(7, Message::SelectTabNoDrag(0), Some(&project), (80, 24));
-        assert!(!panel.is_dragging(), "卡片点选不武装拖拽");
-
-        let _ = panel.update(7, Message::SelectTab(0), Some(&project), (80, 24));
-        assert!(panel.is_dragging());
-    }
-
-    #[tokio::test]
-    async fn no_reorder_before_the_movement_threshold() {
-        let fake = FakeSessions::default();
-        let mut panel = make_panel(&fake);
-        let mut state = AgentPanelState::new();
-        insert_tab(&mut state, "a", AgentKind::Claude);
-        insert_tab(&mut state, "b", AgentKind::Claude);
-        insert_tab(&mut state, "c", AgentKind::Claude);
-        panel.states.insert(7, state);
-        panel.cursor = iced::Point::new(10.0, 10.0);
-        panel.on_select_tab(7, 0);
-        panel.set_cursor(iced::Point::new(11.0, 10.0));
-        assert!(!panel.on_drag_move(7, 2));
-        assert_eq!(tab_ids(&panel, 7), ["a", "b", "c"]);
-    }
-
-    #[tokio::test]
-    async fn reorder_moves_the_tab_and_keeps_the_dragged_tab_under_the_cursor() {
-        let fake = FakeSessions::default();
-        let mut panel = make_panel(&fake);
-        let mut state = AgentPanelState::new();
-        insert_tab(&mut state, "a", AgentKind::Claude);
-        insert_tab(&mut state, "b", AgentKind::Claude);
-        insert_tab(&mut state, "c", AgentKind::Claude);
-        panel.states.insert(7, state);
-        panel.cursor = iced::Point::new(0.0, 0.0);
-        panel.on_select_tab(7, 0);
-        panel.set_cursor(iced::Point::new(80.0, 0.0));
-        assert!(panel.on_drag_move(7, 2));
-        assert_eq!(tab_ids(&panel, 7), ["b", "c", "a"]);
-        // 续拖以新位置 2 为准,再拖到 1。
-        assert!(panel.on_drag_move(7, 1));
-        assert_eq!(tab_ids(&panel, 7), ["b", "a", "c"]);
-        assert_eq!(panel.states[&7].tabs[panel.states[&7].active].info.id, "a");
-    }
-
-    #[tokio::test]
-    async fn out_of_range_targets_are_ignored() {
-        let fake = FakeSessions::default();
-        let mut panel = make_panel(&fake);
-        let mut state = AgentPanelState::new();
-        insert_tab(&mut state, "a", AgentKind::Claude);
-        insert_tab(&mut state, "b", AgentKind::Claude);
-        panel.states.insert(7, state);
-        panel.cursor = iced::Point::new(0.0, 0.0);
-        panel.on_select_tab(7, 0);
-        panel.set_cursor(iced::Point::new(80.0, 0.0));
-        assert!(!panel.on_drag_move(7, 9));
-        assert_eq!(tab_ids(&panel, 7), ["a", "b"]);
-    }
-
-    #[tokio::test]
-    async fn release_clears_the_drag_even_when_released_outside_the_window() {
-        let fake = FakeSessions::default();
-        let mut panel = make_panel(&fake);
-        let mut state = AgentPanelState::new();
-        insert_tab(&mut state, "a", AgentKind::Claude);
-        insert_tab(&mut state, "b", AgentKind::Claude);
-        panel.states.insert(7, state);
-        panel.on_select_tab(7, 0);
-        panel.on_pointer_released();
-        assert!(!panel.is_dragging());
-    }
-
-    #[tokio::test]
-    async fn closing_the_dragged_tab_or_switching_project_clears_the_drag() {
-        let fake = FakeSessions::default();
-        let mut panel = make_panel(&fake);
-        let mut state = AgentPanelState::new();
-        insert_tab(&mut state, "a", AgentKind::Claude);
-        insert_tab(&mut state, "b", AgentKind::Claude);
-        panel.states.insert(7, state);
-        panel.on_select_tab(7, 0);
-        panel.reset_input_state();
-        assert!(!panel.is_dragging());
-
-        panel.on_select_tab(7, 0);
-        let _ = panel.close_project(7);
-        assert!(!panel.is_dragging());
-    }
-
-    #[tokio::test]
-    async fn a_single_tab_can_not_be_dragged() {
-        let fake = FakeSessions::default();
-        let mut panel = make_panel(&fake);
-        let mut state = AgentPanelState::new();
-        insert_tab(&mut state, "a", AgentKind::Claude);
-        panel.states.insert(7, state);
-        panel.cursor = iced::Point::new(0.0, 0.0);
-        panel.on_select_tab(7, 0);
-        panel.set_cursor(iced::Point::new(80.0, 0.0));
-        assert!(!panel.on_drag_move(7, 0));
-        assert_eq!(tab_ids(&panel, 7), ["a"]);
-    }
-
-    #[tokio::test]
-    async fn hover_is_cleared_after_a_reorder() {
-        let fake = FakeSessions::default();
-        let mut panel = make_panel(&fake);
-        let mut state = AgentPanelState::new();
-        insert_tab(&mut state, "a", AgentKind::Claude);
-        insert_tab(&mut state, "b", AgentKind::Claude);
-        panel.states.insert(7, state);
-        panel.on_hover(AgentHover::TabItem(0), true, Instant::now());
-        panel.cursor = iced::Point::new(0.0, 0.0);
-        panel.on_select_tab(7, 0);
-        panel.set_cursor(iced::Point::new(80.0, 0.0));
-        assert!(panel.on_drag_move(7, 1));
-        assert_eq!(panel.hover, None);
     }
 
     #[tokio::test]

@@ -4,13 +4,13 @@
 //! 部件、区域配色、终端样式与焦点都由产品注入。Digger 的取舍:
 //! - **无悬停动画(D3):** `hover_progress` 恒 0、`hover_tooltip_ready` 恒假,
 //!   `hover_message` 返回 `ShellMsg::Noop`。
-//! - **朴素页签:** 状态点 + 标题 + 关闭 ×,选中加实底;**Dozer 同款页签、
-//!   溢出与拖拽换位留给 S6d-3**。
+//! - **页签栏由库画:** 页签、悬停、关闭与拖拽换位都在库里的 byteui `TabBar`,
+//!   产品只给项目 id(`tab_scope`)、拖拽代次与消息包装(`wrap_fn`)。
 //! - 列表在配对里是第二块(右栏时画在终端右边),收起按钮按实际左右画方向。
 
 use bytehost_chrome::ShellMsg;
 use dozer_panel_agent::display::{
-    AgentHover, AgentPane, El, OverflowEntry, PaneStyle, PanelDisplay, TabArgs,
+    AgentHover, AgentPane, El, OverflowEntry, PaneStyle, PanelDisplay,
 };
 use dozer_panel_agent::picker::{PickerEntry, picker_entries};
 use dozer_panel_agent::update::Message;
@@ -57,7 +57,8 @@ pub struct AgentDisplay<'a> {
     pub pid: i64,
     pub term_style: &'a TermStyle,
     pub locale: &'a str,
-    pub tab_bar_px: f32,
+    /// 页签栏拖拽代次(在别处松手时由产品递增,页签栏据此结束拖拽)。
+    pub tab_drag_epoch: u64,
     pub list_on_left: bool,
 }
 
@@ -126,22 +127,6 @@ impl<'a> PanelDisplay<'a, Msg> for AgentDisplay<'a> {
     fn tab_divider(&self) -> El<'a, Msg> {
         byteui::layout::divider::horizontal()
     }
-    fn panel_tab(&self, args: TabArgs<Msg>) -> El<'a, Msg> {
-        let pid = self.pid;
-        let hover = self.panel.hover_progress(args.item);
-        let close_hover = self.panel.hover_progress(args.close);
-        let show_tooltip = self.panel.hover_tooltip_ready(args.item);
-        let item = args.item;
-        let close = args.close;
-        crate::adapters::agent_tabs::panel_tab(
-            args,
-            hover,
-            close_hover,
-            show_tooltip,
-            move |hovered| Msg::Agent(pid, Message::Hover(item, hovered)),
-            move |hovered| Msg::Agent(pid, Message::Hover(close, hovered)),
-        )
-    }
     fn overflow_button(&self, tab_count: usize, on_press: Msg) -> Option<El<'a, Msg>> {
         let pid = self.pid;
         crate::adapters::agent_tabs::overflow_button(
@@ -176,14 +161,6 @@ impl<'a> PanelDisplay<'a, Msg> for AgentDisplay<'a> {
             Msg::Agent(pid, on_dismiss),
         )
     }
-    fn drag_surface(&self, content: El<'a, Msg>, index: usize) -> El<'a, Msg> {
-        // 手势全在产品侧:surface 只上报"光标在第 index 个页签上",产品据此
-        // 判断是否越过阈值并调库的 `reorder_term_tab`。
-        let pid = self.pid;
-        iced_widget::MouseArea::new(content)
-            .on_move(move |_| Msg::AgentTabHover(pid, index))
-            .into()
-    }
     fn term_style(&self) -> &'a TermStyle {
         self.term_style
     }
@@ -201,8 +178,15 @@ impl<'a> PanelDisplay<'a, Msg> for AgentDisplay<'a> {
         // `agent_view` 每帧写进 thread-local(同 `CURRENT_WINDOW` 的手法)。
         crate::adapters::agent::term_event_message
     }
-    fn tab_bar_avail_px(&self) -> f32 {
-        self.tab_bar_px
+    fn tab_scope(&self) -> u64 {
+        self.pid as u64
+    }
+    fn tab_drag_epoch(&self) -> u64 {
+        self.tab_drag_epoch
+    }
+    fn wrap_fn(&self) -> Box<dyn Fn(Message) -> Msg> {
+        let pid = self.pid;
+        Box::new(move |message| Msg::Agent(pid, message))
     }
 }
 
@@ -309,7 +293,7 @@ mod tests {
             pid: 7,
             term_style: style,
             locale: "en",
-            tab_bar_px: 400.0,
+            tab_drag_epoch: 0,
             list_on_left: false,
         }
     }
@@ -346,8 +330,6 @@ mod tests {
         let d = display(&panel, &style);
         for slot in [
             AgentHover::PickerToggle,
-            AgentHover::TabItem(0),
-            AgentHover::TabClose(0),
             AgentHover::TabOverflow,
             AgentHover::OverflowRow(0),
         ] {

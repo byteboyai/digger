@@ -50,8 +50,10 @@ pub struct PreviewHub {
     project_root: Option<PathBuf>,
     /// digger 已确认启动完成之前,库里不调度索引 / 快照类后台任务。
     safe_startup: bool,
-    /// 页签条的真实可用宽度;由 `product/preview.rs` 在算配对几何后每帧写回。
-    tab_bar_px: (f32, f32),
+    /// 页签栏(byteui `TabBar`)正在拖:产品据此在拖拽期间停放会盖住页签栏的原生页面。
+    tab_dragging: bool,
+    /// 页签右键菜单请求(库的 `Effect::TabContextMenu`),由产品排空后弹 Files 库的页签菜单。
+    tab_menus: Vec<(ViewerPanel, PathBuf)>,
     persistence: Arc<DiggerPersistence>,
     /// 原生宿主:Diger 只用一个共享实例,白名单/脚本注入都走它。
     host: Host,
@@ -86,7 +88,8 @@ impl PreviewHub {
             epoch: 0,
             project_root: None,
             safe_startup: true,
-            tab_bar_px: (0.0, 0.0),
+            tab_dragging: false,
+            tab_menus: Vec::new(),
             persistence,
             host,
             handle: None,
@@ -385,16 +388,11 @@ impl PreviewHub {
             };
         };
         let caps = digger_capabilities();
-        let width = |title: &str| crate::adapters::tab_chrome::tab_display_width(title);
         let recovery_dir = self.persistence.recovery_dir();
         let failures_path = self.persistence.failures_path();
         let safe_startup = self.safe_startup;
         let locale = crate::settings::language::code();
         let project_root = self.project_root.clone();
-        let avail_px = match panel {
-            ViewerPanel::Project => self.tab_bar_px.1,
-            _ => self.tab_bar_px.0,
-        };
         let live = self.host.live_ids();
         let mut fx = Vec::new();
         let outcome = {
@@ -404,8 +402,6 @@ impl PreviewHub {
                 project_root: project_root.as_deref(),
                 caps: &caps,
                 locale,
-                tab_bar_avail_px: avail_px,
-                tab_display_width: &width,
                 active_webview_pool_id: None,
                 behavior: behavior_of(panel),
                 recovery_dir: Some(&recovery_dir),
@@ -443,18 +439,19 @@ impl PreviewHub {
         self.handle = Some(handle);
     }
 
-    /// 页签条可用宽度(逻辑像素),由配对几何写回;沿用既有宽度时改的是
-    /// `iced` 侧的状态,只有变了才值得重绘。
-    pub fn set_tab_bar_width(&mut self, files: f32, project: f32) {
-        self.tab_bar_px = (files, project);
+    /// 页签栏此刻是否在拖(产品据此停放原生页面)。
+    pub fn tab_dragging(&self) -> bool {
+        self.tab_dragging
     }
 
-    /// 某面板页签条的可用宽度(建 `PreviewDisplay` 时读)。
-    pub fn tab_bar_px(&self, panel: ViewerPanel) -> f32 {
-        match panel {
-            ViewerPanel::Project => self.tab_bar_px.1,
-            _ => self.tab_bar_px.0,
-        }
+    /// 在别处收到松手:页签栏的拖拽已由产品代次结束,这里把标志清掉。
+    pub fn end_tab_drag(&mut self) {
+        self.tab_dragging = false;
+    }
+
+    /// 排空库报来的页签右键请求。
+    pub fn drain_tab_menus(&mut self) -> Vec<(ViewerPanel, PathBuf)> {
+        std::mem::take(&mut self.tab_menus)
     }
 
     /// 宿主副本(`sync` / 脚本注入属于宿主线程操作)。
@@ -511,16 +508,11 @@ impl PreviewHub {
         f: impl FnOnce(&mut PreviewPanelState, &UpdateCtx<'_>) -> Vec<Effect>,
     ) -> Vec<Effect> {
         let caps = digger_capabilities();
-        let width = |title: &str| crate::adapters::tab_chrome::tab_display_width(title);
         let recovery_dir = self.persistence.recovery_dir();
         let failures_path = self.persistence.failures_path();
         let safe_startup = self.safe_startup;
         let locale = crate::settings::language::code();
         let project_root = self.project_root.clone();
-        let avail_px = match panel {
-            ViewerPanel::Project => self.tab_bar_px.1,
-            _ => self.tab_bar_px.0,
-        };
         let live = self.host.live_ids();
         let state = self.panel_state_mut(panel);
         let (fx, drained) = {
@@ -530,8 +522,6 @@ impl PreviewHub {
                 project_root: project_root.as_deref(),
                 caps: &caps,
                 locale,
-                tab_bar_avail_px: avail_px,
-                tab_display_width: &width,
                 active_webview_pool_id: None,
                 behavior: behavior_of(panel),
                 recovery_dir: Some(&recovery_dir),
@@ -583,7 +573,6 @@ impl PreviewHub {
     }
 
     fn product_effect(&mut self, panel: ViewerPanel, project_id: i64, effect: Effect) {
-        let _ = panel;
         match effect {
             // 授权带上项目:切 / 删别的项目不影响本项目已打开的文件(G-C1)。
             Effect::AllowFile(path) => self.host.allow_file_for(project_id, path),
@@ -597,12 +586,12 @@ impl PreviewHub {
             Effect::ContextChanged { immediate } => {
                 self.context_push = Some(self.context_push.unwrap_or(false) || immediate);
             }
-            // Digger 一期不做:页签拖拽换位与悬停记录(无 hover 动画,见 D2)、
-            // 预览内选区右键菜单(D3 只留文件树 / Project 链接的右键)。
-            Effect::TabSelected { .. }
-            | Effect::TabClosed { .. }
-            | Effect::PathOpened(_)
-            | Effect::SelectionContextMenu { .. } => {}
+            // 页签栏拖拽状态:产品据此在拖拽期间停放原生页面。
+            Effect::TabDragging(dragging) => self.tab_dragging = dragging,
+            // 文件页签右键:交给产品弹 Files 库的页签菜单。
+            Effect::TabContextMenu { path } => self.tab_menus.push((panel, path)),
+            // 预览内选区右键菜单 D3 不做(只留文件树 / Project 链接的右键)。
+            Effect::PathOpened(_) | Effect::SelectionContextMenu { .. } => {}
             _ => {}
         }
     }
@@ -647,8 +636,8 @@ fn is_product_effect(effect: &Effect) -> bool {
         Effect::AllowFile(_)
             | Effect::OpenExternal { .. }
             | Effect::ContextChanged { .. }
-            | Effect::TabSelected { .. }
-            | Effect::TabClosed { .. }
+            | Effect::TabDragging(_)
+            | Effect::TabContextMenu { .. }
             | Effect::PathOpened(_)
             | Effect::SelectionContextMenu { .. }
     )
@@ -1530,21 +1519,47 @@ mod tests {
         let mut hub = hub(&dir);
         let p1 = project(1, &dir);
         hub.set_current_project(Some(&p1));
-        hub.product_effect(ViewerPanel::Files, 1, Effect::TabSelected { index: 1 });
-        hub.product_effect(
-            ViewerPanel::Files,
-            1,
-            Effect::TabClosed {
-                index: 1,
-                old_len: 2,
-            },
-        );
         hub.product_effect(
             ViewerPanel::Files,
             1,
             Effect::ContextChanged { immediate: true },
         );
         hub.product_effect(ViewerPanel::Files, 1, Effect::PathOpened(dir.join("a.py")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_tab_bar_drag_flag_follows_the_library_effect_until_the_product_ends_it() {
+        let dir = std::env::temp_dir().join(format!("digger-preview-drag-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut hub = hub(&dir);
+        assert!(!hub.tab_dragging());
+        hub.product_effect(ViewerPanel::Files, 1, Effect::TabDragging(true));
+        assert!(hub.tab_dragging());
+        hub.product_effect(ViewerPanel::Files, 1, Effect::TabDragging(false));
+        assert!(!hub.tab_dragging());
+        // 在别处松手时产品直接清标志。
+        hub.product_effect(ViewerPanel::Files, 1, Effect::TabDragging(true));
+        hub.end_tab_drag();
+        assert!(!hub.tab_dragging());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_tab_right_click_is_queued_once_for_the_product_to_open_the_tab_menu() {
+        let dir = std::env::temp_dir().join(format!("digger-preview-menu-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut hub = hub(&dir);
+        let path = dir.join("a.py");
+        hub.product_effect(
+            ViewerPanel::Project,
+            1,
+            Effect::TabContextMenu { path: path.clone() },
+        );
+        assert_eq!(hub.drain_tab_menus(), vec![(ViewerPanel::Project, path)]);
+        assert!(hub.drain_tab_menus().is_empty(), "排空后不重复弹");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

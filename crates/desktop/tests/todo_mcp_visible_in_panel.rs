@@ -73,6 +73,7 @@ fn features() -> McpFeatures {
         todos: true,
         preview: false,
         file_edit: false,
+        git_log: false,
     }
 }
 
@@ -90,13 +91,15 @@ async fn project(d: &Daemon) -> i64 {
 async fn session(sock: &Path, project_id: i64) -> String {
     Client::new(sock.to_path_buf())
         .create_for_agent(
-            "todo-mcp-visible",
-            "/bin/sh",
-            &["-c".into(), "cat".into()],
-            "/tmp",
-            80,
-            24,
-            project_id,
+            &dozer_client::NewSession {
+                name: "todo-mcp-visible",
+                command: "/bin/sh",
+                args: &["-c".into(), "cat".into()],
+                cwd: "/tmp",
+                cols: 80,
+                rows: 24,
+                project_id,
+            },
             AgentKind::Claude,
         )
         .await

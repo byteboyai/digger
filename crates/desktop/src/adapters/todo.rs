@@ -292,10 +292,12 @@ impl TodoPanel {
             &display,
             state,
             self.native.failed(),
-            iced::Length::Fill,
-            Border::default(),
-            iced::Length::Fill,
-            Border::default(),
+            dozer_panel_todo::view::TodoPaneGeometry {
+                sidebar_width: iced::Length::Fill,
+                sidebar_outer: Border::default(),
+                content_width: iced::Length::Fill,
+                content_outer: Border::default(),
+            },
         );
         (list.map(Msg::Todo), content.map(Msg::Todo))
     }
@@ -493,6 +495,8 @@ mod tests {
             dispatch_at_ms: None,
             category_id: None,
             assigned_agent: None,
+            created_by: None,
+            updated_by: None,
         }
     }
 
@@ -1010,6 +1014,7 @@ mod tests {
                             Ok(Request::Hello { .. }) => Reply::Hello {
                                 protocol: PROTOCOL_VERSION,
                                 product: "digger".into(),
+                                release: None,
                             },
                             Ok(Request::AssignTodoAgent { id, agent }) => {
                                 seen.lock().unwrap().push((id, agent));

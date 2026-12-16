@@ -9,7 +9,6 @@
 use byteui::theme::color::ColorTokens;
 use digger_desktop::adapters::agent::{AgentPanel, PickerMenu};
 use digger_desktop::adapters::agent_display::AgentDisplay;
-use digger_desktop::adapters::agent_tabs;
 use digger_desktop::fonts;
 use digger_desktop::product::Msg;
 use dozer_model::{AgentKind, AgentState, SessionInfo};
@@ -309,16 +308,12 @@ impl Gallery {
         let Some(state) = self.panel.states.get(&PID) else {
             return iced_widget::Space::new().into();
         };
-        let term_block_w = (self.window.0 - LIST_W - 8.0).max(1.0);
         let display = AgentDisplay {
             panel: &self.panel,
             pid: PID,
             term_style: &self.style,
             locale: "en",
-            tab_bar_px: agent_tabs::tab_bar_avail_px(
-                term_block_w,
-                byteui::theme::icon_size::scale(),
-            ),
+            tab_drag_epoch: 0,
             list_on_left: false,
         };
         let list: Element<'_, Msg> = dozer_panel_agent::view::list::agent_list(
