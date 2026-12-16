@@ -115,6 +115,19 @@ pub fn drop_placement(
     })
 }
 
+/// 拖动中该给哪个分组标题画落点框:指针停在标题上,而且此刻松手真会放进去。
+/// 外层 `None` = 不画;内层 `None` = “未分组”的标题。
+pub fn highlighted_group(
+    sections: &[Section],
+    dragged: &DocumentId,
+    hover: Option<&Hover>,
+) -> Option<Option<GroupId>> {
+    match hover? {
+        Hover::Group(group) => drop_placement(sections, dragged, hover).map(|_| group.clone()),
+        Hover::Row(_) => None,
+    }
+}
+
 /// 标题 → 项目根下的文件名;非法字符换成 `-`,重名加 `-2`、`-3`……
 pub fn file_name_for(title: &str, taken: impl Fn(&str) -> bool) -> String {
     let cleaned: String = title
@@ -523,5 +536,30 @@ mod tests {
         assert!(book.contains(&("上移".into(), false)));
         assert!(book.contains(&("下移".into(), true)));
         assert!(book.contains(&("删除分组".into(), true)));
+    }
+
+    #[test]
+    fn only_a_group_header_the_drop_would_really_use_is_highlighted() {
+        let sections = sample();
+        let book = Hover::Group(Some(GroupId("book".into())));
+        let column = Hover::Group(Some(GroupId("column".into())));
+        let none = Hover::Group(None);
+        // 别的分组和“未分组”的标题:松手会移过去,画框。
+        assert_eq!(
+            highlighted_group(&sections, &id("w1"), Some(&column)),
+            Some(Some(GroupId("column".into())))
+        );
+        assert_eq!(
+            highlighted_group(&sections, &id("w1"), Some(&none)),
+            Some(None)
+        );
+        // 自己所在分组的标题:松手什么都不变,不画。
+        assert_eq!(highlighted_group(&sections, &id("w1"), Some(&book)), None);
+        // 指针在行上或不在侧栏内:标题不画。
+        assert_eq!(
+            highlighted_group(&sections, &id("w1"), Some(&Hover::Row(id("w2")))),
+            None
+        );
+        assert_eq!(highlighted_group(&sections, &id("w1"), None), None);
     }
 }

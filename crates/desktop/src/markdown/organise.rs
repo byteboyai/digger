@@ -322,7 +322,12 @@ impl MarkdownPanel {
         if let Some(editor) = self.editor_row() {
             list = list.push(editor);
         }
-        for section in self.sections() {
+        let sections = self.sections();
+        // 拖动中指针停在某个分组标题上,而且松手真会放进去时,给这个标题画落点框。
+        let drop_target = self.drag.as_ref().and_then(|(dragged, hover, _)| {
+            sidebar::highlighted_group(&sections, dragged, hover.as_ref())
+        });
+        for section in sections {
             let key: Option<GroupId> = section.group.as_ref().map(|group| group.id.clone());
             let open = !self.collapsed.contains(&key);
             let name = section
@@ -339,6 +344,11 @@ impl MarkdownPanel {
                     .style(button::text)
                     .on_press(Message::Sidebar(Action::NewDocument(key.clone()))),
             ];
+            let header = if drop_target.as_ref() == Some(&key) {
+                container(header).style(container::bordered_box)
+            } else {
+                container(header)
+            };
             let mut area = mouse_area(header)
                 .on_enter(Message::Sidebar(Action::Enter(Hover::Group(key.clone()))))
                 .on_release(Message::Sidebar(Action::Release));
