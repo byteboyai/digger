@@ -1619,3 +1619,39 @@ fn openers_using_different_paths_to_one_project_both_succeed() {
         });
     }
 }
+
+#[test]
+fn creating_into_a_group_is_one_step_and_a_missing_group_leaves_nothing_behind() {
+    let dir = project();
+    let store = WritingStore::open(dir.path()).unwrap();
+    let group = store.create_group("书", GroupKind::Work).unwrap();
+    let first = match store
+        .create_in(new_doc("一", "a.md", "x"), Some(&group.id))
+        .unwrap()
+    {
+        CreateOutcome::Created(document) => document,
+        other => panic!("{other:?}"),
+    };
+    let second = match store
+        .create_in(new_doc("二", "b.md", "y"), Some(&group.id))
+        .unwrap()
+    {
+        CreateOutcome::Created(document) => document,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(first.group.as_ref(), Some(&group.id));
+    assert_eq!((first.position, second.position), (0, 1), "放在分组末尾");
+
+    let missing = GroupId("没有这个分组".into());
+    let before = store.list().unwrap().len();
+    assert!(
+        store
+            .create_in(new_doc("三", "c.md", "z"), Some(&missing))
+            .is_err()
+    );
+    assert_eq!(
+        store.list().unwrap().len(),
+        before,
+        "放置失败时新建一并回滚"
+    );
+}

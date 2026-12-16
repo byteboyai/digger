@@ -7,6 +7,11 @@ use super::sidebar::{self, Action, Edit, Editing, Hover, MenuEntry};
 use super::workbench::{self, OrganiseOp};
 use super::{MarkdownPanel, Message, Transition};
 
+/// 行内输入框的控件 id:`begin` 用它聚焦。
+fn edit_field() -> iced::widget::Id {
+    iced::widget::Id::new("writing-sidebar-edit")
+}
+
 impl MarkdownPanel {
     pub(super) fn on_sidebar(&mut self, action: Action) -> Task<Message> {
         match action {
@@ -133,13 +138,18 @@ impl MarkdownPanel {
         self.workbench.documents().iter().find(|d| &d.id == id)
     }
 
+    /// 开始行内输入,并把焦点交给输入框(菜单点完后用户可以直接打字、回车)。
     fn begin(&mut self, kind: Edit, text: String) -> Task<Message> {
         self.editing = Some(Editing {
             kind,
             text,
             path: None,
         });
-        Task::none()
+        use iced::widget::operation;
+        Task::batch([
+            operation::focus(edit_field()),
+            operation::move_cursor_to_end(edit_field()),
+        ])
     }
 
     fn confirm(&mut self) -> Task<Message> {
@@ -268,6 +278,7 @@ impl MarkdownPanel {
         let confirm = Message::Sidebar(Action::Confirm);
         let mut fields = column![
             text_input(hint, &editing.text)
+                .id(edit_field())
                 .on_input(|text| Message::Sidebar(Action::Title(text)))
                 .on_submit(confirm.clone())
         ]

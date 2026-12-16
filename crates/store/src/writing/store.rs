@@ -230,6 +230,17 @@ impl WritingStore {
 
     /// 新建/导入文稿。相对路径已存在时不覆盖,返回已有文稿供调用方引导打开。
     pub fn create(&self, new: NewDocument) -> Result<CreateOutcome, WritingError> {
+        self.create_in(new, None)
+    }
+
+    /// 新建/导入文稿并在同一个事务里放进分组末尾(`None` = 未分组)。
+    /// 分组不存在或放置失败时整个新建回滚,不会留下一篇没归属的文稿。
+    /// 相对路径已存在时返回已有文稿,不动它的分组。
+    pub fn create_in(
+        &self,
+        new: NewDocument,
+        group: Option<&GroupId>,
+    ) -> Result<CreateOutcome, WritingError> {
         self.verify_instance()?;
         let relative = validate_relative_path(&new.relative_path)?;
         if new.title.trim().is_empty() {
@@ -300,20 +311,11 @@ impl WritingStore {
             &digest,
             ts,
         )?;
-        let doc = Document {
-            id,
-            title: new.title,
-            relative_path: relative,
-            revision: 1,
-            newline: new.newline,
-            bom: new.bom,
-            created_ms: ts,
-            updated_ms: ts,
-            group: None,
-            position: 0,
-            status: DocStatus::Draft,
-        };
         let _ = commit_id;
+        if group.is_some() {
+            place_in(&tx, &id, group, None)?;
+        }
+        let doc = document_by_id(&tx, &id)?.ok_or_else(|| no_document(&id))?;
         tx.commit().map_err(sql_error)?;
         Ok(CreateOutcome::Created(doc))
     }
@@ -944,34 +946,7 @@ impl WritingStore {
         group: Option<&GroupId>,
         index: Option<usize>,
     ) -> Result<(), WritingError> {
-        self.organise(|conn| {
-            let document = document_by_id(conn, id)?.ok_or_else(|| no_document(id))?;
-            if let Some(group) = group
-                && !read_groups(conn)?.iter().any(|g| &g.id == group)
-            {
-                return Err(no_group(group));
-            }
-            if let Some(old) = &document.group
-                && Some(old) != group
-            {
-                let rest = group_members(conn, old, id)?;
-                number_documents(conn, &rest)?;
-            }
-            let order = match group {
-                Some(group) => {
-                    let mut order = group_members(conn, group, id)?;
-                    order.insert(index.unwrap_or(order.len()).min(order.len()), id.clone());
-                    order
-                }
-                None => Vec::new(),
-            };
-            conn.execute(
-                "UPDATE documents SET group_id=?2, position=0 WHERE id=?1",
-                params![id.as_str(), group.map(GroupId::as_str)],
-            )
-            .map_err(sql_error)?;
-            number_documents(conn, &order)
-        })
+        self.organise(|conn| place_in(conn, id, group, index))
     }
 
     pub fn set_status(&self, id: &DocumentId, status: DocStatus) -> Result<(), WritingError> {
@@ -1263,6 +1238,41 @@ pub(super) fn create_schema(conn: &Connection) -> Result<(), WritingError> {
          COMMIT;",
     )
     .map_err(sql_error)
+}
+
+/// `place_document` 的事务内部分,新建文稿时复用。
+fn place_in(
+    conn: &Connection,
+    id: &DocumentId,
+    group: Option<&GroupId>,
+    index: Option<usize>,
+) -> Result<(), WritingError> {
+    let document = document_by_id(conn, id)?.ok_or_else(|| no_document(id))?;
+    if let Some(group) = group
+        && !read_groups(conn)?.iter().any(|g| &g.id == group)
+    {
+        return Err(no_group(group));
+    }
+    if let Some(old) = &document.group
+        && Some(old) != group
+    {
+        let rest = group_members(conn, old, id)?;
+        number_documents(conn, &rest)?;
+    }
+    let order = match group {
+        Some(group) => {
+            let mut order = group_members(conn, group, id)?;
+            order.insert(index.unwrap_or(order.len()).min(order.len()), id.clone());
+            order
+        }
+        None => Vec::new(),
+    };
+    conn.execute(
+        "UPDATE documents SET group_id=?2, position=0 WHERE id=?1",
+        params![id.as_str(), group.map(GroupId::as_str)],
+    )
+    .map_err(sql_error)?;
+    number_documents(conn, &order)
 }
 
 fn required_name(name: &str) -> Result<String, WritingError> {

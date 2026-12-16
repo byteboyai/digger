@@ -1358,10 +1358,7 @@ fn a_new_list_updates_names_without_touching_the_unsaved_text() {
         .unwrap();
     store.place_document(&a, Some(&group.id), None).unwrap();
     store.rename_document(&a, "新名字").unwrap();
-    let outline = workbench::Outline {
-        groups: store.groups().unwrap(),
-        documents: store.list().unwrap(),
-    };
+    let outline = workbench::read_outline(&store).unwrap();
     let scope = panel.workbench.scope().unwrap();
     let elsewhere = workbench::Scope {
         root: dir.path().join("other"),
@@ -1521,6 +1518,7 @@ fn an_organise_result_from_another_library_is_dropped() {
         ..panel.workbench.scope().unwrap()
     };
     let empty = workbench::Outline {
+        revision: u64::MAX,
         groups: vec![],
         documents: vec![],
     };
@@ -1641,4 +1639,29 @@ fn creating_at_a_path_that_is_already_a_document_is_refused() {
         "the existing document stays where it was"
     );
     assert_eq!(panel.workbench.documents().len(), 2);
+}
+
+/// 两次组织操作的结果乱序回来:后到的旧快照不能盖掉已经应用的新快照。
+#[test]
+fn an_older_outline_arriving_late_does_not_replace_a_newer_one() {
+    let (dir, mut panel, a, _b) = writing_pair();
+    let store = digger_store::writing::WritingStore::open(dir.path()).unwrap();
+    let scope = panel.workbench.scope().unwrap();
+    store.rename_document(&a, "第一次").unwrap();
+    let older = workbench::read_outline(&store).unwrap();
+    store.rename_document(&a, "第二次").unwrap();
+    let newer = workbench::read_outline(&store).unwrap();
+    assert!(newer.revision > older.revision);
+
+    assert!(panel.workbench.apply_outline(&scope, newer));
+    assert!(!panel.workbench.apply_outline(&scope, older));
+    let title = |panel: &MarkdownPanel| {
+        panel
+            .workbench
+            .documents()
+            .iter()
+            .find(|d| d.id == a)
+            .map(|d| d.title.clone())
+    };
+    assert_eq!(title(&panel).as_deref(), Some("第二次"));
 }

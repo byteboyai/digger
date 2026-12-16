@@ -72,6 +72,8 @@ pub struct Scope {
 /// 侧栏要显示的全部事实。
 #[derive(Debug, Clone)]
 pub struct Outline {
+    /// 读取这份快照时库的 project revision;比已应用的更旧的快照整份丢弃。
+    pub revision: u64,
     pub groups: Vec<Group>,
     pub documents: Vec<Document>,
 }
@@ -102,7 +104,13 @@ pub fn organise(store: &WritingStore, op: OrganiseOp) -> Result<Outline, Writing
         OrganiseOp::RenameDocument(id, title) => store.rename_document(&id, &title)?,
         OrganiseOp::MoveFile(id, path) => drop(store.move_file(&id, &path)?),
     }
+    read_outline(store)
+}
+
+/// 读一份侧栏快照。revision 先读:读列表期间又有改动时,列表只会比标注的更新,不会更旧。
+pub fn read_outline(store: &WritingStore) -> Result<Outline, WritingError> {
     Ok(Outline {
+        revision: store.project_revision()?,
         groups: store.groups()?,
         documents: store.list()?,
     })
@@ -179,6 +187,8 @@ pub struct Workbench {
     session_id: String,
     documents: Vec<Document>,
     groups: Vec<Group>,
+    /// 上一次应用的侧栏快照的 revision(见 [`Outline::revision`])。
+    outline_revision: u64,
     /// 打开项目时发现的、没法自动收拾的移动。
     move_notes: Vec<String>,
     current: Option<OpenDocument>,
@@ -221,6 +231,7 @@ impl Workbench {
             session_id: format!("session-{}-{}", std::process::id(), now_ms()),
             documents: vec![],
             groups: vec![],
+            outline_revision: 0,
             move_notes: vec![],
             current: None,
             status: Status::NoProject,
@@ -263,9 +274,10 @@ impl Workbench {
     /// 应用一次组织类改动的结果:只换列表和当前文稿的名称、路径、归属,
     /// 正文、版本和脏状态一概不碰。
     pub fn apply_outline(&mut self, scope: &Scope, outline: Outline) -> bool {
-        if self.scope().as_ref() != Some(scope) {
+        if self.scope().as_ref() != Some(scope) || outline.revision < self.outline_revision {
             return false;
         }
+        self.outline_revision = outline.revision;
         self.groups = outline.groups;
         self.documents = outline.documents;
         if let Some(current) = self.current.as_mut()
@@ -317,18 +329,19 @@ impl Workbench {
                 })
             }
         };
-        let document = self.create(title, &path)?;
-        if let Some(group) = group {
-            let store = self.ensure_store()?;
-            store.place_document(&document.id, Some(group), None)?;
-            let outline = Outline {
-                groups: store.groups()?,
-                documents: store.list()?,
-            };
-            if let Some(scope) = self.scope() {
-                self.apply_outline(&scope, outline);
-            }
-        }
+        // 建库、放进分组在同一个事务里,失败时不会留下一篇没归属的文稿。
+        let (_, snapshot) = snapshot_for("");
+        self.create_with_snapshot(
+            NewDocument {
+                title: title.to_owned(),
+                relative_path: path,
+                snapshot,
+                newline: NewlineStyle::Lf,
+                bom: false,
+                source_file_digest: None,
+            },
+            group,
+        )?;
         Ok(())
     }
 
@@ -485,10 +498,13 @@ impl Workbench {
         let Some(store) = &self.store else {
             self.documents.clear();
             self.groups.clear();
+            self.outline_revision = 0;
             return Ok(());
         };
-        self.groups = store.groups()?;
-        self.documents = store.list()?;
+        let outline = read_outline(store)?;
+        self.outline_revision = outline.revision;
+        self.groups = outline.groups;
+        self.documents = outline.documents;
         Ok(())
     }
 
@@ -496,11 +512,14 @@ impl Workbench {
     pub fn create(&mut self, title: &str, relative_path: &str) -> Result<Document, WritingError> {
         let (_, snapshot) = snapshot_for("");
         self.create_with_snapshot(
-            title,
-            relative_path,
-            snapshot,
-            NewlineStyle::Lf,
-            false,
+            NewDocument {
+                title: title.to_owned(),
+                relative_path: relative_path.to_owned(),
+                snapshot,
+                newline: NewlineStyle::Lf,
+                bom: false,
+                source_file_digest: None,
+            },
             None,
         )
     }
@@ -520,33 +539,25 @@ impl Workbench {
             .unwrap_or(relative_path)
             .to_owned();
         self.create_with_snapshot(
-            &title,
-            relative_path,
-            snapshot,
-            source.newline,
-            source.bom,
-            Some(source.file_digest),
+            NewDocument {
+                title,
+                relative_path: relative_path.to_owned(),
+                snapshot,
+                newline: source.newline,
+                bom: source.bom,
+                source_file_digest: Some(source.file_digest),
+            },
+            None,
         )
     }
 
     fn create_with_snapshot(
         &mut self,
-        title: &str,
-        relative_path: &str,
-        snapshot: WritingSnapshot,
-        newline: NewlineStyle,
-        bom: bool,
-        source_file_digest: Option<String>,
+        new: NewDocument,
+        group: Option<&GroupId>,
     ) -> Result<Document, WritingError> {
         let store = self.ensure_store()?;
-        let outcome = store.create(NewDocument {
-            title: title.to_owned(),
-            relative_path: relative_path.to_owned(),
-            snapshot,
-            newline,
-            bom,
-            source_file_digest,
-        })?;
+        let outcome = store.create_in(new, group)?;
         let document = match outcome {
             CreateOutcome::Created(document) | CreateOutcome::Existing(document) => document,
         };
