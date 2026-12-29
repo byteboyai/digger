@@ -159,6 +159,9 @@ impl dozer_services::TodoService for UnavailableService {
     fn edit_todo_text(&self, _id: i64, _text: String) -> BoxFuture<'_, Result<(), ServiceError>> {
         Box::pin(async { Err(self.error()) })
     }
+    fn delete_todo(&self, _id: i64) -> BoxFuture<'_, Result<(), ServiceError>> {
+        Box::pin(async { Err(self.error()) })
+    }
     fn reorder_todo(
         &self,
         _id: i64,
@@ -256,11 +259,7 @@ impl dozer_services::MemoryService for UnavailableService {
     fn write_memory(
         &self,
         _project_id: i64,
-        _title: String,
-        _kind: String,
-        _description: String,
-        _body: String,
-        _actor: String,
+        _write: dozer_model::MemoryWrite,
     ) -> BoxFuture<'_, Result<dozer_model::MemoryDetail, ServiceError>> {
         Box::pin(async { Err(self.error()) })
     }
@@ -269,12 +268,25 @@ impl dozer_services::MemoryService for UnavailableService {
         _project_id: i64,
         _id: i64,
         _actor: String,
+        _expected_ms: Option<u64>,
     ) -> BoxFuture<'_, Result<(), ServiceError>> {
         Box::pin(async { Err(self.error()) })
     }
 }
 
 impl dozer_services::GroupChatService for UnavailableService {
+    fn group_summary(
+        &self,
+        _group_id: i64,
+    ) -> BoxFuture<'_, Result<dozer_model::GroupSummaryState, ServiceError>> {
+        Box::pin(async { Err(self.error()) })
+    }
+    fn generate_group_summary(
+        &self,
+        _group_id: i64,
+    ) -> BoxFuture<'_, Result<dozer_model::GroupSummaryState, ServiceError>> {
+        Box::pin(async { Err(self.error()) })
+    }
     fn list_groups(
         &self,
         _project_id: i64,
@@ -342,11 +354,11 @@ impl dozer_services::GroupChatService for UnavailableService {
     ) -> BoxFuture<'_, Result<dozer_model::GroupMessageInfo, ServiceError>> {
         Box::pin(async { Err(self.error()) })
     }
-    fn push_group_message_to_todo(
+    fn set_group_turn_taking(
         &self,
-        _message_id: i64,
-        _text: String,
-    ) -> BoxFuture<'_, Result<dozer_model::TodoInfo, ServiceError>> {
+        _group_id: i64,
+        _enabled: bool,
+    ) -> BoxFuture<'_, Result<dozer_model::GroupInfo, ServiceError>> {
         Box::pin(async { Err(self.error()) })
     }
 }
@@ -704,6 +716,52 @@ impl ProjectPanel {
         dozer_panel_project::on_activate(state, &ctx);
     }
 
+    /// 右侧此刻是否该显示记忆详情(点了左侧记忆之后、还没切回文件预览)。
+    pub fn memory_front(&self, project_id: i64) -> bool {
+        self.states
+            .get(&project_id)
+            .is_some_and(WorkspaceState::memory_front)
+    }
+
+    /// 打开了项目文档:让位给文件预览,记忆页签与草稿都保留。
+    pub fn show_file_preview(&mut self, project: &ProjectInfo) {
+        if self.memory_front(project.id) {
+            self.update(Some(project), ProjectMessage::MemoryTabSelect(false));
+        }
+    }
+
+    /// 记忆详情的原生部分(改规则 / 关闭确认等);平时由网页盖在这块区域上。
+    pub fn memory_pane(&self, project_id: i64) -> Option<Element<'_, Msg>> {
+        let state = self.states.get(&project_id)?;
+        Some(dozer_panel_project::view::memory_pane(
+            self,
+            state,
+            crate::settings::language::code(),
+        ))
+    }
+
+    /// 要推给记忆详情网页的整份状态;不该用网页时为 `None`。
+    pub fn memory_payload(&self, project_id: i64, now_ms: u64) -> Option<String> {
+        dozer_panel_project::memory_web::payload(
+            self.states.get(&project_id)?,
+            crate::settings::language::code(),
+            now_ms,
+        )
+        .map(|value| value.to_string())
+    }
+
+    /// 网页事件对应的面板消息(id 对不上或动作不提供时为空)。
+    pub fn memory_messages(
+        &self,
+        project_id: i64,
+        event: dozer_panel_project::memory_web::WebEvent,
+    ) -> Vec<ProjectMessage> {
+        self.states
+            .get(&project_id)
+            .map(|state| dozer_panel_project::memory_web::messages_for(state, event))
+            .unwrap_or_default()
+    }
+
     /// 当前聚焦的项目 id(最近一次 `activate` 的那个)。
     pub fn focused_project(&self) -> Option<i64> {
         self.focus
@@ -797,6 +855,7 @@ impl ProjectPanel {
             PathBuf::from(&project.path),
             project.id,
             None,
+            true,
             &handle,
             move |m| {
                 let _ = tx.send(m);
@@ -886,11 +945,12 @@ impl ProjectPanel {
                 project,
                 width,
                 outer,
-                // Digger 不挂 hover 动画表:三颗"＋"按钮按"未悬停"画。
+                // Digger 不挂 hover 动画表:面板按钮一律按"未悬停"画。
                 dozer_panel_project::view::ProjectPaneHover {
                     docs_add: 0.0,
                     remote_add: 0.0,
-                    memory_add: 0.0,
+                    memory_import: 0.0,
+                    refresh: 0.0,
                 },
                 crate::settings::language::code(),
             ),
@@ -1110,11 +1170,7 @@ mod tests {
         fn write_memory(
             &self,
             _: i64,
-            _: String,
-            _: String,
-            _: String,
-            _: String,
-            _: String,
+            _: dozer_model::MemoryWrite,
         ) -> BoxFuture<'_, Result<dozer_model::MemoryDetail, ServiceError>> {
             Box::pin(async { Err(unavailable()) })
         }
@@ -1123,6 +1179,7 @@ mod tests {
             _: i64,
             _: i64,
             _: String,
+            _: Option<u64>,
         ) -> BoxFuture<'_, Result<(), ServiceError>> {
             Box::pin(async { Err(unavailable()) })
         }
@@ -1205,11 +1262,13 @@ mod tests {
         host.memory
             .write_memory(
                 7,
-                "写到库里的".into(),
-                "project".into(),
-                "".into(),
-                "正文".into(),
-                "test".into(),
+                dozer_model::MemoryWrite {
+                    title: "写到库里的".into(),
+                    kind: "project".into(),
+                    body: "正文".into(),
+                    actor: "test".into(),
+                    ..Default::default()
+                },
             )
             .await
             .expect("write memory");

@@ -146,6 +146,7 @@ pub enum Msg {
     ReviewNative(crate::adapters::review_native::Event),
     /// 待办原生 webview 的回传。
     NativeTodo(crate::adapters::todo_native::Event),
+    NativeMemory(crate::adapters::memory_web::Event),
     /// 待办面板可见时的 1 秒轮询。
     TodoPoll,
     /// 「文件」面板的库消息(共享 `dozer-panel-files` 库)。
@@ -294,6 +295,7 @@ pub struct ProductShell {
     usage: crate::adapters::usage::UsagePanel,
     /// 「待办」面板适配(S3b-1):按项目状态 + `diggerd` 的 TodoService。
     todo: crate::adapters::todo::TodoPanel,
+    memory_web: crate::adapters::memory_web::Native,
     conversations: crate::adapters::conversations::ConversationsPanel,
     browser: crate::adapters::browser::BrowserPanel,
     group_chat: crate::adapters::group_chat::GroupChatPanel,
@@ -425,8 +427,7 @@ impl ProductShell {
         let usage = crate::adapters::usage::UsagePanel::new(Arc::new(daemon_client.clone()));
         let apps = crate::apps::AppsState::new();
         let todo_client = dozer_client::Client::new(digger_paths::product().socket_path());
-        let todo =
-            crate::adapters::todo::TodoPanel::new(Arc::new(todo_client.clone()), todo_client);
+        let todo = crate::adapters::todo::TodoPanel::new(Arc::new(todo_client));
         let (conversation, summary, transcript) =
             crate::daemon::Daemon::new().conversation_services();
         let copy_cleanup = transcript.clone();
@@ -502,6 +503,7 @@ impl ProductShell {
             home_button_hovered: false,
             usage,
             todo,
+            memory_web: crate::adapters::memory_web::Native::new(),
             markdown,
             writing_fixture,
             projects,
@@ -1098,6 +1100,10 @@ impl Product<Msg> for ProductShell {
                 zoom::task_of_ipc(ipc)
             }
             Msg::NativeTodo(event) => self.on_native_todo(event),
+            Msg::NativeMemory(crate::adapters::memory_web::Event::Zoom(ipc)) => {
+                zoom::task_of_ipc(ipc)
+            }
+            Msg::NativeMemory(event) => self.on_native_memory(event),
             Msg::TodoPoll => {
                 self.todo.poll(std::time::Instant::now());
                 Task::none()

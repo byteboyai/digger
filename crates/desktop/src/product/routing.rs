@@ -129,6 +129,9 @@ pub(crate) fn project_shell_path_of(root: &Path, id: i64) -> PathBuf {
 ///
 /// G-I2:旧实现底部又减了一个 `inset`,比 Dozer 的 `webview_geometry`
 /// (`y = 顶 + 38`, `h = 底 - y`)矮 8px,也与 iced 里正文容器的实际高度不符。
+/// 记忆详情上方返回条的高度(逻辑像素);原生网页从它下面开始。
+pub(crate) const MEMORY_HEADER_HEIGHT: f32 = 32.0;
+
 pub(crate) fn preview_webview_rect(slot: Rect) -> Rect {
     let inset = crate::adapters::preview_display::PreviewDisplay::content_padding();
     let top = byteui::theme::geometry::preview_chrome_top_px() + inset;
@@ -228,6 +231,8 @@ pub(crate) fn collect_preview_desired(
     rects: &bytehost_chrome::ShellRects,
     project: &dozer_model::ProjectInfo,
     overlay_open: bool,
+    // Project 右半边正被记忆详情占着:它的预览页面停放。
+    project_covered: bool,
 ) -> Vec<(dozer_panel_preview::PreviewWebviewSpec, LogicalRect)> {
     let mut desired: Vec<(dozer_panel_preview::PreviewWebviewSpec, LogicalRect)> = Vec::new();
     for panel in [ViewerPanel::Files, ViewerPanel::Project] {
@@ -251,7 +256,12 @@ pub(crate) fn collect_preview_desired(
             body,
             crate::panel_surface::native_radius(maximized),
         ));
+        let start = desired.len();
         desired.extend(preview.desired(panel, project, |_| Some(rect)));
+        hide_for_overlay(
+            &mut desired[start..],
+            panel == ViewerPanel::Project && project_covered,
+        );
     }
     hide_for_overlay(&mut desired, overlay_open);
     desired

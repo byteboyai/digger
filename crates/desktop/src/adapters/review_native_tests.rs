@@ -118,6 +118,32 @@ fn loaded_matches_requires_the_current_nonce_and_rejects_garbage_urls() {
     }
 }
 #[test]
+fn page_messages_keep_their_meaning_and_bad_ones_fail_the_document() {
+    let url = desired(1).spec.unwrap().url;
+    let event = |kind: &str| {
+        page_event(
+            &format!(r#"{{"protocol_version":1,"payload":{kind}}}"#),
+            url.clone(),
+            3,
+        )
+    };
+    assert!(matches!(
+        event(r#"{"kind":"document_loaded"}"#),
+        Some(Event::Loaded { generation: 3, .. })
+    ));
+    assert!(matches!(
+        event(r#"{"kind":"load_more"}"#),
+        Some(Event::Request {
+            request: ReviewTraceEvent::LoadMore,
+            ..
+        })
+    ));
+    assert!(matches!(
+        event(r#"{"kind":"bogus"}"#),
+        Some(Event::DocumentFailed { .. })
+    ));
+}
+#[test]
 fn late_loaded_from_an_older_generation_is_ignored() {
     let mut n = ReviewNative::new();
     let _ = n.sync(window::Id::unique(), desired(1), None);
@@ -485,11 +511,12 @@ fn review_page_fetches_its_snapshot_from_the_digger_document_origin() {
     );
     // Inspect the fetch actually emitted by the bundled shared page, rather
     // than a separate fixture which could silently keep using the right URL.
+    // 第一个实参;后面可能还跟着请求选项(如 `{cache:"no-store"}`)。
     let literal = script
         .split("fetch(")
         .nth(1)
         .expect("page loads its snapshot")
-        .split(')')
+        .split([',', ')'])
         .next()
         .unwrap();
     let path: String = serde_json::from_str(literal).expect("snapshot fetch uses a literal URL");

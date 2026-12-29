@@ -81,6 +81,12 @@ impl PanelDisplay<Message> for GroupChatDisplay {
     fn agent_icon_color(&self, agent: AgentKind) -> iced::Color {
         dozer_panel_agent::style::agent_dot_color(agent)
     }
+    fn relative_time(&self, last_ts_ms: u64, now_ms: u64) -> String {
+        super::conversations_display::relative_time(last_ts_ms, now_ms, self.locale())
+    }
+    fn absolute_time(&self, ts_ms: u64) -> String {
+        dozer_panel_todo::format_todo_datetime(ts_ms)
+    }
     fn render_localized(&self, text: &LocalizedText) -> String {
         text.fallback.clone()
     }

@@ -12,7 +12,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use dozer_model::AgentKind;
 use dozer_panel_todo::{Message, WorkspaceState};
 use dozer_services::{Services, TodoService};
 use iced::Element;
@@ -28,16 +27,14 @@ pub const POLL_INTERVAL: Duration = Duration::from_millis(1000);
 pub enum TodoEffect {
     /// 收起 / 展开列表栏(骨架的 PaneStore 记账)。
     ToggleListCollapse,
-    /// 把任务指派给某个 agent(只写归属,不执行)。
-    AssignAgent { todo_id: i64, agent: AgentKind },
+    /// 把任务引用粘进当前 agent 终端的输入框(不回车)。
+    SendToAgent { todo_id: i64 },
 }
 
 pub struct TodoPanel {
     states: HashMap<i64, WorkspaceState>,
     current: Option<i64>,
     service: Arc<dyn TodoService>,
-    /// 指派 agent 走 `Client` 固有方法(Task 5);先保留,避免到 Task 5 再改构造签名。
-    client: dozer_client::Client,
     handle: Option<tokio::runtime::Handle>,
     tx: tokio::sync::mpsc::UnboundedSender<Message>,
     rx: Option<tokio::sync::mpsc::UnboundedReceiver<Message>>,
@@ -46,13 +43,12 @@ pub struct TodoPanel {
 }
 
 impl TodoPanel {
-    pub fn new(service: Arc<dyn TodoService>, client: dozer_client::Client) -> Self {
+    pub fn new(service: Arc<dyn TodoService>) -> Self {
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         Self {
             states: HashMap::new(),
             current: None,
             service,
-            client,
             handle: None,
             tx,
             rx: Some(rx),
@@ -218,47 +214,23 @@ impl TodoPanel {
         };
         match dozer_panel_todo::route_event(&items, event) {
             Some(Routed::Message(message)) => self.update(message),
-            Some(Routed::AssignAgent { idx, agent }) => items
-                .get(idx)
-                .map(|item| TodoEffect::AssignAgent {
-                    todo_id: item.id,
-                    agent,
-                })
-                .into_iter()
-                .collect(),
+            Some(Routed::SendToAgent { id }) => vec![TodoEffect::SendToAgent { todo_id: id }],
             Some(Routed::OpenDetail { .. }) => {
                 eprintln!("digger: todo detail not available in Digger yet"); // cli-output
                 Vec::new()
             }
-            None => Vec::new(),
+            // 只由详情弹窗里的网页发出,Digger 没有详情弹窗。
+            Some(
+                Routed::OpenFile { .. }
+                | Routed::OpenCommit { .. }
+                | Routed::OpenSession { .. }
+                | Routed::RefreshLinks
+                | Routed::CheckPaths { .. }
+                | Routed::CloseFile
+                | Routed::OpenInPreview,
+            )
+            | None => Vec::new(),
         }
-    }
-
-    /// 指派 agent:只写库里的归属字段,不触发执行。
-    pub fn assign_agent(&self, todo_id: i64, agent: AgentKind) {
-        let (Some(project_id), Some(handle)) = (self.current, self.handle.clone()) else {
-            return;
-        };
-        let Some(state) = self.states.get(&project_id) else {
-            return;
-        };
-        // 与 Dozer 同款:先让旧刷新作废,再取本次令牌;结果回来后走 Mutated,
-        // 库会按既有约定重新拉一次列表。
-        state.requests.invalidate("todos");
-        let token = state.requests.begin(Some(project_id), "todos");
-        let client = self.client.clone();
-        let tx = self.tx.clone();
-        handle.spawn(async move {
-            let result = client
-                .assign_todo_agent(todo_id, agent)
-                .await
-                .map(|_| ())
-                .map_err(|e| e.to_string());
-            let _ = tx.send(Message::AsyncResult(
-                token,
-                Box::new(Message::Mutated(result)),
-            ));
-        });
     }
 
     /// 排空库的提示发件箱(产品落 stderr;没有 Toast 机制)。
@@ -497,6 +469,8 @@ mod tests {
             assigned_agent: None,
             created_by: None,
             updated_by: None,
+            work_state: None,
+            note: None,
         }
     }
 
@@ -565,6 +539,11 @@ mod tests {
             Box::pin(async { Ok(()) })
         }
 
+        fn delete_todo(&self, id: i64) -> BoxFuture<'_, Result<(), ServiceError>> {
+            self.record(format!("delete:{id}"));
+            let result = self.error().map_or(Ok(()), Err);
+            Box::pin(async move { result })
+        }
         fn reorder_todo(
             &self,
             id: i64,
@@ -660,10 +639,7 @@ mod tests {
             .build()
             .unwrap();
         let service: Arc<dyn TodoService> = fake;
-        let mut p = TodoPanel::new(
-            service,
-            dozer_client::Client::new(PathBuf::from("/tmp/digger-todo-test.sock")),
-        );
+        let mut p = TodoPanel::new(service);
         p.attach_handle(rt.handle().clone());
         (p, rt)
     }
@@ -828,12 +804,29 @@ mod tests {
                 | Message::CategoryMoveSibling(..)
                 | Message::CategoryDragOver(_)
                 | Message::CategoryDragRelease(_)
-                | Message::AddText(_)
+                | Message::AddTask(_)
                 | Message::EditText(..)
                 | Message::ReorderTo { .. }
                 | Message::SetCategory(..)
-                | Message::AddHeight(_)
-                | Message::ContentRetry => D::Handled,
+                | Message::ContentRetry
+                | Message::DetailNavigate(..)
+                | Message::DetailCloseFile
+                | Message::DetailFileLoaded(..)
+                | Message::DetailLinksLoaded(..)
+                | Message::DetailPathsChecked(..)
+                | Message::DetailEditDirty(..)
+                | Message::DetailDeleteRequest
+                | Message::DetailDeleteCancel
+                | Message::DetailDeleteConfirm
+                | Message::DetailSendToAgent(..)
+                | Message::DetailMenuToggle(..)
+                | Message::DetailSetStatus(..)
+                | Message::DetailSetCategory(..)
+                | Message::DetailSetDate(..)
+                | Message::SourceSelect(..)
+                | Message::StatusSelect(..)
+                | Message::AddFailed(..)
+                | Message::UiState { .. } => D::Handled,
             }
         }
         // 编译期穷尽性就是本测试的目的:库新增变体会让上面的 match 编译失败。
@@ -862,6 +855,8 @@ mod tests {
             (
                 Ev::Add {
                     text: "新任务".into(),
+                    category_id: None,
+                    plan_date: None,
                 },
                 "add:7:新任务",
             ),
@@ -890,9 +885,9 @@ mod tests {
             (
                 Ev::SetPlanDate {
                     id: 1,
-                    date: "08-10".into(),
+                    date: "2026-08-10".into(),
                 },
-                "plan:1:Some(\"08-10\")",
+                "plan:1:Some(\"2026-08-10\")",
             ),
             (
                 Ev::SetCategory {
@@ -941,116 +936,14 @@ mod tests {
     }
 
     #[test]
-    fn assigning_an_agent_calls_the_client_and_refreshes() {
-        use dozer_panel_todo::TodoWebviewEvent as Ev;
-        let (mut p, _rt, _fake) = page_panel();
-        let effects = p.handle_webview_event(Ev::AssignAgent {
-            id: 2,
-            agent: AgentKind::Codebuddy,
-        });
-        assert_eq!(
-            effects,
-            vec![TodoEffect::AssignAgent {
-                todo_id: 2,
-                agent: AgentKind::Codebuddy,
-            }]
-        );
-    }
-
-    #[test]
     fn open_detail_is_a_documented_no_op() {
         use dozer_panel_todo::TodoWebviewEvent as Ev;
         let (mut p, _rt, fake) = page_panel();
         let before = fake.mutations.lock().unwrap().len();
-        assert!(p.handle_webview_event(Ev::OpenDetail { id: 1 }).is_empty());
-        assert_eq!(fake.mutations.lock().unwrap().len(), before);
-    }
-
-    #[test]
-    fn add_height_events_resize_the_native_rect() {
-        use dozer_panel_todo::TodoWebviewEvent as Ev;
-        let (mut p, _rt, _fake) = page_panel();
-        let before = p.state(7).unwrap().add_input_height();
         assert!(
-            p.handle_webview_event(Ev::AddHeight { px: 200.0 })
+            p.handle_webview_event(Ev::OpenDetail { id: 1, group: None })
                 .is_empty()
         );
-        assert!(p.state(7).unwrap().add_input_height() > before);
-    }
-
-    #[test]
-    fn assigning_an_agent_calls_the_client_and_refreshes_via_mutated() {
-        use dozer_core::protocol::{PROTOCOL_VERSION, Reply, Request, decode_line, encode_line};
-        use std::path::PathBuf;
-        use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
-
-        let path = PathBuf::from(format!(
-            "/tmp/digger-todo-assign-{}-{:?}.sock",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = std::fs::remove_file(&path);
-        let _ = dozer_core::paths::install(digger_paths::product());
-        let calls = Arc::new(Mutex::new(Vec::new()));
-        let seen = Arc::clone(&calls);
-
-        let fake = Arc::new(FakeTodo::new());
-        fake.seed(7, vec![todo(2, 7, "原任务")]);
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        let _guard = rt.enter();
-        let listener = tokio::net::UnixListener::bind(&path).unwrap();
-
-        rt.spawn(async move {
-            while let Ok((stream, _)) = listener.accept().await {
-                let seen = Arc::clone(&seen);
-                tokio::spawn(async move {
-                    let (r, mut w) = stream.into_split();
-                    let mut lines = tokio::io::BufReader::new(r).lines();
-                    while let Ok(Some(line)) = lines.next_line().await {
-                        let reply = match decode_line::<Request>(&line) {
-                            Ok(Request::Hello { .. }) => Reply::Hello {
-                                protocol: PROTOCOL_VERSION,
-                                product: "digger".into(),
-                                release: None,
-                            },
-                            Ok(Request::AssignTodoAgent { id, agent }) => {
-                                seen.lock().unwrap().push((id, agent));
-                                Reply::Todo {
-                                    todo: todo(id, 7, "原任务"),
-                                }
-                            }
-                            _ => Reply::Error {
-                                message: "unexpected".into(),
-                            },
-                        };
-                        let _ = w.write_all(encode_line(&reply).as_bytes()).await;
-                    }
-                });
-            }
-        });
-
-        let service: Arc<dyn TodoService> = fake.clone();
-        let mut p = TodoPanel::new(service, dozer_client::Client::new(path.clone()));
-        p.attach_handle(rt.handle().clone());
-        p.set_project(Some(7));
-        let before = fake.list_calls.load(Ordering::SeqCst);
-        p.assign_agent(2, AgentKind::Claude);
-        rt.block_on(async {
-            tokio::time::sleep(Duration::from_millis(200)).await;
-        });
-        drain(&mut p, &rt);
-        rt.block_on(async {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        });
-        drain(&mut p, &rt);
-        assert_eq!(calls.lock().unwrap().as_slice(), &[(2, AgentKind::Claude)]);
-        assert!(
-            fake.list_calls.load(Ordering::SeqCst) > before,
-            "Mutated(Ok) must trigger a list refresh"
-        );
-        let _ = std::fs::remove_file(path);
+        assert_eq!(fake.mutations.lock().unwrap().len(), before);
     }
 }

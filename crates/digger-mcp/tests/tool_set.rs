@@ -11,6 +11,7 @@ fn digger_features() -> McpFeatures {
         preview: true,
         file_edit: true,
         git_log: false,
+        ssh: false,
     }
 }
 
@@ -27,6 +28,13 @@ fn tools_list_is_memory_plus_todos_plus_the_preview_and_edit_bridge() {
             "add_todo",
             "toggle_todo",
             "edit_todo_text",
+            "list_todo_categories",
+            "add_todo_category",
+            "set_todo_category",
+            "set_todo_status",
+            "get_todo_commits",
+            "submit_todo_commit_review",
+            "submit_todo_requirement_review",
             "get_preview_context",
             "preview_navigate",
             "locate_in_file",

@@ -348,6 +348,10 @@ fn update(gallery: &mut Gallery, message: Msg) -> Task<Msg> {
                     gallery.panel.open_agent_filter(pid);
                 }
             }
+            dozer_panel_conversations::adapter::ConversationsRequest::OpenTodo(_) => {}
+            dozer_panel_conversations::adapter::ConversationsRequest::RestoreConversation {
+                ..
+            } => {}
         }
     }
     tasks.push(gallery.sync());

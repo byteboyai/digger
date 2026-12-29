@@ -14,12 +14,13 @@ use iced::widget::{button, column, container, row, text};
 use iced::{Element, Length, Task};
 
 use super::agent::{AgentShell, AgentShellMsg, Status};
-use super::conversations_display::{ConversationsDisplay, relative_time};
+use super::conversations_display::ConversationsDisplay;
 use super::conversations_import::{
     ImportEvent, ImportMarker, ImportPrompt, ImportState, LOG_DISCLOSURE, READ_DISCLOSURE,
 };
 use super::notice::NoticeBar;
 use crate::product::Msg;
+use dozer_panel_conversations::assets::ReviewTraceEvent;
 
 pub struct NoTodos;
 impl LinkedTodos for NoTodos {
@@ -313,6 +314,12 @@ impl ConversationsPanel {
         project_id: Option<i64>,
     ) -> Task<super::review_native::Event> {
         self.native_window = Some(id);
+        if project_id
+            .and_then(|pid| self.states.get_mut(&pid))
+            .is_some_and(WorkspaceState::take_review_refresh)
+        {
+            self.native.request_refresh();
+        }
         let state = project_id.and_then(|pid| self.states.get(&pid));
         let desired = self.desired_for_review(visible, rect, project_id);
         self.native
@@ -343,6 +350,19 @@ impl ConversationsPanel {
         event: super::review_native::Event,
         project: Option<&ProjectInfo>,
     ) -> Task<Msg> {
+        if let Some((pid, request)) = self.native.accept_request(&event) {
+            return match request {
+                ReviewTraceEvent::LoadMore => {
+                    self.update_library(pid, Message::DetailLoadMore, project)
+                }
+                // Digger 不提供任务数据,页面里不会出现"相关任务"。
+                ReviewTraceEvent::OpenTodo { .. } => {
+                    eprintln!("digger: todo detail not available in Digger yet"); // cli-output
+                    Task::none()
+                }
+                ReviewTraceEvent::DocumentLoaded => Task::none(),
+            };
+        }
         let loaded = self.native.update(event);
         if let Some(error) = self.native.failed() {
             self.notice.push(error.to_owned());
@@ -376,7 +396,10 @@ impl ConversationsPanel {
             caps: self.caps,
             locale: crate::settings::language::code(),
             now_ms: now_ms(),
-            relative_time: &relative_time,
+            format_time: &dozer_panel_todo::format_todo_datetime,
+            agent_color: &agent_color_hex,
+            // Digger 没有任务详情弹窗,不提供任务数据:对话详情里就没有"相关任务"。
+            todos: None,
         };
         let tx = self.tx.clone();
         let pid = project.id;
@@ -541,7 +564,10 @@ impl ConversationsPanel {
             caps: self.caps,
             locale: crate::settings::language::code(),
             now_ms: now_ms(),
-            relative_time: &relative_time,
+            format_time: &dozer_panel_todo::format_todo_datetime,
+            agent_color: &agent_color_hex,
+            // Digger 没有任务详情弹窗,不提供任务数据:对话详情里就没有"相关任务"。
+            todos: None,
         };
         let tx = self.tx.clone();
         dozer_panel_conversations::update::update(state, msg, &ctx, move |m| {
@@ -753,6 +779,13 @@ fn accepted_service_failure(state: &WorkspaceState, msg: &Message) -> Option<(St
         }
         _ => None,
     }
+}
+
+/// 网页面板要的 agent 主题色(`#RRGGBB`),与页签圆点同源。
+fn agent_color_hex(agent: dozer_model::AgentKind) -> String {
+    let c = dozer_panel_agent::style::agent_dot_color(agent);
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!("#{:02X}{:02X}{:02X}", byte(c.r), byte(c.g), byte(c.b))
 }
 
 #[cfg(test)]

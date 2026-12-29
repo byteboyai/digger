@@ -74,6 +74,7 @@ fn features() -> McpFeatures {
         preview: false,
         file_edit: false,
         git_log: false,
+        ssh: false,
     }
 }
 
@@ -130,7 +131,7 @@ async fn agent_added_todo_shows_up_within_one_poll_interval() {
     );
 
     let client = Client::new(d.socket.clone());
-    let mut panel = TodoPanel::new(Arc::new(client.clone()), client);
+    let mut panel = TodoPanel::new(Arc::new(client.clone()));
     panel.attach_handle(tokio::runtime::Handle::current());
     let mut rx = panel.take_receiver().expect("receiver");
     panel.set_project(Some(project_id));
@@ -140,6 +141,8 @@ async fn agent_added_todo_shows_up_within_one_poll_interval() {
     let added = server
         .add_todo(Parameters(AddTodoParams {
             text: "由 agent 新增".into(),
+            category_id: None,
+            user_requested: true,
         }))
         .await
         .expect("add_todo");

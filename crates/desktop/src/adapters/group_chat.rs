@@ -34,6 +34,8 @@ pub struct GroupChatPanel {
     pub native: GroupChatNative,
     /// Declarative push + readiness for the one chat page (fixed single slot).
     push: WebviewPushState,
+    /// 消息输入框高度,与 Todo 新增框一致(产品每次同步前写入)。
+    pub composer_height_px: f32,
 }
 
 impl GroupChatPanel {
@@ -50,6 +52,7 @@ impl GroupChatPanel {
             notice: NoticeBar::default(),
             native: GroupChatNative::new(),
             push: WebviewPushState::default(),
+            composer_height_px: dozer_panel_todo::WorkspaceState::default().add_input_height(),
         }
     }
     pub fn attach_handle(&mut self, handle: tokio::runtime::Handle) {
@@ -160,11 +163,14 @@ impl GroupChatPanel {
             Some((pid, state)) if desired.shown => host::take_content_script(
                 state,
                 &mut self.push,
-                pid,
-                available,
-                now,
-                crate::settings::language::stamp(),
-                crate::settings::language::code(),
+                host::ContentScriptInput {
+                    project_id: pid,
+                    webview_available: available,
+                    now,
+                    stamp: crate::settings::language::stamp(),
+                    locale: crate::settings::language::code(),
+                    composer_height_px: self.composer_height_px,
+                },
             ),
             _ => {
                 self.push.observe_availability(false, now);
@@ -177,19 +183,18 @@ impl GroupChatPanel {
         let desired = self.chat_desired(shown, overlay_open, rect, project_id);
         self.native.sync(id, desired, script)
     }
-    /// Returns `true` when the page asked to show the Todo panel.
-    pub fn update_native(&mut self, event: group_chat_native::Event) -> (Task<Msg>, bool) {
+    pub fn update_native(&mut self, event: group_chat_native::Event) -> Task<Msg> {
         let project = self.native.project_id();
         let Some(page) = self.native.update(event) else {
-            return (Task::none(), false);
+            return Task::none();
         };
         let (Some(pid), Some(io)) = (project, self.io()) else {
-            return (Task::none(), false);
+            return Task::none();
         };
         let Some(state) = self.states.get_mut(&pid) else {
-            return (Task::none(), false);
+            return Task::none();
         };
-        let action = host::handle_webview_event(state, &mut self.push, pid, page, &io);
+        host::handle_webview_event(state, &mut self.push, pid, page, &io);
         for notice in state.take_outbox() {
             let text = dozer_panel_group_chat::i18n::render(
                 &notice.text,
@@ -197,10 +202,7 @@ impl GroupChatPanel {
             );
             self.notice.push(text);
         }
-        (
-            Task::none(),
-            action == dozer_panel_group_chat::host::HostAction::ShowTodoPanel,
-        )
+        Task::none()
     }
     pub fn close_project(&mut self, pid: i64) {
         self.states.remove(&pid);
@@ -378,6 +380,20 @@ pub(crate) mod tests {
         pub(crate) groups: Mutex<Vec<GroupInfo>>,
     }
     impl GroupChatService for Fake {
+        fn group_summary(
+            &self,
+            _group_id: i64,
+        ) -> dozer_services::BoxFuture<'_, Result<dozer_model::GroupSummaryState, ServiceError>>
+        {
+            Box::pin(async { Err(ServiceError::new(ServiceErrorKind::Unavailable, "not used")) })
+        }
+        fn generate_group_summary(
+            &self,
+            _group_id: i64,
+        ) -> dozer_services::BoxFuture<'_, Result<dozer_model::GroupSummaryState, ServiceError>>
+        {
+            Box::pin(async { Err(ServiceError::new(ServiceErrorKind::Unavailable, "not used")) })
+        }
         fn list_groups(
             &self,
             _pid: i64,
@@ -412,6 +428,8 @@ pub(crate) mod tests {
                 project_id: 1,
                 topic,
                 created_ms: 0,
+                last_message_ms: None,
+                turn_taking: false,
                 members: vec![],
             };
             Box::pin(async move { Ok(g) })
@@ -472,12 +490,12 @@ pub(crate) mod tests {
             self.calls.lock().unwrap().push("retry".into());
             Box::pin(async { Err(ServiceError::new(ServiceErrorKind::Unavailable, "no")) })
         }
-        fn push_group_message_to_todo(
+        fn set_group_turn_taking(
             &self,
-            m: i64,
-            _t: String,
-        ) -> dozer_services::BoxFuture<'_, Result<dozer_model::TodoInfo, ServiceError>> {
-            self.calls.lock().unwrap().push(format!("push_todo:{m}"));
+            g: i64,
+            _e: bool,
+        ) -> dozer_services::BoxFuture<'_, Result<GroupInfo, ServiceError>> {
+            self.calls.lock().unwrap().push(format!("turn_taking:{g}"));
             Box::pin(async { Err(ServiceError::new(ServiceErrorKind::Unavailable, "no")) })
         }
     }
@@ -584,6 +602,8 @@ pub(crate) mod tests {
             project_id: 1,
             topic: "g".into(),
             created_ms: 0,
+            last_message_ms: None,
+            turn_taking: false,
             members: vec![],
         });
         let rt = tokio::runtime::Builder::new_current_thread()
@@ -623,6 +643,24 @@ pub(crate) mod tests {
     fn service_failure_surfaces_as_a_dismissable_notice() {
         struct Failing;
         impl GroupChatService for Failing {
+            fn group_summary(
+                &self,
+                _group_id: i64,
+            ) -> dozer_services::BoxFuture<'_, Result<dozer_model::GroupSummaryState, ServiceError>>
+            {
+                Box::pin(async {
+                    Err(ServiceError::new(ServiceErrorKind::Unavailable, "not used"))
+                })
+            }
+            fn generate_group_summary(
+                &self,
+                _group_id: i64,
+            ) -> dozer_services::BoxFuture<'_, Result<dozer_model::GroupSummaryState, ServiceError>>
+            {
+                Box::pin(async {
+                    Err(ServiceError::new(ServiceErrorKind::Unavailable, "not used"))
+                })
+            }
             fn list_groups(
                 &self,
                 _pid: i64,
@@ -713,13 +751,12 @@ pub(crate) mod tests {
             {
                 Box::pin(async { Err(ServiceError::new(ServiceErrorKind::Unavailable, "x")) })
             }
-            fn push_group_message_to_todo(
+            fn set_group_turn_taking(
                 &self,
-                _m: i64,
-                _t: String,
-            ) -> dozer_services::BoxFuture<'_, Result<dozer_model::TodoInfo, ServiceError>>
-            {
-                Box::pin(async { Err(ServiceError::new(ServiceErrorKind::Unavailable, "x")) })
+                _g: i64,
+                _e: bool,
+            ) -> dozer_services::BoxFuture<'_, Result<GroupInfo, ServiceError>> {
+                Box::pin(async { Err(ServiceError::new(ServiceErrorKind::Unavailable, "no")) })
             }
         }
         let rt = tokio::runtime::Builder::new_current_thread()

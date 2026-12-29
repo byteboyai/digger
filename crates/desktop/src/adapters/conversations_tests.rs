@@ -482,8 +482,12 @@ fn session_open_uses_the_librarys_normal_two_hundred_turn_fetch() {
     apply(&mut panel, &rt, &a);
     assert_eq!(*fake.turns.lock().unwrap(), vec![("one".into(), -1, 200)]);
     assert!(panel.state(1).unwrap().review.is_some());
-    let texts = view_texts(&panel, Some(&a), &ready(), 500., false);
-    assert!(texts.iter().any(|s| s.contains("暂无对话")), "{texts:?}");
+    assert!(
+        page_data(&panel, 1)["entries"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -1445,6 +1449,11 @@ fn no_summary_button_in_the_review_header() {
 fn turn(index: i64, content: &str) -> TurnRecord {
     serde_json::from_value(serde_json::json!({"turn_index":index,"role":"human","content":content,"thinking":false,"ts":null,"tokens_in":0,"tokens_out":0,"tokens_cache_read":0,"tokens_cache_write":0})).unwrap()
 }
+/// 让下一次打开详情拿到满满一页(库据此判断还有更多)。
+fn queue_full_page(fake: &FakeConversation) {
+    let page = (0..200).map(|i| turn(i, "hello")).collect();
+    fake.turn_responses.lock().unwrap().push_back(Ok(page));
+}
 fn start_review(
     panel: &mut ConversationsPanel,
     fake: &FakeConversation,
@@ -1589,112 +1598,65 @@ fn two_quick_clicks_show_only_the_second_rows_detail_even_if_the_first_loaded_ev
     );
 }
 #[test]
-fn load_more_appends_and_renavigates_with_a_new_nonce() {
-    for initial_nonce in [0, u64::MAX - 1] {
-        let rt = runtime();
-        let (mut panel, fake, _) = panel(&rt);
-        let a = project(1, "/a");
-        panel.ensure_state(&a).review_nonce = initial_nonce;
-        start_review(&mut panel, &fake, &rt, &a, "one");
-        sync_review(&mut panel, Some(1));
-        load_native(&mut panel, &a);
-        let old = panel.native.document_identity().unwrap();
-        assert_eq!(old.1, initial_nonce.wrapping_add(1));
-        fake.turn_responses
-            .lock()
-            .unwrap()
-            .push_back(Ok(vec![turn(1, "second")]));
-        // This verifies the iced button's real hit target/message. Native coverage
-        // and actual click-through behavior still require desktop GUI verification.
-        let shared = ready();
-        let mut view = panel.view(Some(&a), &area(600., true), &shared);
-        let at = layout(&mut view, 600.)
-            .2
-            .0
-            .into_iter()
-            .find(|(label, _)| label == "加载更多…")
-            .unwrap()
-            .1
-            .center();
-        let messages = click(&mut view, at, 600.);
-        drop(view);
-        assert!(messages.iter().any(|message| matches!(message,
-        Msg::Conversations(1, Message::DetailLoadMore(cid, 1)) if cid == "one")));
-        for message in messages {
-            if let Msg::Conversations(pid, message) = message {
-                let _ = panel.update(pid, message, Some(&a));
-            }
-        }
-        apply(&mut panel, &rt, &a);
-        sync_review(&mut panel, Some(1));
-        let next = panel.native.document_identity().unwrap();
-        assert_eq!(old.0, next.0);
-        assert_ne!(old.1, next.1);
-        assert_eq!(next.1, initial_nonce.wrapping_add(2));
-        assert_ne!(old.2, next.2);
-        assert_eq!(
-            panel
-                .state(1)
-                .unwrap()
-                .review
-                .as_ref()
-                .unwrap()
-                .entries
-                .len(),
-            2
-        );
-        assert_eq!(fake.turns.lock().unwrap()[1], ("one".into(), 1, 200));
-        assert!(
-            panel
-                .desired_for_review(
-                    true,
-                    bytehost_core::LogicalRect {
-                        x: 0.,
-                        y: 0.,
-                        width: 400.,
-                        height: 400.
-                    },
-                    Some(1)
-                )
-                .spec
-                .unwrap()
-                .park_offscreen
-        );
-        // An old MAX (or ordinary previous nonce) must not reveal the new page.
-        let _ = panel.update_native(
-            super::super::review_native::Event::Loaded {
-                generation: old.0,
-                nonce: old.1,
-                page_url: old.2,
-            },
-            Some(&a),
-        );
-        assert!(!panel.native.is_ready());
-        assert_ne!(
-            panel
-                .state(1)
-                .unwrap()
-                .review
-                .as_ref()
-                .unwrap()
-                .loaded_nonce,
-            Some(next.1)
-        );
-        load_native(&mut panel, &a);
-        assert!(panel.native.is_ready());
-        let review = panel.state(1).unwrap().review.as_ref().unwrap();
-        assert_eq!(review.loaded_nonce, Some(next.1));
-        assert_eq!(
-            dozer_panel_conversations::snapshot::review_pane_state(Some(review)),
-            dozer_panel_conversations::snapshot::ReviewPaneState::Ready
-        );
-    }
-}
-#[test]
-fn load_more_button_is_visible_when_entries_exist() {
+fn load_more_from_the_page_appends_and_refreshes_the_same_document() {
     let rt = runtime();
     let (mut panel, fake, _) = panel(&rt);
     let a = project(1, "/a");
+    queue_full_page(&fake);
+    start_review(&mut panel, &fake, &rt, &a, "one");
+    sync_review(&mut panel, Some(1));
+    load_native(&mut panel, &a);
+    let old = panel.native.document_identity().unwrap();
+    let mut responses = fake.turn_responses.lock().unwrap();
+    responses.clear();
+    responses.push_back(Ok(vec![turn(200, "second")]));
+    drop(responses);
+    let _ = panel.update_native(
+        super::super::review_native::page_event(
+            r#"{"protocol_version":1,"payload":{"kind":"load_more"}}"#,
+            old.2.clone(),
+            old.0,
+        )
+        .unwrap(),
+        Some(&a),
+    );
+    apply(&mut panel, &rt, &a);
+    panel.native.scheduled_actions.clear();
+    sync_review(&mut panel, Some(1));
+    assert_eq!(panel.native.document_identity().unwrap(), old);
+    assert!(
+        panel
+            .native
+            .scheduled_actions
+            .contains(&"Refresh".to_owned())
+    );
+    panel.native.scheduled_actions.clear();
+    sync_review(&mut panel, Some(1));
+    assert!(
+        !panel
+            .native
+            .scheduled_actions
+            .contains(&"Refresh".to_owned())
+    );
+    assert_eq!(
+        panel
+            .state(1)
+            .unwrap()
+            .review
+            .as_ref()
+            .unwrap()
+            .entries
+            .len(),
+        201
+    );
+    assert_eq!(fake.turns.lock().unwrap()[1], ("one".into(), 199, 200));
+}
+#[test]
+fn the_page_snapshot_carries_entries_and_the_load_more_flag() {
+    let rt = runtime();
+    let (mut panel, fake, _) = panel(&rt);
+    let a = project(1, "/a");
+    queue_full_page(&fake);
     start_review(&mut panel, &fake, &rt, &a, "one");
     sync_review(&mut panel, Some(1));
     load_native(&mut panel, &a);
@@ -1712,11 +1674,14 @@ fn load_more_button_is_visible_when_entries_exist() {
             )
             .visible
     );
-    assert!(
-        view_texts(&panel, Some(&a), &ready(), 600., true)
-            .iter()
-            .any(|s| s == "加载更多…")
-    );
+    let snapshot = page_data(&panel, 1);
+    assert_eq!(snapshot["entries"].as_array().unwrap().len(), 200);
+    assert_eq!(snapshot["has_more"], true);
+}
+fn page_data(panel: &ConversationsPanel, pid: i64) -> serde_json::Value {
+    let snapshot = panel.state(pid).unwrap().review_snapshot();
+    let json = snapshot.lock().unwrap().clone().unwrap();
+    serde_json::from_str(&json).unwrap()
 }
 #[test]
 fn empty_entries_or_error_show_the_fallback_text_and_no_webview() {
@@ -1736,9 +1701,10 @@ fn empty_entries_or_error_show_the_fallback_text_and_no_webview() {
     );
     apply(&mut panel, &rt, &a);
     assert!(
-        view_texts(&panel, Some(&a), &ready(), 600., true)
-            .iter()
-            .any(|s| s == "暂无对话")
+        page_data(&panel, 1)["entries"]
+            .as_array()
+            .unwrap()
+            .is_empty()
     );
     let _ = panel.update(
         1,
@@ -1816,19 +1782,10 @@ fn switching_back_shows_the_previous_projects_detail_again() {
     assert_ne!(first.0, next.0);
     assert_eq!(first.2, next.2);
     load_native(&mut panel, &a);
-    assert!(
-        view_texts(&panel, Some(&a), &ready(), 600., true)
-            .iter()
-            .any(|s| s == "加载更多…")
-    );
+    assert_eq!(page_data(&panel, 1)["entries"].as_array().unwrap().len(), 1);
     let unavailable = AgentShell {
         status: Status::Unavailable("daemon down".into()),
     };
-    assert!(
-        view_texts(&panel, Some(&a), &unavailable, 600., false)
-            .iter()
-            .any(|s| s == "加载更多…")
-    );
     assert!(
         view_texts(&panel, Some(&a), &unavailable, 600., false)
             .iter()

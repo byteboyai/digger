@@ -90,11 +90,13 @@ mod tests {
             .unwrap();
             block_on(host.memory.write_memory(
                 info.id,
-                "风格".into(),
-                "feedback".into(),
-                "".into(),
-                "短句".into(),
-                "user".into(),
+                dozer_model::MemoryWrite {
+                    title: "风格".into(),
+                    kind: "feedback".into(),
+                    body: "短句".into(),
+                    actor: "user".into(),
+                    ..Default::default()
+                },
             ))
             .unwrap();
             info.id

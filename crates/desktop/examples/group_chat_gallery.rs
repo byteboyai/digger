@@ -35,6 +35,8 @@ fn fixture() -> Gallery {
             project_id: PID,
             topic: "S8b 列表与新建群".into(),
             created_ms: 0,
+            last_message_ms: None,
+            turn_taking: false,
             members: vec![
                 member(1, 1, AgentKind::Claude, "reviewer"),
                 member(2, 1, AgentKind::Codex, "builder"),
@@ -45,6 +47,8 @@ fn fixture() -> Gallery {
             project_id: PID,
             topic: "发布前回归".into(),
             created_ms: 0,
+            last_message_ms: None,
+            turn_taking: false,
             members: vec![member(3, 2, AgentKind::Claude, "qa")],
         },
     ];

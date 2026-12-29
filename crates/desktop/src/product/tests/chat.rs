@@ -17,6 +17,8 @@ fn group(id: i64) -> GroupInfo {
         project_id: 1,
         topic: format!("g{id}"),
         created_ms: 0,
+        last_message_ms: None,
+        turn_taking: false,
         members: vec![],
     }
 }
@@ -298,31 +300,6 @@ fn with_selected_group_and_messages(
 }
 
 #[test]
-fn open_todo_shows_the_todo_panel_and_push_todo_creates_exactly_one_todo_call() {
-    let (mut shell, rt, fake) = chat_shell("chat-todo");
-    ready(&mut shell);
-    let generation = shell.group_chat.native.generation().unwrap();
-    with_selected_group_and_messages(&mut shell, vec![agent_message(5, GroupMessageStatus::Done)]);
-    let _ = host(
-        &mut shell,
-        Msg::GroupChatNative(ChatEvent::Page(
-            generation,
-            Page::PushTodo { message_id: 5, text: "do it".into() },
-        )),
-    );
-    rt.block_on(async { tokio::time::sleep(std::time::Duration::from_millis(80)).await });
-    let pushes = fake.calls.lock().unwrap().iter().filter(|c| c.starts_with("push_todo")).count();
-    assert_eq!(pushes, 1);
-    assert!(!shell.panel_visible(&shell::todo_id()) || shell.panel_visible(&shell::group_chat_id()));
-    // OpenTodo brings the Todo panel up (it lives on the other side).
-    let _ = host(
-        &mut shell,
-        Msg::GroupChatNative(ChatEvent::Page(generation, Page::OpenTodo { todo_id: 3 })),
-    );
-    assert!(shell.panel_visible(&shell::todo_id()));
-}
-
-#[test]
 fn forged_events_have_no_effect_and_never_spawn_an_agent() {
     let (mut shell, rt, fake) = chat_shell("chat-forged");
     ready(&mut shell);
@@ -337,10 +314,7 @@ fn forged_events_have_no_effect_and_never_spawn_an_agent() {
         Page::DeleteGroup { group_id: 999 },
         Page::Post { group_id: 999, text: "x".into() },
         Page::Retry { message_id: 777 },
-        Page::PushTodo { message_id: 5, text: "still running".into() },
-        Page::PushTodo { message_id: 777, text: "x".into() },
         Page::Post { group_id: 1, text: "字".repeat(20_001) },
-        Page::OpenTodo { todo_id: 0 },
     ] {
         let _ = host(&mut shell, Msg::GroupChatNative(ChatEvent::Page(generation, page)));
     }

@@ -270,6 +270,9 @@ impl ProductShell {
     /// 原生 webview 的位置与可见性:矩形取自骨架的面板内容矩形(外框 − 外边距 − 内边距;放大态是放大盒子),
     /// 再各自减掉面板自己头部占的高度。**骨架负责"在哪、看不看得见",面板只负责自己头部多高。**
     pub(super) fn sync_native(&mut self) -> Task<Msg> {
+        if let Some(state) = self.todo.current_state() {
+            self.group_chat.composer_height_px = state.add_input_height();
+        }
         let Some(window) = self.window else {
             return Task::none();
         };
@@ -406,6 +409,26 @@ impl ProductShell {
                 std::time::Instant::now(),
             )
             .map(Msg::GroupChatNative);
+        let memory_rect = content_of(&shell::project_id()).and_then(|body| {
+            let side = self.shell.side_of(&shell::project_id())?;
+            let slot = shell::pair_rects(&self.shell, side)?.second;
+            let header = super::routing::MEMORY_HEADER_HEIGHT;
+            let rect = Rect::new(slot.x, slot.y + header, slot.w, (slot.h - header).max(1.0));
+            Some(logical(crate::panel_surface::native_rect(
+                rect,
+                body,
+                native_radius,
+            )))
+        });
+        let memory_payload = self
+            .projects
+            .current_project_id()
+            .filter(|_| !closing && !self.window_minimized)
+            .and_then(|pid| self.project.memory_payload(pid, now_ms()));
+        let memory_task = self
+            .memory_web
+            .sync(window, memory_rect, chat_overlay, memory_payload)
+            .map(Msg::NativeMemory);
         let browser_inputs = self.browser_native_inputs();
         let browser_task = self.browser.sync_native(window, browser_inputs);
         let preview_tasks = self.sync_preview_native(&rects, closing);
@@ -415,6 +438,7 @@ impl ProductShell {
             usage_task,
             markdown_task,
             todo_task,
+            memory_task,
             review_task,
             Task::batch(preview_tasks),
         ])
@@ -733,4 +757,10 @@ impl ProductShell {
         let at = (self.last_cursor.x, self.last_cursor.y);
         crate::adapters::native_menu::show_task(self.window, items, at, false)
     }
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }

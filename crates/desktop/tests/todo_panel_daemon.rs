@@ -119,7 +119,7 @@ fn make_panel(
     tokio::sync::mpsc::UnboundedReceiver<dozer_panel_todo::Message>,
 ) {
     let client = Client::new(socket.to_path_buf());
-    let mut panel = TodoPanel::new(Arc::new(client.clone()), client);
+    let mut panel = TodoPanel::new(Arc::new(client));
     panel.attach_handle(tokio::runtime::Handle::current());
     let rx = panel.take_receiver().expect("fresh receiver");
     (panel, rx)
@@ -163,7 +163,9 @@ async fn panel_round_trips_against_a_real_diggerd() {
     assert!(
         panel
             .handle_webview_event(TodoWebviewEvent::Add {
-                text: "买牛奶".into()
+                text: "买牛奶".into(),
+                category_id: None,
+                plan_date: None
             })
             .is_empty()
     );
@@ -202,7 +204,9 @@ async fn todos_of_two_projects_do_not_mix() {
     assert!(
         panel
             .handle_webview_event(TodoWebviewEvent::Add {
-                text: "A 的任务".into()
+                text: "A 的任务".into(),
+                category_id: None,
+                plan_date: None
             })
             .is_empty()
     );
@@ -214,7 +218,9 @@ async fn todos_of_two_projects_do_not_mix() {
     assert!(
         panel
             .handle_webview_event(TodoWebviewEvent::Add {
-                text: "B 的任务".into()
+                text: "B 的任务".into(),
+                category_id: None,
+                plan_date: None
             })
             .is_empty()
     );
@@ -251,7 +257,9 @@ async fn daemon_restart_keeps_the_todos() {
     assert!(
         panel
             .handle_webview_event(TodoWebviewEvent::Add {
-                text: "重启后还在".into()
+                text: "重启后还在".into(),
+                category_id: None,
+                plan_date: None
             })
             .is_empty()
     );

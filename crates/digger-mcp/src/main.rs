@@ -12,6 +12,7 @@ fn main() {
             preview: true,
             file_edit: true,
             git_log: false,
+            ssh: false,
         },
     );
 }

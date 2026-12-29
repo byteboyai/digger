@@ -3,7 +3,7 @@ use bytehost_core::LogicalRect;
 pub use bytehost_desktop::native_child::Probe;
 use bytehost_desktop::native_child::{self, Action, Host};
 use dozer_panel_conversations::{
-    assets::{parse_review_trace_event, serve_review_trace},
+    assets::{ReviewTraceEvent, parse_review_trace_event, serve_review_trace},
     snapshot::ReviewWebviewSpec,
 };
 use iced::{Task, window};
@@ -30,6 +30,13 @@ pub enum Event {
         page_url: String,
     },
     Failed(u64, String),
+    /// 页面里的按钮(加载更多、关联任务)。
+    Request {
+        generation: u64,
+        nonce: u64,
+        page_url: String,
+        request: ReviewTraceEvent,
+    },
     DocumentFailed {
         generation: u64,
         page_url: String,
@@ -37,6 +44,34 @@ pub enum Event {
     },
     Probed(u64, Probe),
     Done,
+}
+/// 库标记"页面该原地重取数据"时执行的脚本(换 URL 会把滚动位置弹回顶部)。
+const REFRESH_SCRIPT: &str = "window.__dozerReviewRefresh && window.__dozerReviewRefresh()";
+/// 页面发来的一条 IPC 消息。`None` = 地址里没有可核对的 nonce,丢掉。
+pub(crate) fn page_event(body: &str, page_url: String, generation: u64) -> Option<Event> {
+    match parse_review_trace_event(body) {
+        Ok(envelope) => {
+            let nonce = nonce(&page_url)?;
+            Some(match envelope.payload {
+                ReviewTraceEvent::DocumentLoaded => Event::Loaded {
+                    generation,
+                    nonce,
+                    page_url,
+                },
+                request => Event::Request {
+                    generation,
+                    nonce,
+                    page_url,
+                    request,
+                },
+            })
+        }
+        Err(error) => Some(Event::DocumentFailed {
+            generation,
+            page_url,
+            error: format!("审阅页面事件解析失败: {error}"),
+        }),
+    }
 }
 pub struct Live {
     project_id: i64,
@@ -148,6 +183,7 @@ impl Serving {
     }
 }
 pub struct ReviewNative {
+    refresh_pending: bool,
     // Planned effects from every sync in one update_host turn; never live NSView evidence.
     #[cfg(test)]
     pub(crate) scheduled_actions: Vec<String>,
@@ -197,6 +233,7 @@ impl ReviewNative {
             host: Host::new(epoch.clone()),
             epoch,
             live: None,
+            refresh_pending: false,
             serving: Serving::default(),
             error: None,
             tx,
@@ -243,6 +280,29 @@ impl ReviewNative {
     }
     pub fn last_probe(&self) -> Option<Probe> {
         self.last_probe
+    }
+    /// 下一次同步时让当前页面原地重取数据。
+    pub fn request_refresh(&mut self) {
+        self.refresh_pending = true;
+    }
+    /// 当前页面发来的按钮请求;旧页面与旧一代的消息丢掉。
+    pub fn accept_request(&self, event: &Event) -> Option<(i64, ReviewTraceEvent)> {
+        let Event::Request {
+            generation,
+            nonce,
+            page_url,
+            request,
+        } = event
+        else {
+            return None;
+        };
+        let live = self.live.as_ref()?;
+        (live.generation == self.epoch.load(Ordering::SeqCst)
+            && *generation == live.generation
+            && *nonce == live.nonce
+            && *page_url == live.desired.url
+            && loaded_matches(page_url, live.nonce))
+        .then(|| (live.project_id, request.clone()))
     }
     pub fn update(&mut self, event: Event) -> Option<i64> {
         if let Event::Probed(generation, probe) = event {
@@ -339,6 +399,7 @@ impl ReviewNative {
             return Task::batch(tasks);
         };
         if self.live.is_none() {
+            self.refresh_pending = false;
             self.serving = Serving::default();
             self.serving.set(snapshot);
             let serving = self.serving.clone();
@@ -399,23 +460,8 @@ impl ReviewNative {
                                 super::page_zoom::Ipc::Page => {}
                             }
                             let url = request.uri().to_string();
-                            match parse_review_trace_event(request.body()) {
-                                Ok(_) => {
-                                    if let Some(nonce) = nonce(&url) {
-                                        let _ = tx.send(Event::Loaded {
-                                            generation,
-                                            nonce,
-                                            page_url: url,
-                                        });
-                                    }
-                                }
-                                Err(error) => {
-                                    let _ = tx.send(Event::DocumentFailed {
-                                        generation,
-                                        page_url: url,
-                                        error: format!("审阅页面事件解析失败: {error}"),
-                                    });
-                                }
+                            if let Some(event) = page_event(request.body(), url, generation) {
+                                let _ = tx.send(event);
                             }
                         })
                 },
@@ -431,6 +477,13 @@ impl ReviewNative {
             }
             target.loaded = live.loaded;
             live.desired = target.clone();
+            // 页面还没载入好时先留着,免得脚本落在上一页上。
+            let script = (live.loaded && std::mem::take(&mut self.refresh_pending))
+                .then(|| REFRESH_SCRIPT.to_owned());
+            #[cfg(test)]
+            if script.is_some() {
+                self.scheduled_actions.push("Refresh".into());
+            }
             // Even after an error, the shared host must receive loaded=false:
             // it parks a previously shown child so iced's error stays readable.
             // Its scheduled state makes subsequent syncs idle, while a validated
@@ -440,7 +493,7 @@ impl ReviewNative {
                 id,
                 live.generation,
                 target,
-                None,
+                script,
                 move |generation, result| match result {
                     Err(error) => Event::DocumentFailed {
                         generation,

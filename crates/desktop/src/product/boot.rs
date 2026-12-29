@@ -90,6 +90,9 @@ pub fn boot() -> (ProductShell, Task<Msg>) {
     let native_todo = boot_receiver_task(shell.todo.native.take_receiver(), |event| {
         Msg::NativeTodo(event)
     });
+    let native_memory = boot_receiver_task(shell.memory_web.take_receiver(), |event| {
+        Msg::NativeMemory(event)
+    });
     let markdown_task = boot_receiver_task(shell.markdown.take_receiver(), Msg::Markdown);
     let lifecycle_task = if shell.lifecycle.is_some() {
         crate::lifecycle_selftest::Driver::first()
@@ -178,6 +181,7 @@ pub fn boot() -> (ProductShell, Task<Msg>) {
             native_usage,
             todo_task,
             native_todo,
+            native_memory,
             markdown_task,
             project_task,
             files_task,

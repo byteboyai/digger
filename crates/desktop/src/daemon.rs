@@ -307,6 +307,7 @@ mod tests {
                                 protocol,
                                 product: "digger".into(),
                                 release: None,
+                                fingerprint: None,
                             },
                             Ok(Request::ListProjects) => Reply::Projects { projects: vec![] },
                             Ok(Request::ListSessions) => Reply::Sessions { sessions: vec![] },
@@ -426,6 +427,7 @@ mod tests {
                                 protocol: PROTOCOL_VERSION,
                                 product: "digger".into(),
                                 release: None,
+                                fingerprint: None,
                             },
                             Request::ListConversationsWithSummaries { .. } => {
                                 calls.lock().unwrap().push("conversation");

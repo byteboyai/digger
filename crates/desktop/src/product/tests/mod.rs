@@ -273,11 +273,7 @@ impl MemoryService for FakeMemory {
     fn write_memory(
         &self,
         _: i64,
-        _: String,
-        _: String,
-        _: String,
-        _: String,
-        _: String,
+        _: dozer_model::MemoryWrite,
     ) -> dozer_services::BoxFuture<
         '_,
         Result<dozer_model::MemoryDetail, dozer_services::ServiceError>,
@@ -289,6 +285,7 @@ impl MemoryService for FakeMemory {
         _: i64,
         _: i64,
         _: String,
+        _: Option<u64>,
     ) -> dozer_services::BoxFuture<'_, Result<(), dozer_services::ServiceError>> {
         Box::pin(async { Err(fake_unavailable()) })
     }

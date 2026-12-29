@@ -8,7 +8,7 @@
 use bytehost_core::LogicalRect;
 #[cfg(test)]
 use dozer_model::Locale;
-use dozer_model::{AgentKind, Stamped};
+use dozer_model::Stamped;
 use dozer_panel_todo::{
     TodoWebviewEvent, WebviewPushState, WorkspaceState, current_view_payload, encode_todo_push,
     parse_todo_event,
@@ -145,7 +145,6 @@ impl Native {
             &|_| false,
             self.project_id,
             dozer_panel_todo::today_ymd(),
-            &agent_icon_data,
         );
         let desired = Stamped::new(crate::settings::language::stamp(), payload);
         self.push.observe_availability(self.live, Instant::now());
@@ -255,7 +254,6 @@ impl Native {
                 &|_| false,
                 self.project_id,
                 dozer_panel_todo::today_ymd(),
-                &agent_icon_data,
             ),
         );
         self.push
@@ -282,23 +280,6 @@ pub fn dispatch(json: &str) -> String {
     format!("window.__dozer?.dispatch({encoded});")
 }
 
-fn agent_icon_data(agent: AgentKind) -> dozer_panel_todo::adapter::AgentIconData {
-    let color = match agent {
-        AgentKind::Claude => "#d97757",
-        AgentKind::Codebuddy => "#4c9aff",
-        AgentKind::Opencode => "#7bd88f",
-        AgentKind::V8agent => "#c792ea",
-        _ => "#9aa4b2",
-    };
-    let svg = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\"><circle cx=\"8\" cy=\"8\" r=\"6\" fill=\"{color}\"/></svg>"
-    );
-    dozer_panel_todo::adapter::AgentIconData {
-        bytes: svg.into_bytes(),
-        preserves_color: false,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,6 +304,8 @@ mod tests {
                 assigned_agent: None,
                 created_by: None,
                 updated_by: None,
+                work_state: None,
+                note: None,
             }],
             ..Default::default()
         }
@@ -350,7 +333,14 @@ mod tests {
         assert!(native.update(Event::Ready(old)).is_none());
         assert!(
             native
-                .update(Event::Todo(old, TodoWebviewEvent::Add { text: "x".into() }))
+                .update(Event::Todo(
+                    old,
+                    TodoWebviewEvent::Add {
+                        text: "x".into(),
+                        category_id: None,
+                        plan_date: None,
+                    }
+                ))
                 .is_none(),
             "旧 epoch 的页面事件必须丢弃"
         );
@@ -364,7 +354,7 @@ mod tests {
                 ui_locale: Locale::default_locale(),
                 locale_revision: 0,
             },
-            current_view_payload(&state, &|_| false, 7, (2026, 10, 25), &agent_icon_data),
+            current_view_payload(&state, &|_| false, 7, (2026, 10, 25)),
         );
         let mut push = WebviewPushState::default();
         push.set_ready(true);
@@ -379,7 +369,7 @@ mod tests {
     #[test]
     fn locale_change_alone_triggers_a_push() {
         let state = state("一");
-        let payload = current_view_payload(&state, &|_| false, 7, (2026, 10, 25), &agent_icon_data);
+        let payload = current_view_payload(&state, &|_| false, 7, (2026, 10, 25));
         let a = Stamped::new(
             LocaleStamp {
                 ui_locale: Locale::default_locale(),
@@ -404,7 +394,7 @@ mod tests {
     fn dispatch_script_survives_hostile_task_text() {
         let hostile = "他说:\"hi\"\n</script><img src=x onerror=alert(1)>\u{2028}😀";
         let state = state(hostile);
-        let payload = current_view_payload(&state, &|_| false, 7, (2026, 10, 25), &agent_icon_data);
+        let payload = current_view_payload(&state, &|_| false, 7, (2026, 10, 25));
         let json = encode_todo_push(
             1,
             Some(LocaleStamp {
@@ -454,15 +444,6 @@ mod tests {
             "file:///etc/passwd",
         ] {
             assert!(!allows_navigation(bad), "{bad}");
-        }
-    }
-
-    #[test]
-    fn the_agent_icons_are_inline_svg() {
-        for agent in dozer_panel_todo::DISPATCH_AGENTS {
-            let icon = agent_icon_data(agent);
-            let text = String::from_utf8(icon.bytes).unwrap();
-            assert!(text.contains("<svg"), "{agent:?}");
         }
     }
 }

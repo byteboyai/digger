@@ -279,6 +279,9 @@ impl ProductShell {
         if let Some(preview) = self.preview.as_mut() {
             preview.open(panel, &project, path.to_path_buf(), None);
         }
+        if panel == ViewerPanel::Project {
+            self.project.show_file_preview(&project);
+        }
         self.sync_preview_context_from_hub();
         self.sync_preview_context(true);
         self.sync_native()
@@ -377,6 +380,7 @@ impl ProductShell {
             self.preview = Some(preview);
             return vec![native_preview_task(window, host, Vec::new(), Vec::new())];
         };
+        let project_covered = self.project.memory_front(project.id);
         let tasks = Self::preview_native_tasks(
             &mut preview,
             &self.shell,
@@ -384,6 +388,7 @@ impl ProductShell {
             &project,
             window,
             overlay_open,
+            project_covered,
         );
         self.preview = Some(preview);
         tasks
@@ -396,8 +401,16 @@ impl ProductShell {
         project: &dozer_model::ProjectInfo,
         window: window::Id,
         overlay_open: bool,
+        project_covered: bool,
     ) -> Vec<Task<Msg>> {
-        let desired = collect_preview_desired(preview, shell, rects, project, overlay_open);
+        let desired = collect_preview_desired(
+            preview,
+            shell,
+            rects,
+            project,
+            overlay_open,
+            project_covered,
+        );
         // 建 / 挪 / 销毁在窗口线程内同步完成;脚本注入排在它之后。
         let host = preview.host().clone();
         let mut scripts = Vec::new();
@@ -421,10 +434,15 @@ impl ProductShell {
         .on_press(Msg::ProjectPointerDown)
         .into();
         let tokens = color::current();
+        // 点开了记忆:右半边换成记忆详情(上面一行返回条),文件预览暂时让位。
+        let right = match current.filter(|p| self.project.memory_front(p.id)) {
+            Some(p) => self.memory_view(p.id),
+            None => self.preview_pane(ViewerPanel::Project),
+        };
         let body: Element<'_, Msg> = pair_view(
             area,
             list,
-            self.preview_pane(ViewerPanel::Project),
+            right,
             Msg::Shell(ShellMsg::DividerPress(Divider::Pair(area.side))),
             tokens.panel,
             // 预览区背景与 Dozer 的 `theme::region::preview_pane()` 同值(见 `PreviewDisplay::pane_style`),
@@ -445,6 +463,30 @@ impl ProductShell {
             Some(card) => iced::widget::stack![body, card].into(),
             None => body,
         }
+    }
+
+    fn memory_view(&self, project_id: i64) -> Element<'_, Msg> {
+        let back = iced::widget::button(
+            iced::widget::text(if crate::settings::language::code().starts_with("zh") {
+                "× 关闭记忆"
+            } else {
+                "× Close memory"
+            })
+            .size(byteui::theme::font::caption()),
+        )
+        .style(iced::widget::button::text)
+        .on_press(Msg::Project(
+            dozer_panel_project::Message::MemoryDetailClose,
+        ));
+        let head = container(back)
+            .width(Length::Fill)
+            .height(Length::Fixed(super::routing::MEMORY_HEADER_HEIGHT))
+            .align_x(iced::alignment::Horizontal::Right);
+        let pane = self
+            .project
+            .memory_pane(project_id)
+            .unwrap_or_else(|| iced::widget::space().into());
+        iced::widget::column![head, pane].into()
     }
 
     pub(super) fn files_view(&self, area: &BodyArea) -> Element<'_, Msg> {
@@ -980,6 +1022,25 @@ impl ProductShell {
             }
             (_, None) => Task::none(),
         }
+    }
+
+    pub(super) fn on_native_memory(
+        &mut self,
+        event: crate::adapters::memory_web::Event,
+    ) -> Task<Msg> {
+        let Some(event) = self.memory_web.update(event) else {
+            return Task::none();
+        };
+        let Some(pid) = self.projects.current_project_id() else {
+            return Task::none();
+        };
+        let tasks: Vec<_> = self
+            .project
+            .memory_messages(pid, event)
+            .into_iter()
+            .map(|message| self.on_project(message))
+            .collect();
+        Task::batch(tasks)
     }
 
     pub(super) fn on_project_pointer_down(&mut self) -> Task<Msg> {

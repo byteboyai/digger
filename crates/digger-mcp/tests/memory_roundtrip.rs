@@ -18,6 +18,7 @@ fn features() -> McpFeatures {
         preview: false,
         file_edit: false,
         git_log: false,
+        ssh: false,
     }
 }
 

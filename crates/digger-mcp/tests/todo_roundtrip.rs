@@ -7,9 +7,7 @@ use dozer_client::Client;
 use dozer_core::paths::{ProductDirs, ProductId};
 use dozer_core::protocol::AgentKind;
 use dozer_mcp::McpFeatures;
-use dozer_mcp::server::{
-    AddTodoParams, DozerMcpServer, EditTodoTextParams, NoParams, ToggleTodoParams,
-};
+use dozer_mcp::server::{AddTodoParams, DozerMcpServer, EditTodoTextParams, ToggleTodoParams};
 use rmcp::handler::server::wrapper::Parameters;
 
 struct Daemon {
@@ -76,6 +74,7 @@ fn features() -> McpFeatures {
         preview: false,
         file_edit: false,
         git_log: false,
+        ssh: false,
     }
 }
 
@@ -126,9 +125,12 @@ fn todos(result: rmcp::model::CallToolResult) -> Vec<serde_json::Value> {
 
 async fn list(s: &DozerMcpServer) -> Vec<serde_json::Value> {
     todos(
-        s.list_todos(Parameters(NoParams {}))
-            .await
-            .expect("list_todos"),
+        // 默认只列未完成;这里要连已完成的一起看。
+        s.list_todos(Parameters(
+            serde_json::from_value(serde_json::json!({ "status": "all" })).unwrap(),
+        ))
+        .await
+        .expect("list_todos"),
     )
 }
 
@@ -141,6 +143,8 @@ async fn add_then_list_then_toggle_then_edit() {
     let added = s
         .add_todo(Parameters(AddTodoParams {
             text: "买牛奶".into(),
+            category_id: None,
+            user_requested: true,
         }))
         .await
         .expect("add_todo");
@@ -199,7 +203,11 @@ async fn blank_todo_text_is_rejected_and_creates_no_task() {
     let s = server(&daemon.socket, session(&daemon.socket, project.id).await).await;
     for text in ["", "   ", "\n\t"] {
         let err = s
-            .add_todo(Parameters(AddTodoParams { text: text.into() }))
+            .add_todo(Parameters(AddTodoParams {
+                text: text.into(),
+                category_id: None,
+                user_requested: true,
+            }))
             .await
             .expect_err("blank text must be rejected");
         assert!(
@@ -309,6 +317,8 @@ async fn a_session_outside_any_registered_project_gets_a_readable_error() {
     let err = s
         .add_todo(Parameters(AddTodoParams {
             text: "不该写入".into(),
+            category_id: None,
+            user_requested: true,
         }))
         .await
         .expect_err("orphan session must fail");

@@ -212,6 +212,16 @@ impl ProductShell {
                         self.show_iced_conversation_filter(pid);
                     }
                 }
+                // Digger 没有打开恢复入口(`supports_conversation_restore` 默认为假)。
+                dozer_panel_conversations::adapter::ConversationsRequest::RestoreConversation {
+                    ..
+                } => {
+                    eprintln!("digger: 恢复历史会话在 Digger 里不可用,已忽略"); // cli-output
+                }
+                // 只从"相关任务"块发出;Digger 不提供任务数据,这一块不会出现。
+                dozer_panel_conversations::adapter::ConversationsRequest::OpenTodo(_) => {
+                    eprintln!("digger: todo detail not available in Digger yet"); // cli-output
+                }
             }
         }
         #[cfg(target_os = "macos")]
@@ -436,11 +446,7 @@ impl ProductShell {
         if let crate::adapters::group_chat_native::Event::Zoom(ipc) = &event {
             return super::zoom::task_of_ipc(*ipc);
         }
-        let (task, show_todo) = self.group_chat.update_native(event);
-        if show_todo {
-            return Task::batch([task, self.on_shell(ShellMsg::ShowPanel(shell::todo_id()))]);
-        }
-        task
+        self.group_chat.update_native(event)
     }
 
     pub(super) fn on_group_chat_tick(&mut self) -> Task<Msg> {
@@ -452,23 +458,48 @@ impl ProductShell {
     }
 
     pub(super) fn on_todo(&mut self, message: dozer_panel_todo::Message) -> Task<Msg> {
-        for effect in self.todo.update(message) {
-            match effect {
-                crate::adapters::todo::TodoEffect::ToggleListCollapse => {
-                    return self.on_shell(ShellMsg::TogglePane(shell::todo_id()));
-                }
-                crate::adapters::todo::TodoEffect::AssignAgent { todo_id, agent } => {
-                    self.todo.assign_agent(todo_id, agent);
-                }
-            }
-        }
+        let tasks: Vec<_> = self
+            .todo
+            .update(message)
+            .into_iter()
+            .map(|effect| self.on_todo_effect(effect))
+            .collect();
         for (level, text) in self.todo.take_notices() {
             eprintln!("digger: todo 面板/{level}: {text}"); // cli-output
         }
         for text in self.todo.take_diagnostics() {
             eprintln!("digger: todo 面板诊断: {text}"); // cli-output
         }
-        Task::none()
+        Task::batch(tasks)
+    }
+
+    fn on_todo_effect(&mut self, effect: crate::adapters::todo::TodoEffect) -> Task<Msg> {
+        match effect {
+            crate::adapters::todo::TodoEffect::ToggleListCollapse => {
+                self.on_shell(ShellMsg::TogglePane(shell::todo_id()))
+            }
+            crate::adapters::todo::TodoEffect::SendToAgent { todo_id } => {
+                self.send_todo_to_agent(todo_id)
+            }
+        }
+    }
+
+    /// 只把任务引用粘进当前项目的活动 agent 终端,由用户确认后提交。
+    fn send_todo_to_agent(&mut self, todo_id: i64) -> Task<Msg> {
+        // 库自带的引用文案指向 Dozer 的 MCP,这里用 Digger 自己的。
+        let text = if crate::settings::language::code().starts_with("zh") {
+            format!("请以任务 #{todo_id} 作为上下文(通过 digger MCP 读取)。")
+        } else {
+            format!("Use todo task #{todo_id} as context (fetch it via the digger MCP).")
+        };
+        let pid = self.projects.current_project().map(|p| p.id);
+        match pid {
+            Some(pid) if self.panel_visible(&shell::agent_id()) => self.on_agent_paste(pid, text),
+            _ => {
+                eprintln!("digger: 没有可见的 Agent 终端,任务 #{todo_id} 未发送"); // cli-output
+                Task::none()
+            }
+        }
     }
 
     pub(super) fn on_native_todo(
@@ -478,17 +509,13 @@ impl ProductShell {
         let Some(event) = self.todo.native.update(event) else {
             return Task::none();
         };
-        for effect in self.todo.handle_webview_event(event) {
-            match effect {
-                crate::adapters::todo::TodoEffect::ToggleListCollapse => {
-                    return self.on_shell(ShellMsg::TogglePane(shell::todo_id()));
-                }
-                crate::adapters::todo::TodoEffect::AssignAgent { todo_id, agent } => {
-                    self.todo.assign_agent(todo_id, agent);
-                }
-            }
-        }
-        self.sync_native()
+        let tasks: Vec<_> = self
+            .todo
+            .handle_webview_event(event)
+            .into_iter()
+            .map(|effect| self.on_todo_effect(effect))
+            .collect();
+        Task::batch([Task::batch(tasks), self.sync_native()])
     }
 
     pub(super) fn on_browser(

@@ -152,6 +152,7 @@ mod tests {
                                 protocol: PROTOCOL_VERSION,
                                 product: "digger".into(),
                                 release: None,
+                                fingerprint: None,
                             },
                             Ok(Request::UpdatePreviewContext { context, .. }) => {
                                 seen.lock().unwrap().contexts.push(context);

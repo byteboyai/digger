@@ -93,6 +93,7 @@ fn tab(
         osc: OscScanner::new(),
         cwd: None,
         last_exit: (!alive).then_some(1),
+        command_phase: Default::default(),
         llm_model: Some("claude-sonnet-5".into()),
         permission_mode: Some("default".into()),
         last_activity: Some("写 S6d-3 对照画廊".into()),
