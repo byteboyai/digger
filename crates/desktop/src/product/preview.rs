@@ -21,7 +21,7 @@ impl ProductShell {
     ///
     /// 库里有几条消息的 `update` 是 `unreachable!`——它们**必须由宿主拦截**(跨内核边界):
     /// `TreeRowPress` / `TreeDragRelease` / `TreeRowDoubleClick` / `CopyPath` / `TextInputMenuOpen` /
-    /// `FileHistoryRollbackPrevious` / `RequestSendToAgentTerminal`。漏一条,用户一点就崩溃
+    /// `FileDiscardRequest` / `RequestSendToAgentTerminal`。漏一条,用户一点就崩溃
     /// (2026-10-20:单击文件名崩溃,就是 `TreeRowPress` 原样进了库)。这里逐条处理,其余才交给库。
     pub(super) fn on_files_message(&mut self, message: dozer_panel_files::Message) -> Task<Msg> {
         use dozer_panel_files::Message as F;
@@ -85,7 +85,7 @@ impl ProductShell {
             }
             // Digger 没有这三个能力(能力开关已关 / 没有通用输入框菜单):收到就忽略,绝不进库。
             F::TextInputMenuOpen(_)
-            | F::FileHistoryRollbackPrevious(_)
+            | F::FileDiscardRequest(_)
             | F::RequestSendToAgentTerminal { .. } => {
                 eprintln!("digger: files 面板消息在 Digger 里不适用,已忽略"); // cli-output
                 return Task::none();

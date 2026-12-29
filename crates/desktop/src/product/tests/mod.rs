@@ -2479,7 +2479,7 @@ fn every_library_message_the_host_must_intercept_is_survivable() {
             id: iced::widget::Id::new("x"),
             secure: false,
         }),
-        F::FileHistoryRollbackPrevious(file.clone()),
+        F::FileDiscardRequest(file.clone()),
         F::RequestSendToAgentTerminal {
             is_dir: false,
             relative: "a.txt".into(),
