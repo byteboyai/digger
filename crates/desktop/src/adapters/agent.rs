@@ -8,6 +8,7 @@
 //! 由用户填写后再做;`focus` 恒假、不接收按键(报告里记入"待用户")。
 
 use super::notice::NoticeBar;
+use dozer_model::AgentKind;
 use dozer_model::ProjectInfo;
 use dozer_panel_agent::adapter::{AgentCapabilities, HookInstaller};
 use dozer_panel_agent::display::AgentHover;
@@ -186,6 +187,8 @@ pub struct AgentPanel {
     pub states: HashMap<i64, AgentPanelState>,
     /// 恢复在途的项目。
     starting: HashSet<i64>,
+    /// 面板启动前收到的「恢复历史会话」,按项目各留最后一条。
+    pending_resume: HashMap<i64, (String, AgentKind)>,
     svc: Arc<dyn SessionService>,
     hooks: Arc<dyn HookInstaller>,
     caps: AgentCapabilities,
@@ -235,6 +238,7 @@ impl AgentPanel {
             shell: AgentShell::default(),
             states: HashMap::new(),
             starting: HashSet::new(),
+            pending_resume: HashMap::new(),
             svc: crate::daemon::Daemon::new().sessions(),
             hooks: {
                 let hooks = crate::adapters::agent_hooks::DiggerHooks::new();
@@ -405,7 +409,9 @@ impl AgentPanel {
         state.adopt_restored(sessions, &handle, emit);
         let empty = state.tabs.is_empty();
         self.states.insert(pid, state);
-        if empty {
+        if let Some((conversation_id, agent)) = self.pending_resume.remove(&pid) {
+            self.open_resume_tab(conversation_id, agent, project, grid);
+        } else if empty {
             // 库不自作主张:没有会话由调用方决定新开 shell(根在项目路径)。
             return self.update(
                 pid,
@@ -773,6 +779,77 @@ impl AgentPanel {
         )
     }
 
+    /// 恢复历史会话:已在某个页签里运行就切过去,否则在项目根新开页签执行该 agent 的
+    /// 恢复命令。面板还没启动时先记下,等会话恢复结果到达再开。返回 `false` 表示
+    /// 这条会话没有恢复命令,调用方不必切到 Agent 面板。
+    pub fn restore_conversation(
+        &mut self,
+        conversation_id: String,
+        agent: AgentKind,
+        project: &ProjectInfo,
+        grid: (u16, u16),
+    ) -> bool {
+        if dozer_panel_agent::launch::conversation_resume_command(agent, &conversation_id).is_none()
+        {
+            return false;
+        }
+        if self.states.contains_key(&project.id) {
+            self.open_resume_tab(conversation_id, agent, project, grid);
+        } else {
+            self.pending_resume
+                .insert(project.id, (conversation_id, agent));
+        }
+        true
+    }
+
+    fn open_resume_tab(
+        &mut self,
+        conversation_id: String,
+        agent: AgentKind,
+        project: &ProjectInfo,
+        grid: (u16, u16),
+    ) {
+        let Some(handle) = self.handle() else {
+            return;
+        };
+        let emit = self.emitter(project.id);
+        let Some(state) = self.states.get_mut(&project.id) else {
+            return;
+        };
+        if let Some(idx) = state.restored_tab_index(&conversation_id) {
+            state.active = idx;
+            return;
+        }
+        if state.restore_pending(&conversation_id) {
+            return;
+        }
+        let critical = Arc::clone(&self.critical);
+        let track = move |task: tokio::task::JoinHandle<()>| {
+            if let Ok(mut tasks) = critical.lock() {
+                tasks.push(task);
+            }
+        };
+        let ctx = UpdateCtx {
+            project,
+            svc: &self.svc,
+            handle: &handle,
+            cols: grid.0,
+            rows: grid.1,
+            caps: self.caps,
+            hooks: &self.hooks,
+            track_exit_critical: &track,
+        };
+        let launch = PickerLaunch::Resume {
+            agent,
+            conversation_id: conversation_id.clone(),
+        };
+        if let Some(tab_id) =
+            dozer_panel_agent::update::spawn_new_tab(state, &ctx, emit, launch, None)
+        {
+            state.mark_restored_tab(tab_id, conversation_id);
+        }
+    }
+
     /// 关项目页签:作废该项目的在途回投、abort 已有转发、kill 全部存活会话、
     /// 移除状态。**不 abort 还在 create 的任务**:create 可能已经在守护进程里
     /// 成功,任务随后发来的 `Attached` 由 `emitter` 回收(kill),不留孤儿。
@@ -784,6 +861,7 @@ impl AgentPanel {
         }
         self.close_overlay();
         self.starting.remove(&pid);
+        self.pending_resume.remove(&pid);
         self.start_grid.remove(&pid);
         self.last_grid.remove(&pid);
         if self.picker.is_some_and(|p| p.pid == pid) {
@@ -1321,6 +1399,69 @@ pub(crate) mod tests {
         let restored = drain(task).await;
         assert_eq!(fake.get().list_calls, 1);
         assert_eq!(restored.len(), 1);
+    }
+
+    const SESSION: &str = "550e8400-e29b-41d4-a716-446655440000";
+
+    fn resume_line() -> Vec<u8> {
+        format!("claude --resume {SESSION}\n").into_bytes()
+    }
+
+    #[tokio::test]
+    async fn restoring_a_conversation_opens_one_tab_that_runs_the_resume_command() {
+        let fake = FakeSessions::default();
+        let mut panel = make_panel(&fake);
+        let project = project(7, "/tmp/p7");
+        panel.states.insert(7, AgentPanelState::new());
+        for _ in 0..2 {
+            assert!(panel.restore_conversation(
+                SESSION.into(),
+                AgentKind::Claude,
+                &project,
+                (90, 30)
+            ));
+        }
+        settle().await;
+        flush(&mut panel, 7, &project);
+        // 页签建好之后再点一次:切过去,不再新开。
+        assert!(panel.restore_conversation(SESSION.into(), AgentKind::Claude, &project, (90, 30)));
+        settle().await;
+        let state = fake.get();
+        assert_eq!(state.creates.len(), 1);
+        assert_eq!(state.creates[0].cwd, "/tmp/p7");
+        assert_eq!(state.writes[0].1, resume_line());
+    }
+
+    #[tokio::test]
+    async fn restoring_before_the_panel_has_started_opens_only_the_resume_tab() {
+        let fake = FakeSessions::default();
+        let project = project(7, "/tmp/p7");
+        let mut panel = make_panel(&fake);
+        assert!(panel.restore_conversation(SESSION.into(), AgentKind::Claude, &project, (80, 24)));
+        let (pid, sessions) = restored_of(drain(panel.ensure_started(&project, (80, 24))).await)
+            .expect("restore result");
+        let _ = panel.on_restored(pid, Some(&project), sessions, (80, 24));
+        settle().await;
+        flush(&mut panel, pid, &project);
+        let state = fake.get();
+        assert_eq!(state.creates.len(), 1, "no extra default shell");
+        assert_eq!(state.writes[0].1, resume_line());
+    }
+
+    #[tokio::test]
+    async fn a_conversation_without_a_resume_command_is_not_restored() {
+        let fake = FakeSessions::default();
+        let project = project(7, "/tmp/p7");
+        let mut panel = make_panel(&fake);
+        panel.states.insert(7, AgentPanelState::new());
+        assert!(!panel.restore_conversation(
+            "a; rm -rf /".into(),
+            AgentKind::Claude,
+            &project,
+            (80, 24)
+        ));
+        settle().await;
+        assert!(fake.get().creates.is_empty());
     }
 
     #[tokio::test]

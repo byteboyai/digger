@@ -2986,3 +2986,29 @@ fn the_browser_zoom_shortcuts_are_installed_once_and_handled() {
         assert!(prod.contains(required), "缺少 {required}");
     }
 }
+
+#[test]
+fn restoring_a_conversation_from_its_detail_switches_to_the_agent_panel() {
+    use crate::adapters::conversations::tests::project;
+    use dozer_panel_conversations::Message as C;
+    let (mut shell, _rt, _) = conversations_shell("conv-restore");
+    let a = project(1, "/a");
+    shell.projects.seed_for_test(a.clone());
+    press(&mut shell, &shell::conversations_id());
+    let display = crate::adapters::conversations_display::ConversationsDisplay::new(a.id);
+    assert!(
+        dozer_panel_conversations::adapter::PanelDisplay::supports_conversation_restore(
+            &display,
+            dozer_model::AgentKind::Claude,
+            "sess-1"
+        )
+    );
+    send(
+        &mut shell,
+        Msg::Conversations(
+            a.id,
+            C::RestoreConversation("sess-1".into(), dozer_model::AgentKind::Claude),
+        ),
+    );
+    assert!(shell.panel_visible(&shell::agent_id()));
+}

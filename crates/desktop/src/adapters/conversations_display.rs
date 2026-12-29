@@ -47,6 +47,9 @@ impl PanelDisplay<Msg> for ConversationsDisplay {
         let at = crate::CURRENT_CURSOR.get();
         (at.x, at.y)
     }
+    fn supports_conversation_restore(&self, agent: AgentKind, conversation_id: &str) -> bool {
+        dozer_panel_agent::launch::conversation_resume_command(agent, conversation_id).is_some()
+    }
     fn hover_progress(&self, _: ConvHover) -> f32 {
         0.
     }

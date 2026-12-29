@@ -180,7 +180,6 @@ impl ProductShell {
     }
 
     fn run_conversation_requests(&mut self) -> Task<Msg> {
-        #[cfg(target_os = "macos")]
         let mut tasks = vec![];
         for (pid, request) in self.conversations.take_requests() {
             if self.conversation_search_project() != Some(pid)
@@ -212,26 +211,39 @@ impl ProductShell {
                         self.show_iced_conversation_filter(pid);
                     }
                 }
-                // Digger 没有打开恢复入口(`supports_conversation_restore` 默认为假)。
                 dozer_panel_conversations::adapter::ConversationsRequest::RestoreConversation {
-                    ..
-                } => {
-                    eprintln!("digger: 恢复历史会话在 Digger 里不可用,已忽略"); // cli-output
-                }
+                    conversation_id,
+                    agent,
+                } => tasks.push(self.restore_conversation(pid, conversation_id, agent)),
                 // 只从"相关任务"块发出;Digger 不提供任务数据,这一块不会出现。
                 dozer_panel_conversations::adapter::ConversationsRequest::OpenTodo(_) => {
                     eprintln!("digger: todo detail not available in Digger yet"); // cli-output
                 }
             }
         }
-        #[cfg(target_os = "macos")]
+        Task::batch(tasks)
+    }
+
+    /// 会话详情的「恢复」:切到 Agent 面板,在那里接着跑这条会话。
+    fn restore_conversation(
+        &mut self,
+        pid: i64,
+        conversation_id: String,
+        agent: dozer_model::AgentKind,
+    ) -> Task<Msg> {
+        if dozer_panel_agent::launch::conversation_resume_command(agent, &conversation_id).is_none()
         {
-            Task::batch(tasks)
+            return Task::none();
         }
-        #[cfg(not(target_os = "macos"))]
-        {
-            Task::none()
-        }
+        let Some(project) = self.projects.project_by_id(pid) else {
+            return Task::none();
+        };
+        // 先显示面板再开页签:新会话按显示出来之后的终端网格创建。
+        let shown = self.on_shell(ShellMsg::ShowPanel(shell::agent_id()));
+        let grid = self.current_agent_grid().unwrap_or((80, 24));
+        self.agent
+            .restore_conversation(conversation_id, agent, &project, grid);
+        shown
     }
 
     #[cfg(any(not(target_os = "macos"), test))]
