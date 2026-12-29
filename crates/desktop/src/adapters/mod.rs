@@ -57,6 +57,7 @@ mod browser_resize;
 pub mod browser_scope;
 pub mod conversations;
 pub mod conversations_display;
+pub mod git_stats;
 pub mod group_chat;
 pub mod group_chat_display;
 pub mod group_chat_geometry;

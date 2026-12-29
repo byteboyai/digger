@@ -5,11 +5,11 @@
 //!
 //! - **展示语义**:[`PanelDisplay<Msg>`] 实现(agent 图标/颜色、面板头、列表折叠
 //!   按钮、折叠/悬停事件映射)。Digger 尚无品牌资产,agent 一律回落公共 `Bot`
-//!   图标 + 主题色——与库的 `NoGitStats` 同样的"显式最小"口径,不伪造。
+//!   图标 + 主题色(显式最小口径,不伪造)。
 //! - **数据**:[`dozer_services::UsageService`] 由组合根注入 `dozer_client::Client`
 //!   实现,经守护进程 `GetUsageSummary` 读**当前项目**的会话用量(transcripts 存储),
 //!   与 Dozer 同口径;不再是本机应用操作账本。
-//! - **Git 统计**:Digger 一期无 Git 统计,注入 [`NoGitStats`](库内)恒 0 / 空。
+//! - **Git 统计**:注入 [`DiggerGitStats`],读当前项目仓库的提交,按本地日分桶。
 //!
 //! 数据接缝遵循"业务实现,宿主适配层注入"——[`UsagePanel::new`] 收一个
 //! `Arc<dyn UsageService>`,由组合根传入真实实现。
@@ -19,12 +19,13 @@ use std::sync::Arc;
 
 use bytehost_chrome::ShellMsg;
 use dozer_model::AgentKind;
-use dozer_panel_usage::adapter::{NoGitStats, PanelDisplay, PanelHeadKind};
+use dozer_panel_usage::adapter::{PanelDisplay, PanelHeadKind};
 use dozer_panel_usage::{Message as UsageMessage, WorkspaceState, activation, on_activate};
 use dozer_services::UsageService;
 use iced::{Element, Length};
 use iced_widget::core::{Border, Color};
 
+use crate::adapters::git_stats::DiggerGitStats;
 use crate::product::Msg;
 
 /// 一条后台用量结果及其作用域身份。
@@ -46,6 +47,8 @@ pub struct UsagePanel {
     pub native: super::usage_native::Native,
     /// 注入的用量服务(真实实现:`dozer_client::Client`,走守护进程 transcripts 存储)。
     service: Arc<dyn UsageService>,
+    /// Git 统计;随面板常驻,缓存才能跨激活复用。
+    git: Arc<DiggerGitStats>,
     /// 本面板查询的**作用域路径**(当前项目路径)。`None` = 尚未打开 Project,
     /// 面板保持空态,不发起查询。
     scope: Option<PathBuf>,
@@ -77,6 +80,7 @@ impl UsagePanel {
             state: WorkspaceState::default(),
             native: super::usage_native::Native::new(),
             service,
+            git: Arc::default(),
             scope: None,
             scope_epoch: 0,
             epoch_exhausted: false,
@@ -145,7 +149,7 @@ impl UsagePanel {
 
     /// 面板切入:构造库的 [`activation::ActivationCtx`] 并调 `on_activate`。
     ///
-    /// 与 Dozer 侧逐字段一致:注入 Git 统计(这里 [`NoGitStats`])、注入用量服务、
+    /// 与 Dozer 侧逐字段一致:注入 Git 统计(这里 [`DiggerGitStats`])、注入用量服务、
     /// 用运行时句柄与发射器。`emit` 把库消息投回组合根的回流通道(而不是丢弃)。
     pub fn activate(&mut self) {
         if self.epoch_exhausted {
@@ -167,7 +171,7 @@ impl UsagePanel {
             1,
             Some(scope.clone()),
             Arc::clone(&self.service),
-            Arc::new(NoGitStats),
+            self.git.clone(),
             handle,
             move |message| {
                 // 通道关闭 = 组合根已退出;静默丢弃(后台任务随后自然结束)。
@@ -577,6 +581,26 @@ mod tests {
         let mut panel = UsagePanel::new(svc);
         panel.set_scope(Some(PathBuf::from("/tmp/digger-usage-test")));
         panel
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn activation_reports_the_repository_commits_on_the_local_day() {
+        let repo = tempfile::tempdir().unwrap();
+        // 2024-01-01 20:00:00 UTC:东侧时区的本地日已经是次日,能区分本地日与 UTC 日。
+        let at = 1_704_139_200;
+        crate::adapters::git_stats::tests::commit_at(repo.path(), at);
+        let mut h = Harness::new();
+        h.set_scope(repo.path().to_str().unwrap());
+        h.panel.activate();
+        h.next_start().await;
+        h.reply(0, Ok(rows("a")));
+        let result = h.next_result().await;
+        assert!(h.panel.apply_result(result));
+        assert_eq!(h.panel.state.git_commits(), 1);
+        assert_eq!(
+            h.panel.state.git_commits_by_day(),
+            &std::collections::BTreeMap::from([(dozer_panel_usage::day_index_from_secs(at), 1)])
+        );
     }
 
     #[test]
