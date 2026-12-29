@@ -158,12 +158,26 @@ pub fn mcp_exe_beside(exe: &Path) -> PathBuf {
     }
 }
 
+/// `exe` 是否是 cargo 编译出来、还在编译目录里的二进制(cargo 会在编译目录根写
+/// `CACHEDIR.TAG`,改过目录名的共享编译目录也认得出)。
+pub fn is_build_output(exe: &Path) -> bool {
+    exe.ancestors()
+        .skip(1)
+        .any(|dir| dir.join("CACHEDIR.TAG").is_file())
+}
+
+/// 开发版想临时把自己注册进 agent 的全局配置时设为 `1`。
+pub const REGISTER_DEV_HOOKS_ENV: &str = "DIGGER_REGISTER_DEV_HOOKS";
+
 /// 产品注入的 hook / MCP 安装器。
 pub struct DiggerHooks {
     hook_exe: PathBuf,
     mcp_exe: PathBuf,
     timeout: Duration,
     mcp_timeout: Duration,
+    /// 是否往 agent 的全局配置里写钩子与 MCP。开发版不写:编译目录里的二进制
+    /// 会被清理,写进去的路径随后失效,所有 agent 会话都报错。
+    register_global: bool,
     /// 本进程已经处理过的 Agent(成功/失败/保护拒绝都不再重试,D7)。
     mcp_attempted: Mutex<HashSet<&'static str>>,
     /// 待展示的 MCP 安装警告(由 `AgentPanel` 排空进通知条)。
@@ -182,11 +196,19 @@ impl DiggerHooks {
         if !mcp_exe.is_file() {
             mcp_exe = PathBuf::from("digger-mcp");
         }
+        let register_global = !is_build_output(&exe)
+            || std::env::var_os(REGISTER_DEV_HOOKS_ENV).is_some_and(|v| v == "1");
+        if !register_global {
+            eprintln!(
+                "digger: 开发版不改写 agent 的全局钩子与 MCP 配置(需要时设 {REGISTER_DEV_HOOKS_ENV}=1)"
+            ); // cli-output
+        }
         Self {
             hook_exe,
             mcp_exe,
             timeout: INSTALL_TIMEOUT,
             mcp_timeout: INSTALL_TIMEOUT,
+            register_global,
             mcp_attempted: Mutex::new(HashSet::new()),
             warnings: Arc::new(Mutex::new(Vec::new())),
         }
@@ -200,6 +222,7 @@ impl DiggerHooks {
             mcp_exe,
             timeout,
             mcp_timeout: timeout,
+            register_global: true,
             mcp_attempted: Mutex::new(HashSet::new()),
             warnings: Arc::new(Mutex::new(Vec::new())),
         }
@@ -217,6 +240,7 @@ impl DiggerHooks {
             mcp_exe,
             timeout,
             mcp_timeout,
+            register_global: true,
             mcp_attempted: Mutex::new(HashSet::new()),
             warnings: Arc::new(Mutex::new(Vec::new())),
         }
@@ -282,14 +306,14 @@ impl Default for DiggerHooks {
 
 impl HookInstaller for DiggerHooks {
     fn ensure_hook(&self, agent: AgentKind) {
-        let Some(label) = install_target(agent) else {
+        let Some(label) = install_target(agent).filter(|_| self.register_global) else {
             return;
         };
         let _ = install_with_timeout(&self.hook_exe, label, self.timeout);
     }
 
     fn ensure_mcp(&self, agent: AgentKind) {
-        if let Some(label) = mcp_install_target(agent) {
+        if let Some(label) = mcp_install_target(agent).filter(|_| self.register_global) {
             self.install_mcp(label);
         }
     }
@@ -480,6 +504,33 @@ mod tests {
             "{}",
             warnings[0]
         );
+    }
+
+    #[test]
+    fn a_binary_inside_a_cargo_target_directory_is_a_build_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("target");
+        let debug = target.join("aarch64-apple-darwin/debug");
+        fs::create_dir_all(&debug).unwrap();
+        fs::write(target.join("CACHEDIR.TAG"), "Signature: cargo").unwrap();
+        assert!(is_build_output(&debug.join("digger")));
+        let installed = dir.path().join("Digger.app/Contents/MacOS/digger");
+        assert!(!is_build_output(&installed));
+    }
+
+    #[test]
+    fn a_dev_build_does_not_write_global_config_but_keeps_its_hook_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("args.log");
+        let echo = format!("echo \"$@\" >> '{}'", log.display());
+        let mut hooks = with_mcp_script(dir.path(), &echo);
+        hooks.hook_exe = script(dir.path(), &echo);
+        hooks.register_global = false;
+        hooks.ensure_hook(AgentKind::Claude);
+        hooks.ensure_mcp(AgentKind::Claude);
+        assert!(!log.exists(), "开发版不得运行 install");
+        assert!(hooks.take_warnings().is_empty());
+        assert_eq!(hooks.hook_exe(), hooks.hook_exe.to_string_lossy());
     }
 
     #[test]
