@@ -53,7 +53,7 @@ impl ProductShell {
                 if is_dir {
                     return self.files.update(F::Toggle(path), project_id);
                 }
-                return self.preview_open(ViewerPanel::Files, &path);
+                return self.preview_open(ViewerPanel::Files, &path, None);
             }
             // 页签右键"关闭":菜单只带路径,按路径找到页签再经库的 `CloseTab` 关掉。
             F::TabContextMenuCloseTab(_, path) => {
@@ -119,7 +119,7 @@ impl ProductShell {
         }
         for request in self.files.take_host_requests() {
             if let Some(path) = crate::adapters::files::FilesPanel::open_path(&request) {
-                task = Task::batch([task, self.preview_open(ViewerPanel::Files, path)]);
+                task = Task::batch([task, self.preview_open(ViewerPanel::Files, path, None)]);
             }
             let _ = self.files.handle_host_request(&request);
         }
@@ -272,12 +272,17 @@ impl ProductShell {
             .map(|state| state.pane.tabs().len())
     }
 
-    fn preview_open(&mut self, panel: ViewerPanel, path: &Path) -> Task<Msg> {
+    pub(super) fn preview_open(
+        &mut self,
+        panel: ViewerPanel,
+        path: &Path,
+        line: Option<usize>,
+    ) -> Task<Msg> {
         let Some(project) = self.projects.current_project().cloned() else {
             return Task::none();
         };
         if let Some(preview) = self.preview.as_mut() {
-            preview.open(panel, &project, path.to_path_buf(), None);
+            preview.open(panel, &project, path.to_path_buf(), line);
         }
         if panel == ViewerPanel::Project {
             self.project.show_file_preview(&project);
@@ -968,7 +973,7 @@ impl ProductShell {
             // 文本编辑框的复制/粘贴菜单:一期不做(与其它面板一致)。
             PM::TextInputMenuOpen(..) => {}
             // D3:项目文档链接在右半边的预览里打开(预览失败仍可用系统应用打开)。
-            PM::OpenLink(path) => return self.preview_open(ViewerPanel::Project, &path),
+            PM::OpenLink(path) => return self.preview_open(ViewerPanel::Project, &path, None),
             // 右键菜单:一期只有"移除",不做浮层,直接落到库的 `LinkRemove`。
             PM::LinkContextMenu { target, index } => self
                 .project

@@ -1285,6 +1285,7 @@ dependencies = [
  "tempfile",
  "tiny-skia",
  "tokio",
+ "uuid",
  "wry",
 ]
 

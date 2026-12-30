@@ -12,7 +12,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use dozer_panel_todo::{Message, WorkspaceState};
+use dozer_model::AgentKind;
+use dozer_panel_todo::{DetailMenu, Message, WorkspaceState};
 use dozer_services::{Services, TodoService};
 use iced::Element;
 
@@ -30,6 +31,19 @@ pub enum TodoEffect {
     ToggleListCollapse,
     /// 把任务引用粘进当前 agent 终端的输入框(不回车)。
     SendToAgent { todo_id: i64 },
+    /// 详情弹窗的状态菜单:产品建原生菜单并弹出(Dozer `todo_ui.rs` 同款)。
+    DetailStatusMenu,
+    /// 详情弹窗的分类菜单:同上。
+    DetailCategoryMenu,
+    /// 详情弹窗的「处理」:后端执行已由面板 spawn,产品只需要知道发生了。
+    ProcessNow,
+    /// 把详情弹窗里当前文件交给预览面板打开,带行号定位。
+    OpenInPreview { path: PathBuf, line: Option<usize> },
+    /// 在会话面板打开详情里列出的关联会话。
+    OpenSession {
+        conversation_id: String,
+        agent: AgentKind,
+    },
 }
 
 pub struct TodoPanel {
@@ -151,15 +165,68 @@ impl TodoPanel {
 
     /// 处理一条库消息,返回需要产品落地的效果。
     pub fn update(&mut self, msg: Message) -> Vec<TodoEffect> {
+        self.update_with_alive(msg, &|_, _| false)
+    }
+
+    /// 同 [`Self::update`],但额外接受"会话是否活着"的判断:详情弹窗改状态后
+    /// 要不要跳到组内下一条,取决于任务此刻的展示状态(有进行中会话算进行中)。
+    /// 纯逻辑路径(`update`)一律按"没活着"处理。
+    pub fn update_with_alive(
+        &mut self,
+        msg: Message,
+        session_alive: &dyn Fn(i64, &str) -> bool,
+    ) -> Vec<TodoEffect> {
         // 库的少数变体由内核拦截,产品给出明确去向。
         match &msg {
             Message::ToggleListCollapse => return vec![TodoEffect::ToggleListCollapse],
+            // 「处理」:不走库的乐观插回合分支(Dozer 内核同款拦截),直接 spawn
+            // 后端执行,结果经详情通道回来后由 `apply_detail` 落状态。
+            Message::DetailReplySubmit => {
+                return if self.process_detail() {
+                    vec![TodoEffect::ProcessNow]
+                } else {
+                    Vec::new()
+                };
+            }
+            // 发送给 Agent:先关弹窗(与 Dozer 内核一致),再让产品粘任务引用。
+            Message::DetailSendToAgent(id) => {
+                let id = *id;
+                self.update_with_alive(Message::DetailClose, session_alive);
+                return vec![TodoEffect::SendToAgent { todo_id: id }];
+            }
+            // 弹窗里的菜单入口由产品建原生菜单弹出。日历由宿主用原生日期控件
+            // 弹出,不到这里;真走到了就忽略(与 Dozer `todo_ui.rs` 同口径)。
+            Message::DetailMenuToggle(menu) => {
+                return match menu {
+                    DetailMenu::Status => vec![TodoEffect::DetailStatusMenu],
+                    DetailMenu::Category => vec![TodoEffect::DetailCategoryMenu],
+                    DetailMenu::Calendar => Vec::new(),
+                };
+            }
             Message::TextInputMenuOpen(_)
             | Message::CategoryContextMenuOpen(_)
             | Message::CategoryRowPress(_)
             | Message::Hover(_, _) => return Vec::new(),
             _ => {}
         }
+
+        // 详情弹窗改状态后跳到组内下一条(与「下一条」同序、不循环)。判断必须
+        // 在库 update 之前:库会乐观地把展示状态改掉。
+        let advance = match &msg {
+            Message::DetailSetStatus(target) => self
+                .current_state()
+                .and_then(|state| {
+                    let idx = state.detail_open_idx()?;
+                    let item = state.items().get(idx)?;
+                    let alive = item
+                        .dispatch_session_id
+                        .as_deref()
+                        .is_some_and(|sid| session_alive(item.project_id, sid));
+                    Some(state.detail_advances_after_status(*target, alive))
+                })
+                .unwrap_or(false),
+            _ => false,
+        };
 
         // 详情导航:先让库切任务,切成了再补拉数据(Dozer `todo_detail_navigate`)。
         let navigating = matches!(msg, Message::DetailNavigate(_));
@@ -208,6 +275,10 @@ impl TodoPanel {
         }
         // `Loaded` 可能带着"待开弹窗"的请求(`open_detail_by_id` 记下的)。
         self.open_pending(project_id);
+        if advance {
+            // `DetailNavigate` 不会再算 advance,递归只有一层。
+            return self.update_with_alive(Message::DetailNavigate(1), session_alive);
+        }
         Vec::new()
     }
 
@@ -271,16 +342,26 @@ impl TodoPanel {
                 self.refresh_detail_links();
                 Vec::new()
             }
-            // 只由详情弹窗里的网页发出;打开文件/提交/会话等动作在后续任务接线。
-            Some(
-                Routed::OpenFile { .. }
-                | Routed::OpenCommit { .. }
-                | Routed::OpenSession { .. }
-                | Routed::CheckPaths { .. }
-                | Routed::CloseFile
-                | Routed::OpenInPreview,
-            )
-            | None => Vec::new(),
+            // 以下都只由详情弹窗里的网页发出(Dozer `todo_execution.rs` 同款)。
+            Some(Routed::OpenFile { path, line }) => {
+                self.open_detail_file(path, line);
+                Vec::new()
+            }
+            Some(Routed::CheckPaths { paths }) => {
+                self.check_detail_paths(paths);
+                Vec::new()
+            }
+            Some(Routed::CloseFile) => {
+                self.update(Message::DetailCloseFile);
+                Vec::new()
+            }
+            Some(Routed::OpenInPreview) => self.open_detail_in_preview(),
+            Some(Routed::OpenSession {
+                conversation_id,
+                agent,
+            }) => self.open_detail_session(conversation_id, agent),
+            // Digger 没有 Git Log 面板:提交引用不可打开(链接已 restrict 掉)。
+            Some(Routed::OpenCommit { .. }) | None => Vec::new(),
         }
     }
 
@@ -445,8 +526,8 @@ pub(crate) mod tests {
     use super::*;
     use crate::adapters::todo_detail::{DetailBackend, DetailData, TodoDetailResult};
     use dozer_model::{
-        AgentKind, CategoryInfo, RuntimeCapabilities, TaskExecutionInfo, TodoInfo,
-        TodoStoredStatus, TurnRecord,
+        AgentKind, CategoryInfo, RuntimeCapabilities, TaskExecutionInfo, TaskExecutionStatus,
+        TodoInfo, TodoStoredStatus, TurnRecord,
     };
     use dozer_services::{BoxFuture, ServiceError, ServiceErrorKind};
     use std::sync::Mutex;
@@ -687,11 +768,12 @@ pub(crate) mod tests {
         }
     }
 
-    /// 详情弹窗的执行后端替身。capabilities 全默认(task_execution_state
-    /// 为 false),执行分支整体跳过,不用构造 `TaskExecutionInfo`。
+    /// 详情弹窗的执行后端替身。默认 capabilities 全 false(执行分支整体
+    /// 跳过);`with_execution_state` 模拟支持任务执行状态 API 的守护进程。
     struct FakeBackend {
         turns: Vec<TurnRecord>,
         calls: Mutex<Vec<String>>,
+        execution_state: bool,
     }
 
     impl FakeBackend {
@@ -699,6 +781,15 @@ pub(crate) mod tests {
             Arc::new(Self {
                 turns,
                 calls: Mutex::new(Vec::new()),
+                execution_state: false,
+            })
+        }
+
+        fn with_execution_state(turns: Vec<TurnRecord>) -> Arc<Self> {
+            Arc::new(Self {
+                turns,
+                calls: Mutex::new(Vec::new()),
+                execution_state: true,
             })
         }
 
@@ -717,8 +808,12 @@ pub(crate) mod tests {
 
     impl DetailBackend for FakeBackend {
         fn runtime_capabilities(&self) -> BoxFuture<'static, Result<RuntimeCapabilities, String>> {
+            let caps = RuntimeCapabilities {
+                task_execution_state: self.execution_state,
+                ..Default::default()
+            };
             self.record("capabilities");
-            Box::pin(async { Ok(RuntimeCapabilities::default()) })
+            Box::pin(async move { Ok(caps) })
         }
 
         fn get_execution(
@@ -738,20 +833,37 @@ pub(crate) mod tests {
         fn start_execution(
             &self,
             todo_id: i64,
-            _human_reply: Option<String>,
-            _idempotency_key: Option<String>,
+            human_reply: Option<String>,
+            idempotency_key: Option<String>,
         ) -> BoxFuture<'static, Result<TaskExecutionInfo, String>> {
-            self.record(format!("start_execution:{todo_id}"));
-            Box::pin(async { Err("unused".into()) })
+            self.record(format!(
+                "start_execution:{todo_id}:{human_reply:?}:{idempotency_key:?}"
+            ));
+            Box::pin(async move {
+                Ok(TaskExecutionInfo {
+                    attempt_id: "attempt".into(),
+                    todo_id,
+                    input_generation: 0,
+                    idempotency_key,
+                    // Succeeded 让轮询循环立刻退出,测试不用等 500ms 间隔。
+                    status: TaskExecutionStatus::Succeeded,
+                    error_kind: None,
+                    error_message: None,
+                    started_ms: None,
+                    finished_ms: None,
+                    conversation_id: None,
+                    created_ms: 0,
+                })
+            })
         }
 
         fn process_now(
             &self,
             todo_id: i64,
-            _human_reply: Option<String>,
+            human_reply: Option<String>,
         ) -> BoxFuture<'static, Result<(), String>> {
-            self.record(format!("process_now:{todo_id}"));
-            Box::pin(async { Err("unused".into()) })
+            self.record(format!("process_now:{todo_id}:{human_reply:?}"));
+            Box::pin(async { Ok(()) })
         }
     }
 
@@ -975,7 +1087,12 @@ pub(crate) mod tests {
         }
         fn disposition(m: &Message) -> D {
             match m {
-                Message::ToggleListCollapse => D::Effect,
+                // 拦截后产生宿主效果:面板收起、「处理」后台执行、发给
+                // Agent、状态 / 分类原生菜单。
+                Message::ToggleListCollapse
+                | Message::DetailReplySubmit
+                | Message::DetailSendToAgent(..)
+                | Message::DetailMenuToggle(..) => D::Effect,
                 Message::TextInputMenuOpen(_)
                 | Message::CategoryContextMenuOpen(_)
                 | Message::CategoryRowPress(_)
@@ -1011,7 +1128,6 @@ pub(crate) mod tests {
                 | Message::ContentRetry
                 | Message::DetailClose
                 | Message::DetailReplyInput(_)
-                | Message::DetailReplySubmit
                 | Message::DetailNavigate(..)
                 | Message::DetailCloseFile
                 | Message::DetailFileLoaded(..)
@@ -1021,8 +1137,6 @@ pub(crate) mod tests {
                 | Message::DetailDeleteRequest
                 | Message::DetailDeleteCancel
                 | Message::DetailDeleteConfirm
-                | Message::DetailSendToAgent(..)
-                | Message::DetailMenuToggle(..)
                 | Message::DetailSetStatus(..)
                 | Message::DetailSetCategory(..)
                 | Message::DetailSetDate(..)
@@ -1310,5 +1424,168 @@ pub(crate) mod tests {
         assert!(state.detail_popup_open());
         assert_eq!(state.detail_open_id(), Some(1));
         assert!(fake.mutations.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn setting_a_status_advances_to_the_next_task_in_the_group() {
+        use dozer_panel_todo::TodoState;
+        let (mut p, rt) = detail_panel(vec![todo_item(1, 7, "一"), todo_item(2, 7, "二")]);
+        // 条件用库的判定:目标状态与当前显示态不同、无草稿、组内有下一条。
+        assert!(
+            p.state(7)
+                .unwrap()
+                .detail_advances_after_status(TodoState::InProgress, false)
+        );
+        assert!(
+            p.update(Message::DetailSetStatus(TodoState::InProgress))
+                .is_empty()
+        );
+        drain(&mut p, &rt);
+        assert_eq!(
+            p.state(7).unwrap().detail_open_id(),
+            Some(2),
+            "设完状态跳到组内下一条"
+        );
+        // 组内最后一条没有下一条:设完不动。
+        assert!(
+            p.update(Message::DetailSetStatus(TodoState::Done))
+                .is_empty()
+        );
+        drain(&mut p, &rt);
+        assert_eq!(p.state(7).unwrap().detail_open_id(), Some(2));
+    }
+
+    #[test]
+    fn processing_uses_the_execution_api_when_the_daemon_supports_it_and_falls_back_otherwise() {
+        let mut item = todo_item(1, 7, "跑过 agent 的任务");
+        item.assigned_agent = Some(AgentKind::Claude);
+
+        // 守护进程支持执行状态:start_execution + 每次点击一个幂等键,轮到终态为止。
+        let fake = Arc::new(FakeTodo::new());
+        fake.seed(7, vec![item.clone()]);
+        let backend = FakeBackend::with_execution_state(Vec::new());
+        let (mut p, rt) = panel_with_backend(fake, backend.clone());
+        p.set_project(Some(7));
+        p.activate(None);
+        drain(&mut p, &rt);
+        p.open_detail(0, vec![1], &detail_dir("process-exec"));
+        drain_detail(&mut p, &rt);
+
+        p.update(Message::DetailReplyInput("继续".into()));
+        assert_eq!(
+            p.update(Message::DetailReplySubmit),
+            vec![TodoEffect::ProcessNow]
+        );
+        {
+            let state = p.state(7).unwrap();
+            assert!(state.detail_processing, "点击后置处理中");
+            assert!(state.detail_reply_draft().is_empty(), "草稿被清空");
+            assert!(state.detail_execution_error.is_none());
+        }
+        drain_detail(&mut p, &rt);
+        assert!(
+            backend.called("start_execution:1:Some(\"继续\"):Some("),
+            "带幂等键:一次点击一个键,超时不重放"
+        );
+        assert!(
+            !backend.called("process_now"),
+            "守护进程支持执行 API 时不走旧路径"
+        );
+        assert!(
+            !p.state(7).unwrap().detail_processing,
+            "执行到终态后清掉处理中"
+        );
+
+        // 守护进程不支持:退回 process_now;处理中由回来的权威回合列表清掉。
+        let fake = Arc::new(FakeTodo::new());
+        fake.seed(7, vec![item]);
+        let backend = FakeBackend::new(Vec::new());
+        let (mut p, rt) = panel_with_backend(fake, backend.clone());
+        p.set_project(Some(7));
+        p.activate(None);
+        drain(&mut p, &rt);
+        p.open_detail(0, vec![1], &detail_dir("process-fallback"));
+        drain_detail(&mut p, &rt);
+
+        p.update(Message::DetailReplyInput("继续".into()));
+        assert_eq!(
+            p.update(Message::DetailReplySubmit),
+            vec![TodoEffect::ProcessNow]
+        );
+        assert!(p.state(7).unwrap().detail_processing);
+        drain_detail(&mut p, &rt);
+        assert!(backend.called("process_now:1:Some(\"继续\")"));
+        assert!(!backend.called("start_execution"));
+        assert!(
+            !p.state(7).unwrap().detail_processing,
+            "权威回合列表回来后清掉处理中"
+        );
+    }
+
+    #[test]
+    fn open_in_preview_keeps_the_line() {
+        use dozer_panel_todo::TodoWebviewEvent as Ev;
+        let (mut p, _rt) = detail_panel(vec![todo_item(1, 7, "任务")]);
+        show_detail_file(
+            &mut p,
+            7,
+            dozer_panel_todo::DetailFileView {
+                abs_path: "/repo/a.rs".into(),
+                rel_path: "a.rs".into(),
+                line: Some(42),
+                text: Some("fn main() {}".into()),
+                notice: None,
+                kind: "code",
+            },
+        );
+        assert_eq!(
+            p.handle_webview_event(Ev::OpenInPreview),
+            vec![TodoEffect::OpenInPreview {
+                path: PathBuf::from("/repo/a.rs"),
+                line: Some(42),
+            }],
+            "跳到预览面板带行号定位"
+        );
+        assert!(!p.detail_open(), "跳转前关弹窗");
+    }
+
+    #[test]
+    fn opening_a_listed_session_switches_to_conversations() {
+        use dozer_panel_todo::TodoWebviewEvent as Ev;
+        use dozer_panel_todo::links::{DetailLinks, LinkedSession};
+        let (mut p, _rt) = detail_panel(vec![todo_item(1, 7, "任务")]);
+        p.update(Message::DetailLinksLoaded(
+            7,
+            1,
+            DetailLinks {
+                sessions: vec![LinkedSession {
+                    agent: "claude".into(),
+                    started_ms: 0,
+                    ended_ms: None,
+                    conversation_id: Some("cid".into()),
+                }],
+                ..Default::default()
+            },
+        ));
+        // 没列出的 id:忽略,弹窗保持打开。
+        assert!(
+            p.handle_webview_event(Ev::OpenSession {
+                conversation_id: "nope".into(),
+                agent: "claude".into(),
+            })
+            .is_empty()
+        );
+        assert!(p.detail_open());
+        assert_eq!(
+            p.handle_webview_event(Ev::OpenSession {
+                conversation_id: "cid".into(),
+                agent: "claude".into(),
+            }),
+            vec![TodoEffect::OpenSession {
+                conversation_id: "cid".into(),
+                agent: AgentKind::Claude,
+            }]
+        );
+        assert!(!p.detail_open(), "跳转前关弹窗");
     }
 }

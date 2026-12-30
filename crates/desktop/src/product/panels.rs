@@ -470,9 +470,14 @@ impl ProductShell {
     }
 
     pub(super) fn on_todo(&mut self, message: dozer_panel_todo::Message) -> Task<Msg> {
-        let tasks: Vec<_> = self
-            .todo
-            .update(message)
+        // 详情弹窗改状态后要不要跳到组内下一条,取决于派发会话是否活着:
+        // 闭包借 `agent`,与 `todo` 的 &mut 借用拆开(字段不相交)。
+        let effects = {
+            let agent = &self.agent;
+            self.todo
+                .update_with_alive(message, &|pid, sid| agent.session_alive(pid, sid))
+        };
+        let tasks: Vec<_> = effects
             .into_iter()
             .map(|effect| self.on_todo_effect(effect))
             .collect();
@@ -495,17 +500,44 @@ impl ProductShell {
     }
 
     fn on_todo_effect(&mut self, effect: crate::adapters::todo::TodoEffect) -> Task<Msg> {
+        use crate::adapters::todo::TodoEffect;
         match effect {
-            crate::adapters::todo::TodoEffect::ToggleListCollapse => {
-                self.on_shell(ShellMsg::TogglePane(shell::todo_id()))
+            TodoEffect::ToggleListCollapse => self.on_shell(ShellMsg::TogglePane(shell::todo_id())),
+            TodoEffect::SendToAgent { todo_id } => self.send_todo_to_agent(todo_id),
+            TodoEffect::DetailStatusMenu => self.todo_detail_status_menu(),
+            TodoEffect::DetailCategoryMenu => self.todo_detail_category_menu(),
+            // 「处理」:后端执行已由面板适配器 spawn(带幂等键),产品侧无事可做。
+            TodoEffect::ProcessNow => Task::none(),
+            TodoEffect::OpenInPreview { path, line } => {
+                // Dozer 同款:Files 面板没在展示就先切过去,再带行号打开。
+                let show = if self.panel_visible(&shell::files_id()) {
+                    Task::none()
+                } else {
+                    self.on_shell(ShellMsg::ShowPanel(shell::files_id()))
+                };
+                Task::batch([show, self.preview_open(ViewerPanel::Files, &path, line)])
             }
-            crate::adapters::todo::TodoEffect::SendToAgent { todo_id } => {
-                self.send_todo_to_agent(todo_id)
+            TodoEffect::OpenSession {
+                conversation_id,
+                agent,
+            } => {
+                let Some(pid) = self.todo.current_project() else {
+                    return Task::none();
+                };
+                // 先切到会话面板再投 `SessionOpen`:恢复流程会选中/恢复会话页签,
+                // 并切到 Agent 面板(与 Dozer `todo_detail_open_session` 同序)。
+                let show = self.on_shell(ShellMsg::ShowPanel(shell::conversations_id()));
+                let open = self.on_conversations(
+                    pid,
+                    dozer_panel_conversations::Message::SessionOpen(conversation_id, agent),
+                );
+                Task::batch([show, open])
             }
         }
     }
 
-    /// 只把任务引用粘进当前项目的活动 agent 终端,由用户确认后提交。
+    /// 只把任务引用粘进当前项目的活动 agent 终端,由用户确认后提交;
+    /// 终端还没就绪(未启动 / 全是空壳页签)就先记下,就绪后补粘。
     fn send_todo_to_agent(&mut self, todo_id: i64) -> Task<Msg> {
         // 库自带的引用文案指向 Dozer 的 MCP,这里用 Digger 自己的。
         let text = if crate::settings::language::code().starts_with("zh") {
@@ -513,14 +545,186 @@ impl ProductShell {
         } else {
             format!("Use todo task #{todo_id} as context (fetch it via the digger MCP).")
         };
-        let pid = self.projects.current_project().map(|p| p.id);
-        match pid {
-            Some(pid) if self.panel_visible(&shell::agent_id()) => self.on_agent_paste(pid, text),
+        let project = self.projects.current_project().cloned();
+        match project {
+            Some(project) if self.panel_visible(&shell::agent_id()) => {
+                self.agent.paste_when_ready(&project, text)
+            }
             _ => {
                 eprintln!("digger: 没有可见的 Agent 终端,任务 #{todo_id} 未发送"); // cli-output
                 Task::none()
             }
         }
+    }
+
+    /// 弹窗菜单的锚点:模态窗口里最近一次光标位置(窗口 id 必须匹配当前弹窗);
+    /// 没有就退回窗口原点。坐标是窗口视图局部系(byteui `show_for_window` 的口径)。
+    #[cfg(target_os = "macos")]
+    fn todo_menu_at(&self) -> (f32, f32) {
+        let Some(id) = self.modal.slot.id() else {
+            return (0.0, 0.0);
+        };
+        match self.modal_cursor {
+            Some((cursor_id, point)) if cursor_id == id => (point.x, point.y),
+            _ => (0.0, 0.0),
+        }
+    }
+
+    /// 任务详情弹窗的状态下拉:macOS 原生菜单(当前项带 ✓,颜色区分),
+    /// 照 Dozer `app/update/todo_ui.rs::todo_detail_status_menu`。
+    #[cfg(target_os = "macos")]
+    fn todo_detail_status_menu(&self) -> Task<Msg> {
+        use byteui::native_menu::Item;
+        let locale = crate::settings::language::code();
+        let colors = color::current();
+        let items: Vec<Item<Msg>> = {
+            let Some(state) = self.todo.current_state() else {
+                return Task::none();
+            };
+            let Some(idx) = state.detail_open_idx() else {
+                return Task::none();
+            };
+            let Some(item) = state.items().get(idx) else {
+                return Task::none();
+            };
+            let alive = item
+                .dispatch_session_id
+                .as_deref()
+                .is_some_and(|sid| self.agent.session_alive(item.project_id, sid));
+            // 状态选择里不提供「受阻」;受阻任务按下拉里的「进行中」算。
+            let current = dozer_panel_todo::status_choice_state(
+                dozer_panel_todo::todo_display_state(item, alive),
+            );
+            let mut items: Vec<Item<Msg>> = [
+                (
+                    dozer_panel_todo::TodoState::Pending,
+                    "status.pending",
+                    "To do",
+                ),
+                (
+                    dozer_panel_todo::TodoState::Suspended,
+                    "status.suspended",
+                    "Suggested",
+                ),
+                (
+                    dozer_panel_todo::TodoState::InProgress,
+                    "status.in_progress",
+                    "In progress",
+                ),
+                (
+                    dozer_panel_todo::TodoState::Review,
+                    "status.review",
+                    "In review",
+                ),
+                (dozer_panel_todo::TodoState::Done, "status.done", "Done"),
+            ]
+            .into_iter()
+            .map(|(state, key, fallback)| {
+                let selected = state == current;
+                let label = dozer_panel_todo::i18n::t(key, fallback, locale);
+                Item::Entry {
+                    icon: None,
+                    icon_color: None,
+                    label: if selected {
+                        format!("✓ {label}")
+                    } else {
+                        label
+                    },
+                    color: if selected { colors.gold } else { colors.body },
+                    enabled: true,
+                    msg: Msg::Todo(dozer_panel_todo::Message::DetailSetStatus(state)),
+                }
+            })
+            .collect();
+            items.push(Item::Separator);
+            items.push(Item::Entry {
+                icon: Some(IconKind::Send),
+                icon_color: Some(colors.cream),
+                label: dozer_panel_todo::i18n::t("card.send_to_agent", "Send to Agent", locale),
+                color: colors.body,
+                enabled: true,
+                msg: Msg::Todo(dozer_panel_todo::Message::DetailSendToAgent(item.id)),
+            });
+            let executing = state.detail_is_executing();
+            items.push(Item::Entry {
+                icon: Some(IconKind::Trash),
+                icon_color: Some(colors.red),
+                label: if executing {
+                    dozer_panel_todo::i18n::t(
+                        "detail_delete.running",
+                        "The task is running and cannot be deleted",
+                        locale,
+                    )
+                } else {
+                    dozer_panel_todo::i18n::t("detail_delete.button", "Delete task", locale)
+                },
+                color: colors.red,
+                enabled: !executing,
+                msg: Msg::Todo(dozer_panel_todo::Message::DetailDeleteRequest),
+            });
+            items
+        };
+        let at = self.todo_menu_at();
+        crate::adapters::native_menu::show_task(self.modal.slot.id(), items, at, false)
+    }
+
+    /// 任务详情弹窗的分类下拉:macOS 原生菜单(树形缩进,当前项带 ✓),
+    /// 照 Dozer `app/update/todo_ui.rs::todo_detail_category_menu`。
+    #[cfg(target_os = "macos")]
+    fn todo_detail_category_menu(&self) -> Task<Msg> {
+        use byteui::native_menu::Item;
+        let locale = crate::settings::language::code();
+        let colors = color::current();
+        let items: Vec<Item<Msg>> = {
+            let Some(state) = self.todo.current_state() else {
+                return Task::none();
+            };
+            let Some(idx) = state.detail_open_idx() else {
+                return Task::none();
+            };
+            let Some(item) = state.items().get(idx) else {
+                return Task::none();
+            };
+            let current = item.category_id;
+            let entry = |label: String, selected: bool, category_id: Option<i64>| Item::Entry {
+                icon: None,
+                icon_color: None,
+                label: if selected {
+                    format!("✓ {label}")
+                } else {
+                    label
+                },
+                color: if selected { colors.gold } else { colors.body },
+                enabled: true,
+                msg: Msg::Todo(dozer_panel_todo::Message::DetailSetCategory(category_id)),
+            };
+            let mut items = vec![entry(
+                dozer_panel_todo::i18n::t("category.uncategorized", "Uncategorized", locale),
+                current.is_none(),
+                None,
+            )];
+            for (depth, category) in dozer_panel_todo::view::category_rows(state.categories()) {
+                items.push(entry(
+                    format!("{}{}", "    ".repeat(depth), category.name),
+                    current == Some(category.id),
+                    Some(category.id),
+                ));
+            }
+            items
+        };
+        let at = self.todo_menu_at();
+        crate::adapters::native_menu::show_task(self.modal.slot.id(), items, at, false)
+    }
+
+    /// 非 macOS:没有原生菜单,弹窗菜单入口忽略(与其余面板的原生菜单同口径)。
+    #[cfg(not(target_os = "macos"))]
+    fn todo_detail_status_menu(&self) -> Task<Msg> {
+        Task::none()
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn todo_detail_category_menu(&self) -> Task<Msg> {
+        Task::none()
     }
 
     pub(super) fn on_native_todo(

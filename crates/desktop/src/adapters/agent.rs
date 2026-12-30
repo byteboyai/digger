@@ -189,6 +189,8 @@ pub struct AgentPanel {
     starting: HashSet<i64>,
     /// 面板启动前收到的「恢复历史会话」,按项目各留最后一条。
     pending_resume: HashMap<i64, (String, AgentKind)>,
+    /// 面板就绪前收到的「发送给 Agent」,按项目各留最后一条。
+    pending_paste: HashMap<i64, String>,
     svc: Arc<dyn SessionService>,
     hooks: Arc<dyn HookInstaller>,
     caps: AgentCapabilities,
@@ -239,6 +241,7 @@ impl AgentPanel {
             states: HashMap::new(),
             starting: HashSet::new(),
             pending_resume: HashMap::new(),
+            pending_paste: HashMap::new(),
             svc: crate::daemon::Daemon::new().sessions(),
             hooks: {
                 let hooks = crate::adapters::agent_hooks::DiggerHooks::new();
@@ -420,7 +423,7 @@ impl AgentPanel {
                 grid,
             );
         }
-        Task::none()
+        self.consume_pending_paste(pid, project)
     }
 
     /// 处理一条库消息。没有该项目状态的迟到消息直接忽略。
@@ -500,7 +503,7 @@ impl AgentPanel {
             self.overflow = None;
         }
         self.validate_hover(pid);
-        Task::none()
+        self.consume_pending_paste(pid, project)
     }
 
     /// 测试:塞入一条跨面板事件。
@@ -763,6 +766,43 @@ impl AgentPanel {
         self.update(pid, Message::Paste(text), project, grid)
     }
 
+    /// 「发送给 Agent」:已有活会话就直接粘进终端;面板还没就绪(未启动 / 全是
+    /// 空壳页签)则按项目记下最后一条,等会话就绪后补粘。
+    pub fn paste_when_ready(
+        &mut self,
+        project: &ProjectInfo,
+        text: String,
+    ) -> Task<crate::product::Msg> {
+        if self.panel_ready(project.id) {
+            return self.paste(project.id, text, Some(project));
+        }
+        self.pending_paste.insert(project.id, text);
+        Task::none()
+    }
+
+    /// 该项目当前有没有已连上的会话页签。
+    fn panel_ready(&self, pid: i64) -> bool {
+        self.states
+            .get(&pid)
+            .is_some_and(|state| state.tabs.iter().any(|tab| tab.alive))
+    }
+
+    /// 会话就绪后补粘记下的文本;还没就绪就原样放回,等下一次。
+    fn consume_pending_paste(
+        &mut self,
+        pid: i64,
+        project: &ProjectInfo,
+    ) -> Task<crate::product::Msg> {
+        let Some(text) = self.pending_paste.remove(&pid) else {
+            return Task::none();
+        };
+        if !self.panel_ready(pid) {
+            self.pending_paste.insert(pid, text);
+            return Task::none();
+        }
+        self.paste(pid, text, Some(project))
+    }
+
     /// 拖入文件:面板可见时把 shell 转义后的路径写进活动会话。
     pub fn on_drop(
         &mut self,
@@ -869,6 +909,7 @@ impl AgentPanel {
         self.close_overlay();
         self.starting.remove(&pid);
         self.pending_resume.remove(&pid);
+        self.pending_paste.remove(&pid);
         self.start_grid.remove(&pid);
         self.last_grid.remove(&pid);
         if self.picker.is_some_and(|p| p.pid == pid) {
@@ -1453,6 +1494,28 @@ pub(crate) mod tests {
         let state = fake.get();
         assert_eq!(state.creates.len(), 1, "no extra default shell");
         assert_eq!(state.writes[0].1, resume_line());
+    }
+
+    #[tokio::test]
+    async fn sending_to_an_agent_that_has_not_started_pastes_once_it_is_ready() {
+        let fake = FakeSessions::default();
+        fake.push_session(session("s1", 7, true));
+        let project = project(7, "/tmp/p7");
+        let mut panel = make_panel(&fake);
+        // 面板还没启动:先记下,不写终端。
+        let _ = panel.paste_when_ready(&project, "hello".into());
+        assert!(fake.get().writes.is_empty(), "没就绪时不粘贴");
+        let (pid, sessions) = restored_of(drain(panel.ensure_started(&project, (80, 24))).await)
+            .expect("restore result");
+        let _ = panel.on_restored(pid, Some(&project), sessions, (80, 24));
+        settle().await;
+        flush(&mut panel, pid, &project);
+        settle().await;
+        assert_eq!(
+            fake.get().writes[0].1,
+            b"hello".to_vec(),
+            "就绪后补粘记下的文本"
+        );
     }
 
     #[tokio::test]

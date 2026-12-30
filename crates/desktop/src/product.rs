@@ -254,6 +254,9 @@ pub enum Msg {
     ModalBound(window::Id, Result<(), String>),
     ModalFirstFrame(window::Id),
     ModalPresented(window::Id, Result<bool, String>),
+    /// 模态窗口里的光标位置:弹窗的菜单(状态 / 分类)用它做锚点。
+    /// 主窗口的 `last_cursor` 收不到次窗口事件,单独存一份(带窗口 id,过期窗口的位置会被丢弃)。
+    ModalCursor(window::Id, iced::Point),
     Exit,
 }
 
@@ -362,6 +365,8 @@ pub struct ProductShell {
     /// 最近一次光标位置(`ShellMsg::CursorMoved`):鼠标事件本身不带坐标,
     /// 终端焦点判断用它。
     last_cursor: iced::Point,
+    /// 模态窗口里最近一次光标位置(窗口 id + 坐标),菜单锚点用;见 `Msg::ModalCursor`。
+    modal_cursor: Option<(window::Id, iced::Point)>,
     /// Agent 终端页签栏(byteui `TabBar`)正在拖(库经 `AgentHostEvent::TabDragging` 报来)。
     /// 预览与浏览器的拖拽标志在各自适配器里,合起来见 [`ProductShell::tab_bar_dragging`]。
     agent_tab_dragging: bool,
@@ -546,6 +551,7 @@ impl ProductShell {
             left_down: false,
             modifiers: iced::keyboard::Modifiers::default(),
             last_cursor: iced::Point::new(0.0, 0.0),
+            modal_cursor: None,
             agent_tab_dragging: false,
             tab_drag_epoch: 0,
             preview_hover: crate::adapters::hover::HoverTracker::new(),
@@ -1191,6 +1197,10 @@ impl Product<Msg> for ProductShell {
             Msg::ModalBound(id, result) => self.on_modal_bound(id, result),
             Msg::ModalFirstFrame(id) => self.on_modal_first_frame(id),
             Msg::ModalPresented(id, result) => self.on_modal_presented(id, result),
+            Msg::ModalCursor(id, position) => {
+                self.modal_cursor = Some((id, position));
+                Task::none()
+            }
             Msg::Settings(msg) => self.update_settings(msg),
             Msg::Exit => self.begin_exit(),
         }

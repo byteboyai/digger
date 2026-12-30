@@ -12,15 +12,17 @@
 //!
 //! 读失败没有 Toast(spec Q4):回合/链接读失败落 stderr,弹窗显示空态。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use dozer_model::{RuntimeCapabilities, TaskExecutionInfo, TaskExecutionStatus, TurnRecord};
-use dozer_panel_todo::{Message, detail_links};
+use dozer_model::{
+    AgentKind, RuntimeCapabilities, TaskExecutionInfo, TaskExecutionStatus, TurnRecord,
+};
+use dozer_panel_todo::{Message, detail_file, detail_links};
 use dozer_services::BoxFuture;
 
-use super::todo::TodoPanel;
+use super::todo::{TodoEffect, TodoPanel};
 
 /// 执行状态轮询间隔,与 Dozer `todo_detail_fetch` 同值。
 const EXECUTION_POLL_INTERVAL: Duration = Duration::from_millis(500);
@@ -383,5 +385,185 @@ impl TodoPanel {
         if let Some(state) = self.states.get_mut(&project_id) {
             state.set_detail_watch(watch.abort_handle());
         }
+    }
+
+    /// 详情弹窗的「处理」:记下草稿、置处理中,spawn 后端执行,结束后用
+    /// 服务端的权威回合列表刷新(Dozer `todo_detail_process` 移植)。
+    /// 返回是否真的发起了(弹窗没开 / 没有运行时 = false)。
+    pub(crate) fn process_detail(&mut self) -> bool {
+        let (Some(project_id), Some(handle)) = (self.current, self.handle.clone()) else {
+            return false;
+        };
+        let Some((id, mut nonce, reply_text)) = self.states.get(&project_id).and_then(|state| {
+            let idx = state.detail_open_idx()?;
+            let item = state.items().get(idx)?;
+            let draft = state.detail_reply_draft().trim();
+            Some((
+                item.id,
+                state.detail_nonce,
+                (!draft.is_empty()).then(|| draft.to_string()),
+            ))
+        }) else {
+            return false;
+        };
+        nonce = nonce.wrapping_add(1);
+        let Some(state) = self.states.get_mut(&project_id) else {
+            return false;
+        };
+        state.detail_nonce = nonce;
+        state.detail_processing = true;
+        state.detail_execution_error = None;
+        state.detail_reply_draft.clear();
+        let backend = Arc::clone(&self.detail);
+        let tx = self.detail_tx.clone();
+        let watch = handle.spawn(async move {
+            let send = |kind: DetailData| {
+                let _ = tx.send(TodoDetailResult {
+                    project_id,
+                    todo_id: id,
+                    nonce,
+                    kind,
+                });
+            };
+            let outcome: Result<(), String> = async {
+                if backend.runtime_capabilities().await?.task_execution_state {
+                    // 一次用户点击一个幂等键:传输层超时永远不重放。
+                    let key = uuid::Uuid::now_v7().to_string();
+                    let mut execution = backend.start_execution(id, reply_text, Some(key)).await?;
+                    loop {
+                        let running = matches!(
+                            execution.status,
+                            TaskExecutionStatus::Running | TaskExecutionStatus::Queued
+                        );
+                        send(DetailData::Execution(Ok(Some(execution))));
+                        if !running {
+                            break;
+                        }
+                        tokio::time::sleep(EXECUTION_POLL_INTERVAL).await;
+                        let Some(next) = backend.get_execution(id).await? else {
+                            return Err("Execution state unavailable".into());
+                        };
+                        execution = next;
+                    }
+                } else {
+                    backend.process_now(id, reply_text).await?;
+                }
+                Ok(())
+            }
+            .await;
+            // 不论成败都用服务端权威回合列表刷新;它同时清掉「处理中」。
+            match backend.get_turns(id).await {
+                Ok(turns) => send(DetailData::Turns(turns)),
+                Err(error) => eprintln!("digger: 任务详情读取失败: {error}"), // cli-output
+            }
+            if let Err(error) = outcome {
+                send(DetailData::Execution(Err(error)));
+            }
+        });
+        if let Some(state) = self.states.get_mut(&project_id) {
+            state.set_detail_watch(watch.abort_handle());
+        }
+        true
+    }
+
+    /// 详情弹窗里点本地路径:后台做目录范围校验与有界读取,结果经库消息
+    /// 写回 `detail_file`(Dozer `todo_detail_open_file` 移植)。
+    pub(crate) fn open_detail_file(&mut self, raw: String, line: Option<usize>) {
+        let (Some(project_id), Some(handle), Some(repo)) =
+            (self.current, self.handle.clone(), self.project_dir.clone())
+        else {
+            return;
+        };
+        let Some(state) = self.states.get_mut(&project_id) else {
+            return;
+        };
+        let seq = state.begin_detail_file();
+        let locale = crate::settings::language::code();
+        let text = |key: &str, fallback: &str| dozer_panel_todo::i18n::t(key, fallback, locale);
+        let notices = detail_file::Notices {
+            not_found: text("detail.file.not_found", "File not found in this project"),
+            too_large: text(
+                "detail.file.too_large",
+                "File is too large to preview inline",
+            ),
+            binary: text(
+                "detail.file.binary",
+                "Binary or non-text file; open it in the preview panel",
+            ),
+            unreadable: text("detail.file.unreadable", "File could not be read"),
+            unsupported_type: text(
+                "detail.file.unsupported_type",
+                "This file type is not shown inline; open it in the preview panel",
+            ),
+        };
+        let tx = self.tx.clone();
+        let capabilities = dozer_panel_preview::default_client_capabilities();
+        handle.spawn_blocking(move || {
+            let view = detail_file::load(&repo, &raw, line, notices, &capabilities);
+            let _ = tx.send(Message::DetailFileLoaded(project_id, seq, view));
+        });
+    }
+
+    /// 核对正文里引用的路径哪些真的存在(只有存在的才画成可点)
+    /// (Dozer `todo_detail_check_paths` 移植)。
+    pub(crate) fn check_detail_paths(&mut self, paths: Vec<String>) {
+        let (Some(project_id), Some(handle), Some(repo)) =
+            (self.current, self.handle.clone(), self.project_dir.clone())
+        else {
+            return;
+        };
+        let Some(todo_id) = self
+            .states
+            .get(&project_id)
+            .and_then(|state| state.detail_open_id())
+        else {
+            return;
+        };
+        let tx = self.tx.clone();
+        handle.spawn_blocking(move || {
+            let found = detail_file::existing_paths(&repo, paths);
+            let _ = tx.send(Message::DetailPathsChecked(project_id, todo_id, found));
+        });
+    }
+
+    /// 「在预览面板打开」:关掉弹窗,把当前文件的绝对路径与行号交给产品
+    /// 定位(Dozer `todo_detail_open_in_preview` 移植)。没有已载入的文件
+    /// 时什么也不做。
+    pub(crate) fn open_detail_in_preview(&mut self) -> Vec<TodoEffect> {
+        let Some((path, line)) = self
+            .current_state()
+            .and_then(|state| state.detail_file.clone())
+            .filter(|file| !file.abs_path.is_empty())
+            .map(|file| (PathBuf::from(&file.abs_path), file.line))
+        else {
+            return Vec::new();
+        };
+        self.update(Message::DetailClose);
+        vec![TodoEffect::OpenInPreview { path, line }]
+    }
+
+    /// 打开弹窗里列出的关联会话;不在列表里的 id 忽略(来自过期页面)
+    /// (Dozer `todo_detail_open_session` 移植)。
+    pub(crate) fn open_detail_session(
+        &mut self,
+        conversation_id: String,
+        agent: AgentKind,
+    ) -> Vec<TodoEffect> {
+        let listed = self.current_state().is_some_and(|state| {
+            state.detail_links.as_ref().is_some_and(|links| {
+                links
+                    .sessions
+                    .iter()
+                    .any(|s| s.conversation_id.as_deref() == Some(conversation_id.as_str()))
+            })
+        });
+        if !listed {
+            return Vec::new();
+        }
+        self.update(Message::DetailClose);
+        vec![TodoEffect::OpenSession {
+            conversation_id,
+            agent,
+        }]
     }
 }

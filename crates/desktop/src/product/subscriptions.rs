@@ -14,6 +14,11 @@ pub fn subscription(shell: &ProductShell) -> Subscription<Msg> {
             return Some(Msg::WindowClosed(id));
         }
         if crate::is_secondary_window(id) {
+            // 次窗口只上报光标位置:任务详情弹窗里的菜单(状态 / 分类)用它做锚点。
+            // 其它次窗口事件仍然丢弃;过期窗口的位置由消费端按窗口 id 过滤。
+            if let iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) = evt {
+                return Some(Msg::ModalCursor(id, position));
+            }
             return None;
         }
         // Pointer samples/press/release come from ShellPointer in widget order,
