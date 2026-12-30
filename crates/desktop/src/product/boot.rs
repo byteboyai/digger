@@ -87,6 +87,7 @@ pub fn boot() -> (ProductShell, Task<Msg>) {
         Msg::NativeUsage(event)
     });
     let todo_task = boot_receiver_task(shell.todo.take_receiver(), Msg::Todo);
+    let todo_detail_task = boot_receiver_task(shell.todo.take_detail_receiver(), Msg::TodoDetail);
     let native_todo = boot_receiver_task(shell.todo.native.take_receiver(), |event| {
         Msg::NativeTodo(event)
     });
@@ -180,6 +181,7 @@ pub fn boot() -> (ProductShell, Task<Msg>) {
             usage_task,
             native_usage,
             todo_task,
+            todo_detail_task,
             native_todo,
             native_memory,
             markdown_task,

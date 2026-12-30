@@ -130,7 +130,7 @@ async fn agent_added_todo_shows_up_within_one_poll_interval() {
     );
 
     let client = Client::new(d.socket.clone());
-    let mut panel = TodoPanel::new(Arc::new(client.clone()));
+    let mut panel = TodoPanel::new(Arc::new(client.clone()), Arc::new(client));
     panel.attach_handle(tokio::runtime::Handle::current());
     let mut rx = panel.take_receiver().expect("receiver");
     panel.set_project(Some(project_id));

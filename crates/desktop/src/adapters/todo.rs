@@ -16,6 +16,7 @@ use dozer_panel_todo::{Message, WorkspaceState};
 use dozer_services::{Services, TodoService};
 use iced::Element;
 
+use crate::adapters::todo_detail::{DetailBackend, TodoDetailResult};
 use crate::product::Msg;
 use iced_widget::core::{Border, Padding};
 
@@ -32,19 +33,29 @@ pub enum TodoEffect {
 }
 
 pub struct TodoPanel {
-    states: HashMap<i64, WorkspaceState>,
-    current: Option<i64>,
-    service: Arc<dyn TodoService>,
-    handle: Option<tokio::runtime::Handle>,
-    tx: tokio::sync::mpsc::UnboundedSender<Message>,
+    // 字段对 `adapters::todo_detail` 开放:详情弹窗的取数编排住在那个模块里。
+    pub(super) states: HashMap<i64, WorkspaceState>,
+    pub(super) current: Option<i64>,
+    pub(super) service: Arc<dyn TodoService>,
+    pub(super) handle: Option<tokio::runtime::Handle>,
+    pub(super) tx: tokio::sync::mpsc::UnboundedSender<Message>,
     rx: Option<tokio::sync::mpsc::UnboundedReceiver<Message>>,
+    /// 详情弹窗的执行后端(回合 / 执行状态 / 处理动作)。
+    pub(super) detail: Arc<dyn DetailBackend>,
+    pub(super) detail_tx: tokio::sync::mpsc::UnboundedSender<TodoDetailResult>,
+    pub(super) detail_rx: Option<tokio::sync::mpsc::UnboundedReceiver<TodoDetailResult>>,
+    /// 当前项目根目录(算详情链接用;`activate` / 打开弹窗时更新)。
+    pub(super) project_dir: Option<PathBuf>,
+    /// 在途的链接计算任务(todo_id, 句柄),`RefreshLinks` 去重用。
+    pub(super) detail_links_task: Option<(i64, tokio::task::JoinHandle<()>)>,
     last_poll: Option<Instant>,
     pub native: crate::adapters::todo_native::Native,
 }
 
 impl TodoPanel {
-    pub fn new(service: Arc<dyn TodoService>) -> Self {
+    pub fn new(service: Arc<dyn TodoService>, detail: Arc<dyn DetailBackend>) -> Self {
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let (detail_tx, detail_rx) = tokio::sync::mpsc::unbounded_channel();
         Self {
             states: HashMap::new(),
             current: None,
@@ -52,6 +63,11 @@ impl TodoPanel {
             handle: None,
             tx,
             rx: Some(rx),
+            detail,
+            detail_tx,
+            detail_rx: Some(detail_rx),
+            project_dir: None,
+            detail_links_task: None,
             last_poll: None,
             native: crate::adapters::todo_native::Native::new(),
         }
@@ -65,16 +81,28 @@ impl TodoPanel {
         self.rx.take()
     }
 
+    /// 详情结果的接收端(`boot.rs` 挂成 `Msg::TodoDetail`)。
+    pub fn take_detail_receiver(
+        &mut self,
+    ) -> Option<tokio::sync::mpsc::UnboundedReceiver<TodoDetailResult>> {
+        self.detail_rx.take()
+    }
+
     /// 切当前项目(不丢别的项目的状态)。
     pub fn set_project(&mut self, project_id: Option<i64>) {
-        if self.current != project_id
-            && let Some(old) = self.current
-            && let Some(state) = self.states.get(&old)
-        {
-            // 切走后旧项目的在途结果作废:即便稍后切回来,也不能被上一轮
-            // 的迟到 Loaded 覆盖。
-            state.requests.invalidate("todos");
-            state.requests.invalidate("categories");
+        if self.current != project_id {
+            if let Some(old) = self.current
+                && let Some(state) = self.states.get_mut(&old)
+            {
+                // 切走后旧项目的在途结果作废:即便稍后切回来,也不能被上一轮
+                // 的迟到 Loaded 覆盖。
+                state.requests.invalidate("todos");
+                state.requests.invalidate("categories");
+                // 弹窗属于具体项目,切走就关(Dozer 切工作区同口径);
+                // close_detail 会顺带 abort 盯梢任务。
+                state.close_detail();
+            }
+            self.project_dir = None;
         }
         self.current = project_id;
         self.native.set_project(project_id);
@@ -98,6 +126,10 @@ impl TodoPanel {
 
     /// 面板切入:拉一次列表与分类树。没有当前项目或没有运行时句柄时什么都不做。
     pub fn activate(&mut self, project_path: Option<PathBuf>) {
+        // 记住项目根目录,详情弹窗算链接、开文件都要用;`None` 时沿用旧值。
+        if project_path.is_some() {
+            self.project_dir = project_path.clone();
+        }
         let (Some(project_id), Some(handle)) = (self.current, self.handle.clone()) else {
             return;
         };
@@ -120,14 +152,19 @@ impl TodoPanel {
         match &msg {
             Message::ToggleListCollapse => return vec![TodoEffect::ToggleListCollapse],
             Message::TextInputMenuOpen(_)
-            | Message::DetailClose
-            | Message::DetailReplyInput(_)
-            | Message::DetailReplySubmit
             | Message::CategoryContextMenuOpen(_)
             | Message::CategoryRowPress(_)
             | Message::Hover(_, _) => return Vec::new(),
             _ => {}
         }
+
+        // 详情导航:先让库切任务,切成了再补拉数据(Dozer `todo_detail_navigate`)。
+        let navigating = matches!(msg, Message::DetailNavigate(_));
+        let navigate_from = if navigating {
+            self.current_state().and_then(|s| s.detail_open_id())
+        } else {
+            None
+        };
 
         let project_id = match msg.result_project() {
             Some(pid) if Some(pid) != self.current => {
@@ -163,6 +200,11 @@ impl TodoPanel {
         dozer_panel_todo::update(state, msg, project_id, &service, &handle, move |message| {
             let _ = tx.send(message);
         });
+        if navigating {
+            self.refetch_after_navigate(navigate_from);
+        }
+        // `Loaded` 可能带着"待开弹窗"的请求(`open_detail_by_id` 记下的)。
+        self.open_pending(project_id);
         Vec::new()
     }
 
@@ -215,16 +257,22 @@ impl TodoPanel {
         match dozer_panel_todo::route_event(&items, event) {
             Some(Routed::Message(message)) => self.update(message),
             Some(Routed::SendToAgent { id }) => vec![TodoEffect::SendToAgent { todo_id: id }],
-            Some(Routed::OpenDetail { .. }) => {
-                eprintln!("digger: todo detail not available in Digger yet"); // cli-output
+            Some(Routed::OpenDetail { idx, group }) => {
+                let Some(dir) = self.project_dir.clone() else {
+                    return Vec::new();
+                };
+                self.open_detail(idx, group, &dir);
                 Vec::new()
             }
-            // 只由详情弹窗里的网页发出,Digger 没有详情弹窗。
+            Some(Routed::RefreshLinks) => {
+                self.refresh_detail_links();
+                Vec::new()
+            }
+            // 只由详情弹窗里的网页发出;打开文件/提交/会话等动作在后续任务接线。
             Some(
                 Routed::OpenFile { .. }
                 | Routed::OpenCommit { .. }
                 | Routed::OpenSession { .. }
-                | Routed::RefreshLinks
                 | Routed::CheckPaths { .. }
                 | Routed::CloseFile
                 | Routed::OpenInPreview,
@@ -392,7 +440,11 @@ impl dozer_panel_todo::adapter::PanelDisplay for TodoDisplay {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dozer_model::{CategoryInfo, TodoInfo, TodoStoredStatus};
+    use crate::adapters::todo_detail::{DetailBackend, DetailData, TodoDetailResult};
+    use dozer_model::{
+        AgentKind, CategoryInfo, RuntimeCapabilities, TaskExecutionInfo, TodoInfo,
+        TodoStoredStatus, TurnRecord,
+    };
     use dozer_services::{BoxFuture, ServiceError, ServiceErrorKind};
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -632,20 +684,93 @@ mod tests {
         }
     }
 
+    /// 详情弹窗的执行后端替身。capabilities 全默认(task_execution_state
+    /// 为 false),执行分支整体跳过,不用构造 `TaskExecutionInfo`。
+    struct FakeBackend {
+        turns: Vec<TurnRecord>,
+        calls: Mutex<Vec<String>>,
+    }
+
+    impl FakeBackend {
+        fn new(turns: Vec<TurnRecord>) -> Arc<Self> {
+            Arc::new(Self {
+                turns,
+                calls: Mutex::new(Vec::new()),
+            })
+        }
+
+        fn record(&self, call: impl Into<String>) {
+            self.calls.lock().unwrap().push(call.into());
+        }
+
+        fn called(&self, needle: &str) -> bool {
+            self.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.contains(needle))
+        }
+    }
+
+    impl DetailBackend for FakeBackend {
+        fn runtime_capabilities(&self) -> BoxFuture<'static, Result<RuntimeCapabilities, String>> {
+            self.record("capabilities");
+            Box::pin(async { Ok(RuntimeCapabilities::default()) })
+        }
+
+        fn get_execution(
+            &self,
+            todo_id: i64,
+        ) -> BoxFuture<'static, Result<Option<TaskExecutionInfo>, String>> {
+            self.record(format!("get_execution:{todo_id}"));
+            Box::pin(async { Ok(None) })
+        }
+
+        fn get_turns(&self, todo_id: i64) -> BoxFuture<'static, Result<Vec<TurnRecord>, String>> {
+            self.record(format!("get_turns:{todo_id}"));
+            let turns = self.turns.clone();
+            Box::pin(async move { Ok(turns) })
+        }
+
+        fn start_execution(
+            &self,
+            todo_id: i64,
+            _human_reply: Option<String>,
+            _idempotency_key: Option<String>,
+        ) -> BoxFuture<'static, Result<TaskExecutionInfo, String>> {
+            self.record(format!("start_execution:{todo_id}"));
+            Box::pin(async { Err("unused".into()) })
+        }
+
+        fn process_now(
+            &self,
+            todo_id: i64,
+            _human_reply: Option<String>,
+        ) -> BoxFuture<'static, Result<(), String>> {
+            self.record(format!("process_now:{todo_id}"));
+            Box::pin(async { Err("unused".into()) })
+        }
+    }
+
     fn panel(fake: Arc<FakeTodo>) -> (TodoPanel, tokio::runtime::Runtime) {
+        panel_with_backend(fake, FakeBackend::new(Vec::new()))
+    }
+
+    fn panel_with_backend(
+        fake: Arc<FakeTodo>,
+        backend: Arc<FakeBackend>,
+    ) -> (TodoPanel, tokio::runtime::Runtime) {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .unwrap();
         let service: Arc<dyn TodoService> = fake;
-        let mut p = TodoPanel::new(service);
+        let mut p = TodoPanel::new(service, backend);
         p.attach_handle(rt.handle().clone());
         (p, rt)
     }
 
-    fn drain(p: &mut TodoPanel, rt: &tokio::runtime::Runtime) {
-        // 让 spawn 的任务先跑完再取结果。
-        rt.block_on(async { tokio::task::yield_now().await });
+    fn drain_messages(p: &mut TodoPanel) {
         let messages = {
             let Some(rx) = p.rx.as_mut() else { return };
             let mut messages = Vec::new();
@@ -657,6 +782,42 @@ mod tests {
         for msg in messages {
             p.update(msg);
         }
+        let results = {
+            let Some(rx) = p.detail_rx.as_mut() else {
+                return;
+            };
+            let mut results = Vec::new();
+            while let Ok(result) = rx.try_recv() {
+                results.push(result);
+            }
+            results
+        };
+        for result in results {
+            p.apply_detail(result);
+        }
+    }
+
+    fn drain(p: &mut TodoPanel, rt: &tokio::runtime::Runtime) {
+        // 让 spawn 的任务先跑完再取结果。
+        rt.block_on(async { tokio::task::yield_now().await });
+        drain_messages(p);
+    }
+
+    /// 详情拉取涉及 spawn_blocking(算链接)和链式 spawn(列表到位后才开弹窗、
+    /// 开完才拉回合),单次 yield 不够,用真实时间多推几轮。
+    fn drain_detail(p: &mut TodoPanel, rt: &tokio::runtime::Runtime) {
+        for _ in 0..3 {
+            rt.block_on(async { tokio::time::sleep(Duration::from_millis(50)).await });
+            drain_messages(p);
+        }
+    }
+
+    /// 详情链接要一个项目目录;非仓库目录 `collect` 会容忍并给空链接。
+    fn detail_dir(tag: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("digger-todo-detail-{}-{tag}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
     }
 
     #[test]
@@ -773,9 +934,6 @@ mod tests {
             match m {
                 Message::ToggleListCollapse => D::Effect,
                 Message::TextInputMenuOpen(_)
-                | Message::DetailClose
-                | Message::DetailReplyInput(_)
-                | Message::DetailReplySubmit
                 | Message::CategoryContextMenuOpen(_)
                 | Message::CategoryRowPress(_)
                 | Message::Hover(_, _) => D::Ignored,
@@ -808,6 +966,9 @@ mod tests {
                 | Message::ReorderTo { .. }
                 | Message::SetCategory(..)
                 | Message::ContentRetry
+                | Message::DetailClose
+                | Message::DetailReplyInput(_)
+                | Message::DetailReplySubmit
                 | Message::DetailNavigate(..)
                 | Message::DetailCloseFile
                 | Message::DetailFileLoaded(..)
@@ -935,14 +1096,176 @@ mod tests {
     }
 
     #[test]
-    fn open_detail_is_a_documented_no_op() {
+    fn opening_a_task_fetches_turns_and_links() {
+        let mut item = todo(1, 7, "跑过 agent 的任务");
+        item.assigned_agent = Some(AgentKind::Claude);
+        let fake = Arc::new(FakeTodo::new());
+        fake.seed(7, vec![item]);
+        let turn = TurnRecord {
+            role: "ai".into(),
+            content: "做完了".into(),
+            ..Default::default()
+        };
+        let backend = FakeBackend::new(vec![turn]);
+        let (mut p, rt) = panel_with_backend(fake, backend.clone());
+        p.set_project(Some(7));
+        p.activate(None);
+        drain(&mut p, &rt);
+
+        p.open_detail(0, vec![1], &detail_dir("links"));
+        drain_detail(&mut p, &rt);
+
+        let state = p.state(7).unwrap();
+        assert!(state.detail_popup_open());
+        assert_eq!(state.detail_open_id(), Some(1));
+        assert_eq!(state.detail_turns().len(), 1);
+        assert_eq!(state.detail_turns()[0].content, "做完了");
+        assert!(state.detail_links.is_some(), "非仓库目录也要算出链接");
+        assert!(backend.called("get_turns:1"));
+        assert!(
+            !backend.called("get_execution"),
+            "capabilities 说没有执行状态时不查执行"
+        );
+    }
+
+    #[test]
+    fn a_late_result_for_another_task_or_nonce_is_dropped() {
+        let mut item = todo(1, 7, "跑过 agent 的任务");
+        item.assigned_agent = Some(AgentKind::Claude);
+        let fake = Arc::new(FakeTodo::new());
+        fake.seed(7, vec![item]);
+        let turn = TurnRecord {
+            role: "ai".into(),
+            content: "做完了".into(),
+            ..Default::default()
+        };
+        let (mut p, rt) = panel_with_backend(fake, FakeBackend::new(vec![turn]));
+        p.set_project(Some(7));
+        p.activate(None);
+        drain(&mut p, &rt);
+        p.open_detail(0, vec![1], &detail_dir("late"));
+        drain_detail(&mut p, &rt);
+        let nonce = p.state(7).unwrap().detail_nonce;
+
+        // 另一个任务的迟到结果:nonce 对但 id 不对。
+        p.apply_detail(TodoDetailResult {
+            project_id: 7,
+            todo_id: 99,
+            nonce,
+            kind: DetailData::Turns(vec![TurnRecord {
+                role: "ai".into(),
+                content: "幽灵".into(),
+                ..Default::default()
+            }]),
+        });
+        // 同一任务但弹窗已换代(nonce 过期)的结果。
+        p.apply_detail(TodoDetailResult {
+            project_id: 7,
+            todo_id: 1,
+            nonce: nonce.wrapping_add(1),
+            kind: DetailData::Turns(vec![TurnRecord {
+                role: "ai".into(),
+                content: "幽灵".into(),
+                ..Default::default()
+            }]),
+        });
+
+        let state = p.state(7).unwrap();
+        assert_eq!(state.detail_turns().len(), 1);
+        assert_eq!(state.detail_turns()[0].content, "做完了");
+    }
+
+    #[test]
+    fn switching_project_closes_the_popup() {
+        let mut item = todo(1, 7, "跑过 agent 的任务");
+        item.assigned_agent = Some(AgentKind::Claude);
+        let fake = Arc::new(FakeTodo::new());
+        fake.seed(7, vec![item]);
+        let turn = TurnRecord {
+            role: "ai".into(),
+            content: "做完了".into(),
+            ..Default::default()
+        };
+        let (mut p, rt) = panel_with_backend(fake, FakeBackend::new(vec![turn]));
+        p.set_project(Some(7));
+        p.activate(None);
+        drain(&mut p, &rt);
+        p.open_detail(0, vec![1], &detail_dir("switch"));
+        drain_detail(&mut p, &rt);
+        assert!(p.state(7).unwrap().detail_popup_open());
+        let nonce = p.state(7).unwrap().detail_nonce;
+
+        p.set_project(Some(8));
+        assert!(
+            !p.state(7).unwrap().detail_popup_open(),
+            "切项目要关掉旧项目的弹窗"
+        );
+
+        // 旧项目的迟到结果:current 已经不是 7,必须丢弃。
+        p.apply_detail(TodoDetailResult {
+            project_id: 7,
+            todo_id: 1,
+            nonce,
+            kind: DetailData::Turns(vec![TurnRecord {
+                role: "ai".into(),
+                content: "幽灵".into(),
+                ..Default::default()
+            }]),
+        });
+        // close_detail 已清空回合并换了 nonce,幽灵结果不得写回。
+        assert!(p.state(7).unwrap().detail_turns().is_empty());
+    }
+
+    #[test]
+    fn a_task_that_never_ran_fetches_no_turns() {
+        let fake = Arc::new(FakeTodo::new());
+        fake.seed(7, vec![todo(1, 7, "没跑过的任务")]);
+        let backend = FakeBackend::new(Vec::new());
+        let (mut p, rt) = panel_with_backend(fake, backend.clone());
+        p.set_project(Some(7));
+        p.activate(None);
+        drain(&mut p, &rt);
+
+        p.open_detail(0, vec![1], &detail_dir("never-ran"));
+        drain_detail(&mut p, &rt);
+
+        let state = p.state(7).unwrap();
+        assert!(state.detail_popup_open());
+        assert!(
+            !backend.called("get_turns"),
+            "没有 agent 也没有派发会话时不拉回合"
+        );
+        assert!(state.detail_links.is_some(), "链接照常计算");
+    }
+
+    #[test]
+    fn opening_by_id_before_the_list_loads_opens_once_it_arrives() {
+        let fake = Arc::new(FakeTodo::new());
+        fake.seed(7, vec![todo(1, 7, "一"), todo(2, 7, "二")]);
+        let (mut p, rt) = panel_with_backend(fake, FakeBackend::new(Vec::new()));
+        p.set_project(Some(7));
+        // 不 activate:列表还没加载,记下待开任务并触发一次刷新。
+        p.open_detail_by_id(2, &detail_dir("by-id"));
+        assert!(!p.detail_open(), "列表没到之前弹窗不开");
+        drain_detail(&mut p, &rt);
+        let state = p.state(7).unwrap();
+        assert_eq!(state.detail_open_id(), Some(2), "列表到位后补开弹窗");
+    }
+
+    #[test]
+    fn open_detail_from_the_page_event_opens_the_popup() {
         use dozer_panel_todo::TodoWebviewEvent as Ev;
-        let (mut p, _rt, fake) = page_panel();
-        let before = fake.mutations.lock().unwrap().len();
+        let (mut p, rt, fake) = page_panel();
+        p.project_dir = Some(detail_dir("page-event"));
         assert!(
             p.handle_webview_event(Ev::OpenDetail { id: 1, group: None })
-                .is_empty()
+                .is_empty(),
+            "打开弹窗不产生宿主效果"
         );
-        assert_eq!(fake.mutations.lock().unwrap().len(), before);
+        drain_detail(&mut p, &rt);
+        let state = p.state(7).unwrap();
+        assert!(state.detail_popup_open());
+        assert_eq!(state.detail_open_id(), Some(1));
+        assert!(fake.mutations.lock().unwrap().is_empty());
     }
 }

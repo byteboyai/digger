@@ -40,6 +40,8 @@ pub mod tab_chrome;
 pub mod memory_web;
 /// 待办面板适配(S3b-1)。
 pub mod todo;
+/// 任务详情弹窗的取数编排。
+pub mod todo_detail;
 pub mod todo_detail_native;
 pub mod todo_native;
 

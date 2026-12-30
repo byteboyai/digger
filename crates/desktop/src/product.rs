@@ -130,6 +130,8 @@ pub enum Msg {
     NativeUsage(crate::adapters::usage_native::Event),
     /// 「待办」面板的库消息(S3b-1)。
     Todo(dozer_panel_todo::Message),
+    /// 任务详情弹窗的后台取数结果(回合 / 执行状态),项目+nonce 校验后落地。
+    TodoDetail(crate::adapters::todo_detail::TodoDetailResult),
     Conversations(i64, dozer_panel_conversations::Message),
     /// 群聊面板的消息(项目 id 在库 Message 内部)。
     GroupChat(dozer_panel_group_chat::Message),
@@ -427,7 +429,10 @@ impl ProductShell {
         let usage = crate::adapters::usage::UsagePanel::new(Arc::new(daemon_client.clone()));
         let apps = crate::apps::AppsState::new();
         let todo_client = dozer_client::Client::new(digger_paths::product().socket_path());
-        let todo = crate::adapters::todo::TodoPanel::new(Arc::new(todo_client));
+        let todo = crate::adapters::todo::TodoPanel::new(
+            Arc::new(todo_client.clone()),
+            Arc::new(todo_client),
+        );
         let (conversation, summary, transcript) =
             crate::daemon::Daemon::new().conversation_services();
         let copy_cleanup = transcript.clone();
@@ -1096,6 +1101,7 @@ impl Product<Msg> for ProductShell {
             Msg::GroupChatNative(event) => self.on_group_chat_native(event),
             Msg::GroupChatTick => self.on_group_chat_tick(),
             Msg::Todo(message) => self.on_todo(message),
+            Msg::TodoDetail(result) => self.on_todo_detail(result),
             Msg::NativeTodo(crate::adapters::todo_native::Event::Zoom(ipc)) => {
                 zoom::task_of_ipc(ipc)
             }

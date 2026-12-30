@@ -485,6 +485,15 @@ impl ProductShell {
         Task::batch(tasks)
     }
 
+    /// 任务详情的后台结果(回合 / 执行状态):项目 + nonce 校验后落到库状态。
+    pub(super) fn on_todo_detail(
+        &mut self,
+        result: crate::adapters::todo_detail::TodoDetailResult,
+    ) -> Task<Msg> {
+        self.todo.apply_detail(result);
+        Task::none()
+    }
+
     fn on_todo_effect(&mut self, effect: crate::adapters::todo::TodoEffect) -> Task<Msg> {
         match effect {
             crate::adapters::todo::TodoEffect::ToggleListCollapse => {

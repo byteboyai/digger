@@ -119,7 +119,7 @@ fn make_panel(
     tokio::sync::mpsc::UnboundedReceiver<dozer_panel_todo::Message>,
 ) {
     let client = Client::new(socket.to_path_buf());
-    let mut panel = TodoPanel::new(Arc::new(client));
+    let mut panel = TodoPanel::new(Arc::new(client.clone()), Arc::new(client));
     panel.attach_handle(tokio::runtime::Handle::current());
     let rx = panel.take_receiver().expect("fresh receiver");
     (panel, rx)
