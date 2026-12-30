@@ -99,7 +99,6 @@ impl Daemon {
             summary: client.clone(),
             codehealth: unavailable("群聊面板不用健康服务"),
             context: unavailable("群聊面板不用上下文服务"),
-            edit_history: unavailable("群聊面板不用编辑历史服务"),
             bookmark: unavailable("群聊面板不用书签服务"),
             locale: unavailable("群聊面板不用语言服务"),
             daemon: unavailable("群聊面板不用 daemon 服务"),

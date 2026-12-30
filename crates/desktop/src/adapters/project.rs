@@ -446,23 +446,6 @@ impl dozer_services::ContextService for UnavailableService {
     }
 }
 
-impl dozer_services::EditHistoryService for UnavailableService {
-    fn list_file_edit_history(
-        &self,
-        _project_id: i64,
-        _path_filter: Option<String>,
-        _limit: u32,
-    ) -> BoxFuture<'_, Result<Vec<dozer_model::FileEditHistoryInfo>, ServiceError>> {
-        Box::pin(async { Err(self.error()) })
-    }
-    fn apply_precise_edit(
-        &self,
-        _edit: dozer_services::PreciseEdit,
-    ) -> BoxFuture<'_, Result<dozer_model::MutationOutcome, ServiceError>> {
-        Box::pin(async { Err(self.error()) })
-    }
-}
-
 impl dozer_services::BookmarkService for UnavailableService {
     fn list_browser_domains(
         &self,
@@ -604,7 +587,6 @@ impl ProjectPanel {
             summary: Arc::new(UnavailableService::new("Project 面板不用总结服务")),
             codehealth: Arc::new(UnavailableService::new("Project 面板不用健康服务")),
             context: Arc::new(UnavailableService::new("Project 面板不用上下文服务")),
-            edit_history: Arc::new(UnavailableService::new("Project 面板不用编辑历史服务")),
             bookmark: Arc::new(UnavailableService::new("Project 面板不用书签服务")),
             locale: Arc::new(UnavailableService::new("Project 面板不用语言服务")),
             daemon: Arc::new(UnavailableService::new("Project 面板不用 daemon 服务")),

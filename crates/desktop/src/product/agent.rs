@@ -180,6 +180,8 @@ impl ProductShell {
             &display,
             dozer_panel_agent::display::TerminalSlots {
                 floating: None,
+                // Digger 还没接面板 alert(内联审批条),槽位留空。
+                alert: None,
                 footer: None,
             },
             Length::Fill,

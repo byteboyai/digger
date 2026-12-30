@@ -16,7 +16,6 @@ fn features() -> McpFeatures {
         summary: false,
         todos: true,
         preview: false,
-        file_edit: false,
         git_log: false,
         ssh: false,
     }

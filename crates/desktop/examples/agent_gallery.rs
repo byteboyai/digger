@@ -333,6 +333,7 @@ impl Gallery {
             &display,
             TerminalSlots {
                 floating: None,
+                alert: None,
                 footer: None,
             },
             Length::Fill,

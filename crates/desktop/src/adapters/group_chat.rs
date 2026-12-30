@@ -514,7 +514,6 @@ pub(crate) mod tests {
             summary: un("x"),
             codehealth: un("x"),
             context: un("x"),
-            edit_history: un("x"),
             bookmark: un("x"),
             locale: un("x"),
             daemon: un("x"),

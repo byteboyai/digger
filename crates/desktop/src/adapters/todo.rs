@@ -312,7 +312,6 @@ impl TodoPanel {
             summary: unavailable("Todo 面板不用总结服务"),
             codehealth: unavailable("Todo 面板不用健康服务"),
             context: unavailable("Todo 面板不用上下文服务"),
-            edit_history: unavailable("Todo 面板不用编辑历史服务"),
             bookmark: unavailable("Todo 面板不用书签服务"),
             locale: unavailable("Todo 面板不用语言服务"),
             daemon: unavailable("Todo 面板不用 daemon 服务"),
