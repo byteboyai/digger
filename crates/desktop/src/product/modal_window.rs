@@ -17,6 +17,8 @@ pub(super) enum ModalKind {
     AgentClose(i64),
     GroupCreate(i64),
     ProjectCreate,
+    /// 任务详情弹窗。优先级最低:确认框和创建表单都盖在它上面。
+    TodoDetail(i64),
 }
 
 /// 弹窗窗口的槽位:同一时刻最多一个窗口。
@@ -169,6 +171,12 @@ impl ProductShell {
                 return Some(ModalKind::FilesMove);
             }
         }
+        // 任务详情弹窗:与 Dozer 一样属于整个工作区,不看面板可见性(会话面板里也能打开它)。
+        if self.todo.detail_open()
+            && let Some(pid) = self.todo.current_project()
+        {
+            return Some(ModalKind::TodoDetail(pid));
+        }
         None
     }
 
@@ -206,6 +214,75 @@ impl ProductShell {
         })
     }
 
+    /// 任务详情弹窗的卡片尺寸。数值照抄 Dozer `overlay_window/popup_size.rs` 的
+    /// `tall_card_size(.., PopupWidth::Medium)`:宽 = 窗口宽一半;高 = 窗口高的 75%,
+    /// 但不低于 280(窗口本身更矮时取窗口高)。
+    pub(super) fn todo_detail_card_size(&self) -> (f32, f32) {
+        let (w, h) = self.shell.window();
+        (w * 0.5, (h * 0.75).max(280.0f32.min(h)))
+    }
+
+    /// 点遮罩派发的消息:Dozer 的弹窗遮罩没有 on_press(点了不关,避免误点丢掉
+    /// 未发出的回复 / 未保存的编辑),这里对齐同一行为。
+    pub(super) fn todo_detail_backdrop_msg(&self) -> Msg {
+        Msg::Shell(ShellMsg::Noop)
+    }
+
+    /// 任务详情弹窗窗口里画的内容:整面遮罩 + 居中的固定尺寸卡片
+    /// (结构照 bytehost `overlay_gpu::backdrop_card`)。正文区由 wry 子视图绘制,
+    /// 矩形每轮对账时由 `sync_todo_detail_native` 算好推给它。
+    fn todo_detail_card_view(&self, pid: i64) -> Option<Element<'_, Msg>> {
+        let state = self.todo.state(pid)?;
+        // 状态徽标的推导与 Dozer `todo_detail_overlay::detail_state` 一致:
+        // "已派发"要会话还活着才算进行中。
+        let display = state
+            .detail_open_idx()
+            .and_then(|i| state.items().get(i))
+            .map(|item| {
+                let alive = item
+                    .dispatch_session_id
+                    .as_deref()
+                    .is_some_and(|sid| self.agent.session_alive(pid, sid));
+                dozer_panel_todo::todo_display_state(item, alive)
+            })
+            .unwrap_or(dozer_panel_todo::TodoState::Pending);
+        let card = dozer_panel_todo::view::todo_detail_card(
+            state,
+            crate::settings::language::code(),
+            display,
+        )
+        .map(Msg::Todo);
+        let (card_w, card_h) = self.todo_detail_card_size();
+        let scrim: Element<'_, Msg> = iced_widget::mouse_area(
+            container(iced_widget::Space::new())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(|_t: &iced_widget::Theme| container::Style {
+                    background: Some(
+                        iced_widget::core::Color {
+                            a: 0.35,
+                            ..iced_widget::core::Color::BLACK
+                        }
+                        .into(),
+                    ),
+                    ..container::Style::default()
+                }),
+        )
+        .on_press(self.todo_detail_backdrop_msg())
+        .into();
+        let centered: Element<'_, Msg> = container(
+            container(card)
+                .width(Length::Fixed(card_w))
+                .height(Length::Fixed(card_h)),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(iced_widget::core::alignment::Horizontal::Center)
+        .align_y(iced_widget::core::alignment::Vertical::Center)
+        .into();
+        Some(iced_widget::stack![scrim, centered].into())
+    }
+
     /// 弹窗窗口里画的内容:半透明遮罩 + 居中、宽度受限的卡片(与 Dozer 的独立弹窗同比例)。
     pub(super) fn modal_window_view(&self, id: window::Id) -> Element<'_, Msg> {
         let (width, height) = self.shell.window();
@@ -235,6 +312,7 @@ impl ProductShell {
             Some(ModalKind::ProjectCreate) => self
                 .project_create_card()
                 .map(|card| centered_modal(card, Msg::Shell(ShellMsg::Noop), width)),
+            Some(ModalKind::TodoDetail(pid)) => self.todo_detail_card_view(pid),
             None => None,
         };
         let content: Element<'_, Msg> = card.unwrap_or_else(|| {
@@ -266,7 +344,7 @@ impl ProductShell {
 
     /// 每条消息之后对账:期望有弹窗而没有窗口就开,期望没有而有窗口就关。
     pub(super) fn sync_modal_window(&mut self) -> Task<Msg> {
-        match plan(self.desired_modal(), self.modal.slot) {
+        let window = match plan(self.desired_modal(), self.modal.slot) {
             Plan::Nothing => Task::none(),
             Plan::Open => {
                 let (id, open) = window::open(window_settings());
@@ -279,7 +357,70 @@ impl ProductShell {
                 self.modal.slot = Slot::Closing(id);
                 window::close(id)
             }
-        }
+        };
+        Task::batch([window, self.sync_todo_detail_native()])
+    }
+
+    /// 任务详情弹窗的正文 webview 跟着弹窗窗口对账:窗口真的建好且当前种类是详情弹窗
+    /// 才显示;种类切走(被确认框盖住)或窗口关闭时拆除。矩形与负载的算法与 Dozer
+    /// `todo_detail_overlay::sync_web` 相同:`detail_web::web_rect`(卡片坐标)加上
+    /// 卡片在窗口内的居中偏移。
+    fn sync_todo_detail_native(&mut self) -> Task<Msg> {
+        // Opening:窗口还没建好,挂不了子视图;None:窗口已销毁(拆除由 Closing 那轮
+        // 负责,那时 live 已经清掉)。live 只可能在 Bound/Shown/Closing 期间为 true。
+        let attached = match self.modal.slot {
+            Slot::Bound(id) | Slot::Shown(id) | Slot::Closing(id) => Some(id),
+            Slot::Opening(_) | Slot::None => None,
+        };
+        let detail = match self.desired_modal() {
+            Some(ModalKind::TodoDetail(pid)) => Some(pid),
+            _ => None,
+        };
+        let Some((id, pid)) = attached.zip(detail) else {
+            let Some(id) = self.modal.slot.id() else {
+                return Task::none();
+            };
+            return self
+                .todo
+                .detail_native
+                .sync(id, false, bytehost_core::LogicalRect::ZERO, None)
+                .map(Msg::NativeTodoDetail);
+        };
+        let (width, height) = self.shell.window();
+        let (card_w, card_h) = self.todo_detail_card_size();
+        // 先算负载再 sync:`state` 借用了 `self.todo`,不能跨 `detail_native.sync` 持有。
+        let Some((has_conversation, payload)) = self.todo.state(pid).map(|state| {
+            let conversation = state
+                .detail_open_idx()
+                .and_then(|i| state.items().get(i))
+                .is_some_and(|item| {
+                    item.assigned_agent.is_some() || item.dispatch_session_id.is_some()
+                });
+            (
+                conversation,
+                dozer_panel_todo::detail_web::payload_json(
+                    state,
+                    crate::settings::language::code(),
+                ),
+            )
+        }) else {
+            return Task::none();
+        };
+        let offset = bytehost_desktop::centered_card_offset(
+            wry::dpi::LogicalSize::new(width, height),
+            wry::dpi::LogicalSize::new(card_w, card_h),
+        );
+        let (x, y, w, h) = dozer_panel_todo::detail_web::web_rect(card_w, card_h, has_conversation);
+        let rect = bytehost_core::LogicalRect {
+            x: f64::from(x + offset.x),
+            y: f64::from(y + offset.y),
+            width: f64::from(w),
+            height: f64::from(h),
+        };
+        self.todo
+            .detail_native
+            .sync(id, true, rect, payload)
+            .map(Msg::NativeTodoDetail)
     }
 
     /// 窗口创建完成:先全透明、对齐到父窗口客户区、挂成子窗口,再等第一帧。
@@ -423,6 +564,16 @@ impl ProductShell {
             ModalKind::ProjectCreate => Some(Msg::Projects(crate::projects::Message::Create(
                 crate::projects::create::Message::Cancel,
             ))),
+            ModalKind::TodoDetail(pid) => self.todo.state(pid).map(|s| {
+                // 与 Dozer 的 Esc 分层一致:先取消删除确认,再关文件视图,最后关弹窗本身。
+                if s.detail_delete_confirm_open() {
+                    Msg::Todo(dozer_panel_todo::Message::DetailDeleteCancel)
+                } else if s.detail_file.is_some() {
+                    Msg::Todo(dozer_panel_todo::Message::DetailCloseFile)
+                } else {
+                    Msg::Todo(dozer_panel_todo::Message::DetailClose)
+                }
+            }),
         }
     }
 

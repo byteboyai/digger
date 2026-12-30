@@ -539,6 +539,31 @@ impl ProductShell {
         Task::batch([Task::batch(tasks), self.sync_native()])
     }
 
+    /// 详情弹窗正文 webview 的回传:`Close` 关弹窗,`Content` 与列表页走同一套事件路由。
+    /// 窗口与子视图的对账由每轮的 `sync_modal_window` 负责,这里不用再调 `sync_native`。
+    pub(super) fn on_native_todo_detail(
+        &mut self,
+        event: crate::adapters::todo_detail_native::Event,
+    ) -> Task<Msg> {
+        let Some(page) = self.todo.detail_native.update(event) else {
+            return Task::none();
+        };
+        match page {
+            crate::adapters::todo_detail_native::PageEvent::Close => {
+                self.on_todo(dozer_panel_todo::Message::DetailClose)
+            }
+            crate::adapters::todo_detail_native::PageEvent::Content(event) => {
+                let tasks: Vec<_> = self
+                    .todo
+                    .handle_webview_event(event)
+                    .into_iter()
+                    .map(|effect| self.on_todo_effect(effect))
+                    .collect();
+                Task::batch(tasks)
+            }
+        }
+    }
+
     pub(super) fn on_browser(
         &mut self,
         scope: crate::adapters::browser_scope::BrowserScope,

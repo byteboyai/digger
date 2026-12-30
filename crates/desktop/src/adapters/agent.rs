@@ -575,6 +575,13 @@ impl AgentPanel {
             .is_some_and(|state| state.pending_close_tab.is_some())
     }
 
+    /// 会话是否还活着(任务详情弹窗的状态徽标用,与 Dozer `detail_state` 同判据)。
+    pub fn session_alive(&self, project_id: i64, session_id: &str) -> bool {
+        self.states
+            .get(&project_id)
+            .is_some_and(|s| s.tabs.iter().any(|t| t.alive && t.info.id == session_id))
+    }
+
     /// 终端块矩形(窗口坐标),由 `update_host` 每轮几何同步时写入。
     pub fn set_terminal_rect(&mut self, rect: Rectangle) {
         self.terminal_rect = Some(rect);

@@ -148,6 +148,8 @@ pub enum Msg {
     ReviewNative(crate::adapters::review_native::Event),
     /// 待办原生 webview 的回传。
     NativeTodo(crate::adapters::todo_native::Event),
+    /// 详情弹窗正文 webview 的回传。
+    NativeTodoDetail(crate::adapters::todo_detail_native::Event),
     NativeMemory(crate::adapters::memory_web::Event),
     /// 待办面板可见时的 1 秒轮询。
     TodoPoll,
@@ -1106,6 +1108,7 @@ impl Product<Msg> for ProductShell {
                 zoom::task_of_ipc(ipc)
             }
             Msg::NativeTodo(event) => self.on_native_todo(event),
+            Msg::NativeTodoDetail(event) => self.on_native_todo_detail(event),
             Msg::NativeMemory(crate::adapters::memory_web::Event::Zoom(ipc)) => {
                 zoom::task_of_ipc(ipc)
             }

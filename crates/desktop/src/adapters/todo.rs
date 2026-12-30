@@ -50,6 +50,8 @@ pub struct TodoPanel {
     pub(super) detail_links_task: Option<(i64, tokio::task::JoinHandle<()>)>,
     last_poll: Option<Instant>,
     pub native: crate::adapters::todo_native::Native,
+    /// 详情弹窗的原生 webview 桥(payload 驱动,与列表版 `native` 同族)。
+    pub detail_native: crate::adapters::todo_detail_native::Native,
 }
 
 impl TodoPanel {
@@ -70,6 +72,7 @@ impl TodoPanel {
             detail_links_task: None,
             last_poll: None,
             native: crate::adapters::todo_native::Native::new(),
+            detail_native: crate::adapters::todo_detail_native::Native::new(),
         }
     }
 
@@ -438,7 +441,7 @@ impl dozer_panel_todo::adapter::PanelDisplay for TodoDisplay {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::adapters::todo_detail::{DetailBackend, DetailData, TodoDetailResult};
     use dozer_model::{
@@ -503,7 +506,7 @@ mod tests {
         }
     }
 
-    fn todo(id: i64, project_id: i64, text: &str) -> TodoInfo {
+    pub(crate) fn todo(id: i64, project_id: i64, text: &str) -> TodoInfo {
         TodoInfo {
             id,
             project_id,
@@ -818,6 +821,46 @@ mod tests {
             std::env::temp_dir().join(format!("digger-todo-detail-{}-{tag}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    // —— 产品层测试(product/tests/todo_popup.rs)也用的夹具 ——
+
+    pub(crate) use todo as todo_item;
+
+    /// 项目 7、列表就绪、详情弹窗已打开(idx 0,整组)的面板。
+    pub(crate) fn detail_panel(items: Vec<TodoInfo>) -> (TodoPanel, tokio::runtime::Runtime) {
+        let group: Vec<i64> = items.iter().map(|t| t.id).collect();
+        let fake = Arc::new(FakeTodo::new());
+        fake.seed(7, items);
+        let (mut p, rt) = panel_with_backend(fake, FakeBackend::new(Vec::new()));
+        p.set_project(Some(7));
+        p.activate(None);
+        drain(&mut p, &rt);
+        p.open_detail(0, group, &detail_dir("product"));
+        drain_detail(&mut p, &rt);
+        assert!(
+            p.state(7).is_some_and(|s| s.detail_popup_open()),
+            "夹具:详情弹窗必须已打开"
+        );
+        (p, rt)
+    }
+
+    /// 走正常消息路径把详情弹窗切到文件视图(`DetailFileLoaded` 要 seq 配对)。
+    pub(crate) fn show_detail_file(
+        p: &mut TodoPanel,
+        project_id: i64,
+        view: dozer_panel_todo::DetailFileView,
+    ) {
+        let seq = p
+            .states
+            .get_mut(&project_id)
+            .expect("夹具:项目状态存在")
+            .begin_detail_file();
+        p.update(Message::DetailFileLoaded(project_id, seq, view));
+        assert!(
+            p.state(project_id).is_some_and(|s| s.detail_file.is_some()),
+            "夹具:文件视图应已打开"
+        );
     }
 
     #[test]

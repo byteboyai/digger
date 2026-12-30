@@ -91,6 +91,10 @@ pub fn boot() -> (ProductShell, Task<Msg>) {
     let native_todo = boot_receiver_task(shell.todo.native.take_receiver(), |event| {
         Msg::NativeTodo(event)
     });
+    let native_todo_detail =
+        boot_receiver_task(shell.todo.detail_native.take_receiver(), |event| {
+            Msg::NativeTodoDetail(event)
+        });
     let native_memory = boot_receiver_task(shell.memory_web.take_receiver(), |event| {
         Msg::NativeMemory(event)
     });
@@ -183,6 +187,7 @@ pub fn boot() -> (ProductShell, Task<Msg>) {
             todo_task,
             todo_detail_task,
             native_todo,
+            native_todo_detail,
             native_memory,
             markdown_task,
             project_task,

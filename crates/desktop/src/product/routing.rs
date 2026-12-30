@@ -468,8 +468,9 @@ pub(crate) fn group_chat_poll_active(shell: &ProductShell) -> bool {
             .poll_wanted(shell.panel_visible(&shell::group_chat_id()))
 }
 
+/// 详情弹窗打开时待办面板可能不可见,轮询照常:弹窗里的回合 / 执行状态也要刷新。
 pub(crate) fn todo_poll_active(shell: &ProductShell) -> bool {
-    !shell.closing && shell.panel_visible(&shell::todo_id())
+    !shell.closing && (shell.panel_visible(&shell::todo_id()) || shell.todo.detail_open())
 }
 
 /// 每个已注册面板此刻的可见性(下标与 [`shell::all_panels`] 对齐)。

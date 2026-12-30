@@ -2570,6 +2570,11 @@ mod chat_lifecycle {
     include!("chat.rs");
 }
 
+mod todo_popup {
+    use super::*;
+    include!("todo_popup.rs");
+}
+
 fn send(shell: &mut ProductShell, m: Msg) {
     let _ = Product::update(shell, HostMessage::Product(m));
     shell.markdown.settle_load_for_test();
