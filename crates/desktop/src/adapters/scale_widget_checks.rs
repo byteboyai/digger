@@ -174,7 +174,7 @@ pub(crate) fn check_header_and_divider(panel: &mut ConversationsPanel) -> Result
     panel.ensure_state(&a);
     let shared = ready();
     for collapsed in [false, true] {
-        let mut view = panel.view(Some(&a), &area(600., collapsed), &shared);
+        let mut view = panel.view(Some(&a), &area(600., collapsed), &shared, &[]);
         let (_, node, texts) = layout(&mut view, 600.);
         let bounds = review_bounds_for(&node, collapsed)?;
         let header = texts
@@ -220,7 +220,7 @@ pub(crate) fn check_collapse_control_above_review(
     panel.ensure_state(&a);
     let shared = ready();
     for collapsed in [false, true] {
-        let mut view = panel.view(Some(&a), &area(600., collapsed), &shared);
+        let mut view = panel.view(Some(&a), &area(600., collapsed), &shared, &[]);
         let (_, node, _) = layout(&mut view, 600.);
         let bounds = review_bounds_for(&node, collapsed)?;
         let mut all = vec![];
@@ -258,7 +258,7 @@ pub(crate) fn check_collapsed_notice(panel: &mut ConversationsPanel) -> Result<(
     );
     panel.notice.push(error.clone());
     let shared = ready();
-    let mut view = panel.view(Some(&a), &area(600., true), &shared);
+    let mut view = panel.view(Some(&a), &area(600., true), &shared, &[]);
     let (_, node, texts) = layout(&mut view, 600.);
     let texts = texts.0;
     let close = texts
@@ -357,7 +357,7 @@ pub(crate) fn pane_toggle_clickable(
         },
     });
     let a = project();
-    let mut view = panel.view(Some(&a), &area, &shared);
+    let mut view = panel.view(Some(&a), &area, &shared, &[]);
     let (_, node, _) = layout(&mut view, 1000.);
     let mut points = vec![];
     centers(iced_core::Layout::new(&node), &mut points);
@@ -526,7 +526,7 @@ pub(crate) fn view_texts(
     width: f32,
     collapsed: bool,
 ) -> Vec<String> {
-    let mut view = panel.view(project, &area(width, collapsed), shell);
+    let mut view = panel.view(project, &area(width, collapsed), shell, &[]);
     layout(&mut view, width)
         .2
         .0

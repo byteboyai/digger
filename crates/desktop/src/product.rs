@@ -447,6 +447,7 @@ impl ProductShell {
         let usage = crate::adapters::usage::UsagePanel::new(Arc::new(daemon_client.clone()));
         let apps = crate::apps::AppsState::new();
         let todo_client = dozer_client::Client::new(digger_paths::product().socket_path());
+        let conversation_todos = Arc::new(todo_client.clone());
         let todo = crate::adapters::todo::TodoPanel::new(
             Arc::new(todo_client.clone()),
             Arc::new(todo_client),
@@ -458,7 +459,8 @@ impl ProductShell {
             conversation,
             summary,
             transcript,
-        );
+        )
+        .with_todos(conversation_todos);
         let browser = crate::adapters::browser::BrowserPanel::new(Arc::new(
             dozer_client::Client::new(digger_paths::product().socket_path()),
         ));
@@ -1105,7 +1107,9 @@ impl Product<Msg> for ProductShell {
             }
             Msg::ReviewNative(event) => {
                 let project = self.projects.current_project();
-                self.conversations.update_native(event, project)
+                let task = self.conversations.update_native(event, project);
+                // 网页里的动作(点相关任务)也会产生宿主请求。
+                Task::batch([task, self.run_conversation_requests()])
             }
             Msg::ConversationsNoticeDismiss => {
                 self.conversations.dismiss_notice();

@@ -153,7 +153,7 @@ fn tree(
     width: f32,
     collapsed: bool,
 ) -> iced_core::widget::Tree {
-    let view = panel.view(project, &area(width, collapsed), shell);
+    let view = panel.view(project, &area(width, collapsed), shell, &[]);
     iced_core::widget::Tree::new(view.as_widget())
 }
 #[test]
@@ -332,7 +332,7 @@ fn service_failures_surface_as_a_dismissable_notice() {
     let shared = ready();
     let texts = view_texts(&panel, Some(&a), &shared, 500., false);
     assert!(texts.iter().any(|s| s.contains("read rejected")));
-    let mut view = panel.view(Some(&a), &area(500., false), &shared);
+    let mut view = panel.view(Some(&a), &area(500., false), &shared, &[]);
     let close = layout(&mut view, 500.)
         .2
         .0
@@ -408,7 +408,14 @@ fn no_summary_button_and_no_linked_todo_text_in_the_view() {
         Some(&a),
     );
     assert!(!panel.caps.summaries && !panel.caps.linked_todos);
-    assert_eq!(NoTodos.linked_text("one"), None);
+    assert_eq!(
+        PanelTodos {
+            sessions: &[],
+            items: &[]
+        }
+        .linked_text("one"),
+        None
+    );
     let texts = view_texts(&panel, Some(&a), &ready(), 500., false);
     assert!(
         texts.iter().any(|s| s.contains("暂无审阅内容")),
@@ -529,7 +536,7 @@ fn conversations_unavailable_retry_button_dispatches_the_shared_agent_shell_mess
     let shell = AgentShell {
         status: Status::Unavailable("socket permission denied".into()),
     };
-    let mut view = panel.view(Some(&a), &area(600., false), &shell);
+    let mut view = panel.view(Some(&a), &area(600., false), &shell, &[]);
     let texts = layout(&mut view, 600.).2;
     let retry = texts
         .0
@@ -579,13 +586,13 @@ fn conversations_pair_uses_the_real_list_width_and_collapse_leaves_only_the_revi
         },
     });
     area.split = 0.3;
-    let mut view = panel.view(Some(&a), &area, &shared);
+    let mut view = panel.view(Some(&a), &area, &shared, &[]);
     let (_, _, texts) = layout(&mut view, 1000.);
     let title = texts.0.iter().find(|(s, _)| s == "one").unwrap().1;
     assert!(title.x >= 694. && title.width <= 300., "{title:?}");
     drop(view);
     area.collapsed = true;
-    let mut view = panel.view(Some(&a), &area, &shared);
+    let mut view = panel.view(Some(&a), &area, &shared, &[]);
     let texts = layout(&mut view, 1000.).2.0;
     assert!(
         texts
@@ -797,7 +804,7 @@ pub(crate) fn search_focus_feedback(
         panic!("widget operation")
     };
     let ready = ready();
-    let mut view = panel.view(Some(project), &area(500., false), &ready);
+    let mut view = panel.view(Some(project), &area(500., false), &ready, &[]);
     let mut focus: Box<dyn iced_core::widget::Operation> = if focused {
         Box::new(iced_core::widget::operation::focusable::focus(
             dozer_panel_conversations::view::conversation_search_field_id(),
@@ -830,7 +837,7 @@ fn conversations_real_search_text_input_captures_characters_before_agent_subscri
     let a = project(1, "/a");
     panel.ensure_state(&a);
     let ready = ready();
-    let mut view = panel.view(Some(&a), &area(500., false), &ready);
+    let mut view = panel.view(Some(&a), &area(500., false), &ready, &[]);
     let event = iced::keyboard::Event::KeyPressed {
         key: iced::keyboard::Key::Character("x".into()),
         modified_key: iced::keyboard::Key::Character("x".into()),
@@ -1362,7 +1369,7 @@ fn actual_import_and_retry_buttons_dispatch_start_and_importing_is_disabled() {
         (ImportState::Failed("retry me".into()), "重试", true),
     ] {
         panel.imports.insert(1, state);
-        let mut view = panel.view(Some(&p), &area(700., false), &shared);
+        let mut view = panel.view(Some(&p), &area(700., false), &shared, &[]);
         let texts = layout(&mut view, 700.).2;
         let point = texts
             .0
@@ -1478,7 +1485,7 @@ fn start_review(
     );
     apply(panel, rt, project);
 }
-fn sync_review(panel: &mut ConversationsPanel, pid: Option<i64>) {
+pub(crate) fn sync_review(panel: &mut ConversationsPanel, pid: Option<i64>) {
     let _ = panel.sync_native(
         iced::window::Id::unique(),
         true,
@@ -1491,7 +1498,7 @@ fn sync_review(panel: &mut ConversationsPanel, pid: Option<i64>) {
         pid,
     );
 }
-fn load_native(panel: &mut ConversationsPanel, project: &ProjectInfo) {
+pub(crate) fn load_native(panel: &mut ConversationsPanel, project: &ProjectInfo) {
     let (generation, nonce, page_url) = panel.native.document_identity().unwrap();
     let _ = panel.update_native(
         super::super::review_native::Event::Loaded {
@@ -1518,7 +1525,7 @@ fn clicking_a_row_opens_the_detail_and_shows_loading_until_loaded() {
         .unwrap()
         .push_back(Ok(vec![turn(0, "hello")]));
     let shared = ready();
-    let mut view = panel.view(Some(&a), &area(600., false), &shared);
+    let mut view = panel.view(Some(&a), &area(600., false), &shared, &[]);
     let at = layout(&mut view, 600.)
         .2
         .0
@@ -2086,4 +2093,93 @@ fn search_box_menu_actions_work_on_the_whole_draft() {
     let _ = panel.update(1, Message::SearchInput("again".into()), Some(&p));
     panel.close_project(1);
     assert_eq!(panel.search_draft(1), "");
+}
+
+/// 会话「one」的总结指向任务 5,任务服务里有这条任务;详情已打开并收完两条后台结果。
+pub(crate) fn detail_with_related_task(
+    rt: &tokio::runtime::Runtime,
+    p: &ProjectInfo,
+) -> ConversationsPanel {
+    let todos = Arc::new(crate::adapters::todo::tests::FakeTodo::new());
+    todos.seed(
+        p.id,
+        vec![crate::adapters::todo::tests::todo_item(
+            5,
+            p.id,
+            "修一下登录",
+        )],
+    );
+    let (panel, _, _) = panel(rt);
+    let mut panel = panel.with_todos(todos);
+    panel.ensure_state(p);
+    let (conversation, _) = conversation("one", "one");
+    let payload = SessionSummaryPayload {
+        session_id: "s".into(),
+        agent_kind: AgentKind::Claude,
+        conversation_id: Some("one".into()),
+        title: "t".into(),
+        summary: "s".into(),
+        status: dozer_model::SummaryStatus::AiGenerated,
+        created_ts_ms: 0,
+        task_id: Some(5),
+    };
+    let row = SessionRow::from_row(&conversation, Some(&payload));
+    let _ = panel.update(
+        p.id,
+        Message::SessionsRefreshed(p.id, Ok(vec![row])),
+        Some(p),
+    );
+    let _ = panel.update(
+        p.id,
+        Message::SessionOpen("one".into(), AgentKind::Claude),
+        Some(p),
+    );
+    apply(&mut panel, rt, p);
+    apply(&mut panel, rt, p);
+    panel
+}
+
+fn open_todo_requests(panel: &mut ConversationsPanel) -> Vec<i64> {
+    panel
+        .take_requests()
+        .into_iter()
+        .filter_map(|(_, request)| match request {
+            ConversationsRequest::OpenTodo(id) => Some(id),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn conversation_detail_lists_related_tasks() {
+    let rt = runtime();
+    let a = project(1, "/a");
+    let panel = detail_with_related_task(&rt, &a);
+    assert_eq!(page_data(&panel, 1)["linked_todos"][0]["todo_id"], 5);
+}
+
+#[test]
+fn opening_a_related_task_asks_the_host_from_the_panel_and_from_the_page() {
+    let rt = runtime();
+    let a = project(1, "/a");
+    let mut panel = detail_with_related_task(&rt, &a);
+
+    let _ = panel.update(1, Message::OpenLinkedTodo(5), Some(&a));
+    assert_eq!(open_todo_requests(&mut panel), [5]);
+
+    sync_review(&mut panel, Some(1));
+    load_native(&mut panel, &a);
+    for (todo_id, expected) in [(5, vec![5]), (99, vec![])] {
+        let (generation, nonce, page_url) = panel.native.document_identity().unwrap();
+        let _ = panel.update_native(
+            super::super::review_native::Event::Request {
+                generation,
+                nonce,
+                page_url,
+                request: ReviewTraceEvent::OpenTodo { todo_id },
+            },
+            Some(&a),
+        );
+        assert_eq!(open_todo_requests(&mut panel), expected, "任务 {todo_id}");
+    }
 }

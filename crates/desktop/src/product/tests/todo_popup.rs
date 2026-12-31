@@ -314,3 +314,50 @@ fn sending_from_the_popup_to_a_never_started_agent_pastes_once_ready() {
     assert!(shell.panel_visible(&shell::agent_id()), "Agent 面板显示出来");
     assert!(reference_was_written(&sessions), "就绪后补粘任务引用");
 }
+
+/// 会话详情网页里点「相关任务」:待办面板从没载入过,也要打开弹窗,分类一并载入。
+#[test]
+fn clicking_a_related_task_in_a_conversation_opens_the_popup() {
+    use crate::adapters::conversations::tests as conv;
+    let (mut shell, rt, _fake) = todo_shell("todo-popup-related");
+    let _ = host(
+        &mut shell,
+        Msg::Todo(dozer_panel_todo::Message::DetailClose),
+    );
+    // 换一个没载入过任何任务与分类的待办面板。
+    let todos = std::sync::Arc::new(FakeTodo::new());
+    todos.seed(7, vec![todo_item(5, 7, "修一下登录")]);
+    shell.todo = crate::adapters::todo::tests::unloaded_panel(todos.clone(), &rt, 7);
+    let _ = host(
+        &mut shell,
+        Msg::Shell(ShellMsg::ShowPanel(shell::conversations_id())),
+    );
+    shell.conversations = conv::detail_with_related_task(&rt, &info(7));
+    conv::sync_review(&mut shell.conversations, Some(7));
+    conv::load_native(&mut shell.conversations, &info(7));
+    let (generation, nonce, page_url) = shell
+        .conversations
+        .native
+        .document_identity()
+        .expect("夹具:详情网页已建");
+
+    let _ = host(
+        &mut shell,
+        Msg::ReviewNative(crate::adapters::review_native::Event::Request {
+            generation,
+            nonce,
+            page_url,
+            request: dozer_panel_conversations::assets::ReviewTraceEvent::OpenTodo { todo_id: 5 },
+        }),
+    );
+    for _ in 0..3 {
+        drain(&mut shell.todo, &rt);
+    }
+
+    assert!(shell.todo.detail_open(), "任务列表到位后弹窗打开");
+    assert_eq!(
+        shell.todo.current_state().unwrap().detail_open_id(),
+        Some(5)
+    );
+    assert!(todos.category_calls() > 0, "分类菜单要用,一并载入");
+}

@@ -361,7 +361,7 @@ fn view(gallery: &Gallery) -> Element<'_, Msg> {
     let area = gallery.area();
     let body = gallery
         .panel
-        .view(Some(&gallery.project), &area, &gallery.daemon);
+        .view(Some(&gallery.project), &area, &gallery.daemon, &[]);
     column![
         Space::new().height(Length::Fixed(area.rect.y)),
         row![

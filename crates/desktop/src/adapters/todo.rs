@@ -553,7 +553,7 @@ pub(crate) mod tests {
     }
 
     impl FakeTodo {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             Self {
                 data: Mutex::new(FakeData {
                     next_id: 1,
@@ -567,12 +567,16 @@ pub(crate) mod tests {
             }
         }
 
-        fn seed(&self, project_id: i64, items: Vec<TodoInfo>) {
+        pub(crate) fn seed(&self, project_id: i64, items: Vec<TodoInfo>) {
             self.data.lock().unwrap().items.insert(project_id, items);
         }
 
         fn record(&self, call: impl Into<String>) {
             self.mutations.lock().unwrap().push(call.into());
+        }
+
+        pub(crate) fn category_calls(&self) -> usize {
+            self.category_calls.load(Ordering::SeqCst)
         }
 
         /// 跨模块的产品层测试读不到私有字段,用这个方法断言写入调用。
@@ -876,6 +880,18 @@ pub(crate) mod tests {
             self.record(format!("process_now:{todo_id}:{human_reply:?}"));
             Box::pin(async { Ok(()) })
         }
+    }
+
+    /// 有当前项目、但什么都没载入过的面板(从没显示过待办面板)。
+    pub(crate) fn unloaded_panel(
+        fake: Arc<FakeTodo>,
+        rt: &tokio::runtime::Runtime,
+        project_id: i64,
+    ) -> TodoPanel {
+        let mut p = TodoPanel::new(fake, FakeBackend::new(Vec::new()));
+        p.attach_handle(rt.handle().clone());
+        p.set_project(Some(project_id));
+        p
     }
 
     fn panel(fake: Arc<FakeTodo>) -> (TodoPanel, tokio::runtime::Runtime) {

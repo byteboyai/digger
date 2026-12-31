@@ -4,12 +4,14 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use bytehost_chrome::{BodyArea, Divider, ShellMsg, pair_view};
-use dozer_model::{BackfillReport, ProjectInfo};
+use dozer_model::{BackfillReport, ProjectInfo, SessionRow, TodoInfo};
 use dozer_panel_conversations::adapter::{
-    ConversationsCapabilities, ConversationsRequest, LinkedTodos, PanelDisplay,
+    ConversationTodoSource, ConversationsCapabilities, ConversationsRequest, LinkedTodos,
+    PanelDisplay,
 };
+use dozer_panel_conversations::linked::ServiceTodoSource;
 use dozer_panel_conversations::{Message, WorkspaceState};
-use dozer_services::{ConversationService, SummaryService, TranscriptService};
+use dozer_services::{ConversationService, SummaryService, TodoService, TranscriptService};
 use iced::widget::{button, column, container, row, text};
 use iced::{Element, Length, Task};
 
@@ -22,10 +24,23 @@ use super::notice::NoticeBar;
 use crate::product::Msg;
 use dozer_panel_conversations::assets::ReviewTraceEvent;
 
-pub struct NoTodos;
-impl LinkedTodos for NoTodos {
-    fn linked_text(&self, _: &str) -> Option<String> {
-        None
+/// 会话列表行上的任务正文:行的 `task_id` 到当前项目的任务列表里查
+/// (与 Dozer `WorkspaceTodos` 同口径)。
+pub struct PanelTodos<'a> {
+    pub sessions: &'a [SessionRow],
+    pub items: &'a [TodoInfo],
+}
+impl LinkedTodos for PanelTodos<'_> {
+    fn linked_text(&self, conversation_id: &str) -> Option<String> {
+        let task_id = self
+            .sessions
+            .iter()
+            .find(|row| row.conversation_id == conversation_id)?
+            .task_id?;
+        self.items
+            .iter()
+            .find(|item| item.id == task_id)
+            .map(|item| item.text.clone())
     }
 }
 
@@ -39,6 +54,8 @@ pub struct ConversationsPanel {
     summary: Arc<dyn SummaryService>,
     // Used by the explicit import action in Task 4; never called on activation.
     pub(crate) transcript: Arc<dyn TranscriptService>,
+    /// 会话详情「相关任务」的数据源;`None`(测试、控件探针)时没有这一块。
+    todos: Option<Arc<dyn ConversationTodoSource>>,
     handle: Option<tokio::runtime::Handle>,
     tx: tokio::sync::mpsc::UnboundedSender<(i64, Message)>,
     rx: Option<tokio::sync::mpsc::UnboundedReceiver<(i64, Message)>>,
@@ -150,6 +167,7 @@ impl ConversationsPanel {
             conversation,
             summary,
             transcript,
+            todos: None,
             handle: None,
             tx,
             rx: Some(rx),
@@ -159,6 +177,13 @@ impl ConversationsPanel {
             caps: ConversationsCapabilities::default(),
             native_window: None,
         }
+    }
+    /// 接上任务服务:详情列出相关任务,点击由产品打开任务详情弹窗。
+    pub fn with_todos(mut self, service: Arc<dyn TodoService>) -> Self {
+        self.todos = Some(Arc::new(ServiceTodoSource(service)));
+        self.caps.linked_todos = true;
+        self.caps.open_linked_todo = true;
+        self
     }
     /// 首页"最近"用同一份会话服务跨项目取数(不新增后台服务)。
     pub fn conversation_service(&self) -> Arc<dyn ConversationService> {
@@ -355,10 +380,8 @@ impl ConversationsPanel {
                 ReviewTraceEvent::LoadMore => {
                     self.update_library(pid, Message::DetailLoadMore, project)
                 }
-                // Digger 不提供任务数据,页面里不会出现"相关任务"。
-                ReviewTraceEvent::OpenTodo { .. } => {
-                    eprintln!("digger: todo detail not available in Digger yet"); // cli-output
-                    Task::none()
+                ReviewTraceEvent::OpenTodo { todo_id } => {
+                    self.update_library(pid, Message::OpenLinkedTodo(todo_id), project)
                 }
                 ReviewTraceEvent::DocumentLoaded => Task::none(),
             };
@@ -398,8 +421,7 @@ impl ConversationsPanel {
             now_ms: now_ms(),
             format_time: &dozer_panel_todo::format_todo_datetime,
             agent_color: &agent_color_hex,
-            // Digger 没有任务详情弹窗,不提供任务数据:对话详情里就没有"相关任务"。
-            todos: None,
+            todos: self.todos.clone(),
         };
         let tx = self.tx.clone();
         let pid = project.id;
@@ -566,8 +588,7 @@ impl ConversationsPanel {
             now_ms: now_ms(),
             format_time: &dozer_panel_todo::format_todo_datetime,
             agent_color: &agent_color_hex,
-            // Digger 没有任务详情弹窗,不提供任务数据:对话详情里就没有"相关任务"。
-            todos: None,
+            todos: self.todos.clone(),
         };
         let tx = self.tx.clone();
         dozer_panel_conversations::update::update(state, msg, &ctx, move |m| {
@@ -683,6 +704,7 @@ impl ConversationsPanel {
         project: Option<&ProjectInfo>,
         area: &BodyArea,
         shell: &'a AgentShell,
+        todo_items: &'a [TodoInfo],
     ) -> Element<'a, Msg> {
         let tokens = byteui::theme::color::current();
         let Some(project) = project else {
@@ -703,7 +725,10 @@ impl ConversationsPanel {
             let list = dozer_panel_conversations::view::conversations_list(
                 display,
                 state,
-                &NoTodos,
+                &PanelTodos {
+                    sessions: state.sessions().unwrap_or(&[]),
+                    items: todo_items,
+                },
                 self.caps,
                 Length::Fixed(width),
                 Default::default(),

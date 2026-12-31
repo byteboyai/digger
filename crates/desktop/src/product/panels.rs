@@ -80,8 +80,12 @@ impl ProductShell {
     }
 
     pub(super) fn conversations_view(&self, area: &BodyArea) -> Element<'_, Msg> {
+        let project = self.projects.current_project();
+        let todo_items = project
+            .and_then(|p| self.todo.state(p.id))
+            .map_or(&[][..], |state| state.items());
         self.conversations
-            .view(self.projects.current_project(), area, &self.agent.shell)
+            .view(project, area, &self.agent.shell, todo_items)
     }
 
     pub(super) fn todo_view<'a>(&'a self, area: &BodyArea) -> Element<'a, Msg> {
@@ -179,7 +183,7 @@ impl ProductShell {
             .flatten()
     }
 
-    fn run_conversation_requests(&mut self) -> Task<Msg> {
+    pub(super) fn run_conversation_requests(&mut self) -> Task<Msg> {
         let mut tasks = vec![];
         for (pid, request) in self.conversations.take_requests() {
             if self.conversation_search_project() != Some(pid)
@@ -215,13 +219,26 @@ impl ProductShell {
                     conversation_id,
                     agent,
                 } => tasks.push(self.restore_conversation(pid, conversation_id, agent)),
-                // 只从"相关任务"块发出;Digger 不提供任务数据,这一块不会出现。
-                dozer_panel_conversations::adapter::ConversationsRequest::OpenTodo(_) => {
-                    eprintln!("digger: todo detail not available in Digger yet"); // cli-output
+                dozer_panel_conversations::adapter::ConversationsRequest::OpenTodo(todo_id) => {
+                    self.open_related_task(pid, todo_id);
                 }
             }
         }
         Task::batch(tasks)
+    }
+
+    /// 会话详情的「相关任务」:打开任务详情弹窗。待办面板可能从没显示过,
+    /// 先载入列表与分类;列表没到时由面板记下、到位后补开。
+    fn open_related_task(&mut self, pid: i64, todo_id: i64) {
+        if self.todo.current_project() != Some(pid) {
+            return;
+        }
+        let Some(project) = self.projects.project_by_id(pid) else {
+            return;
+        };
+        let path = PathBuf::from(project.path);
+        self.todo.activate(Some(path.clone()));
+        self.todo.open_detail_by_id(todo_id, &path);
     }
 
     /// 会话详情的「恢复」:切到 Agent 面板,在那里接着跑这条会话。
