@@ -541,7 +541,7 @@ impl ProductShell {
         }
     }
 
-    /// 只把任务引用粘进当前项目的活动 agent 终端,由用户确认后提交;
+    /// 显示 Agent 面板,把任务引用粘进当前项目的活动终端,由用户确认后提交;
     /// 终端还没就绪(未启动 / 全是空壳页签)就先记下,就绪后补粘。
     fn send_todo_to_agent(&mut self, todo_id: i64) -> Task<Msg> {
         // 库自带的引用文案指向 Dozer 的 MCP,这里用 Digger 自己的。
@@ -550,16 +550,12 @@ impl ProductShell {
         } else {
             format!("Use todo task #{todo_id} as context (fetch it via the digger MCP).")
         };
-        let project = self.projects.current_project().cloned();
-        match project {
-            Some(project) if self.panel_visible(&shell::agent_id()) => {
-                self.agent.paste_when_ready(&project, text)
-            }
-            _ => {
-                eprintln!("digger: 没有可见的 Agent 终端,任务 #{todo_id} 未发送"); // cli-output
-                Task::none()
-            }
-        }
+        let Some(project) = self.projects.current_project().cloned() else {
+            return Task::none();
+        };
+        // 先显示面板:从弹窗发送时弹窗已经关了,面板被盖住也不能把引用丢掉。
+        let shown = self.on_shell(ShellMsg::ShowPanel(shell::agent_id()));
+        Task::batch([shown, self.agent.paste_when_ready(&project, text)])
     }
 
     /// 弹窗菜单的锚点:模态窗口里最近一次光标位置(窗口 id 必须匹配当前弹窗);

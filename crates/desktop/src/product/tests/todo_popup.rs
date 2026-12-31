@@ -1,6 +1,7 @@
 // 任务详情弹窗的产品层测试(与 Dozer 弹窗行为对齐):弹窗是独立模态窗口、
 // 优先级低于确认框;Esc 分层关闭;点遮罩不关弹窗、草稿不丢;计划日期日历
 // 开在弹窗之上,Esc 先关日历,弹窗关了日历跟着关。
+use crate::adapters::agent::tests::{make_panel, session, FakeSessions};
 use crate::adapters::todo::tests::{
     detail_panel_with_fake, drain, show_detail_file, todo_item, FakeTodo,
 };
@@ -221,4 +222,95 @@ fn closing_the_popup_closes_the_calendar() {
     let _ = host(&mut shell, Msg::Todo(dozer_panel_todo::Message::DetailClose));
     assert!(!shell.calendar_wanted(), "弹窗关了日历要一起关");
     assert_eq!(shell.desired_modal(), None, "弹窗本身也关掉");
+}
+
+/// 驱动产品任务到完成,并把它发出的消息喂回产品(会话恢复等异步链路),
+/// 然后给终端写入任务留出落地时间。
+fn pump(shell: &mut ProductShell, rt: &tokio::runtime::Runtime, task: Task<Msg>) {
+    use iced::futures::StreamExt;
+    let mut queue = vec![task];
+    while let Some(task) = queue.pop() {
+        let Some(mut stream) = iced_runtime::task::into_stream(task) else {
+            continue;
+        };
+        let outputs = rt.block_on(async {
+            let mut out = Vec::new();
+            while let Ok(Some(action)) =
+                tokio::time::timeout(std::time::Duration::from_millis(200), stream.next()).await
+            {
+                if let iced_runtime::Action::Output(message) = action {
+                    out.push(message);
+                }
+            }
+            out
+        });
+        for message in outputs {
+            queue.push(host(shell, message));
+        }
+    }
+    rt.block_on(async { tokio::time::sleep(std::time::Duration::from_millis(100)).await });
+}
+
+fn reference_was_written(fake: &FakeSessions) -> bool {
+    fake.written()
+        .iter()
+        .any(|data| String::from_utf8_lossy(data).contains("#1"))
+}
+
+/// 右栏停在会话面板时从弹窗「发送给 Agent」:先把 Agent 面板显示出来,
+/// 任务引用要进终端,不能关了弹窗就丢掉。
+#[test]
+fn sending_from_the_popup_shows_a_hidden_agent_panel_and_pastes() {
+    let (mut shell, rt, _fake) = todo_shell("todo-popup-send-hidden");
+    let sessions = FakeSessions::default();
+    shell.agent = make_panel(&sessions);
+    shell.agent.attach_handle(rt.handle().clone());
+    let mut state = dozer_panel_agent::state::AgentPanelState::new();
+    {
+        let _guard = rt.enter();
+        crate::adapters::agent::tests::insert_tab(
+            &mut state,
+            "running",
+            dozer_model::AgentKind::Claude,
+        );
+    }
+    shell.agent.states.insert(7, state);
+    let _ = host(
+        &mut shell,
+        Msg::Shell(ShellMsg::ShowPanel(shell::conversations_id())),
+    );
+    assert!(!shell.panel_visible(&shell::agent_id()), "夹具:Agent 面板被盖住");
+
+    let task = host(
+        &mut shell,
+        Msg::Todo(dozer_panel_todo::Message::DetailSendToAgent(1)),
+    );
+    pump(&mut shell, &rt, task);
+
+    assert!(!shell.todo.detail_open(), "弹窗关闭");
+    assert!(shell.panel_visible(&shell::agent_id()), "Agent 面板显示出来");
+    assert!(reference_was_written(&sessions), "任务引用写进了终端");
+}
+
+/// Agent 面板从没启动过:显示它会触发会话恢复,引用在终端就绪后补粘。
+#[test]
+fn sending_from_the_popup_to_a_never_started_agent_pastes_once_ready() {
+    let (mut shell, rt, _fake) = todo_shell("todo-popup-send-cold");
+    let sessions = FakeSessions::default();
+    sessions.push_session(session("s1", 7, true));
+    shell.agent = make_panel(&sessions);
+    shell.agent.attach_handle(rt.handle().clone());
+    let _ = host(
+        &mut shell,
+        Msg::Shell(ShellMsg::ShowPanel(shell::conversations_id())),
+    );
+
+    let task = host(
+        &mut shell,
+        Msg::Todo(dozer_panel_todo::Message::DetailSendToAgent(1)),
+    );
+    pump(&mut shell, &rt, task);
+
+    assert!(shell.panel_visible(&shell::agent_id()), "Agent 面板显示出来");
+    assert!(reference_was_written(&sessions), "就绪后补粘任务引用");
 }

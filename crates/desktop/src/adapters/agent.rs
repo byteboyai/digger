@@ -1062,13 +1062,17 @@ pub(crate) mod tests {
     }
 
     #[derive(Clone, Default)]
-    struct FakeSessions(Arc<Mutex<FakeState>>);
+    pub(crate) struct FakeSessions(Arc<Mutex<FakeState>>);
 
     impl FakeSessions {
         fn get(&self) -> std::sync::MutexGuard<'_, FakeState> {
             self.0.lock().unwrap()
         }
-        fn push_session(&self, info: SessionInfo) {
+        /// 产品层测试读不到私有状态:按顺序取出写进终端的全部字节。
+        pub(crate) fn written(&self) -> Vec<Vec<u8>> {
+            self.get().writes.iter().map(|(_, d)| d.clone()).collect()
+        }
+        pub(crate) fn push_session(&self, info: SessionInfo) {
             self.get().sessions.push(info);
         }
         fn fail_create(&self, message: &str) {
@@ -1150,7 +1154,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn session(id: &str, pid: i64, alive: bool) -> SessionInfo {
+    pub(crate) fn session(id: &str, pid: i64, alive: bool) -> SessionInfo {
         SessionInfo {
             id: id.into(),
             name: id.into(),
@@ -1176,7 +1180,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn make_panel(fake: &FakeSessions) -> AgentPanel {
+    pub(crate) fn make_panel(fake: &FakeSessions) -> AgentPanel {
         let mut panel = AgentPanel::with_services(Arc::new(fake.clone()), Arc::new(NoHooks));
         panel.shell.status = Status::Ready;
         panel
