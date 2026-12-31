@@ -1227,7 +1227,7 @@ dependencies = [
 
 [[package]]
 name = "digger-desktop"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "block2 0.6.2",
  "bytegit",
