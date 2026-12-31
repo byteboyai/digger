@@ -35,6 +35,8 @@ pub enum TodoEffect {
     DetailStatusMenu,
     /// 详情弹窗的分类菜单:同上。
     DetailCategoryMenu,
+    /// 详情弹窗的计划日期日历:产品开一个盖在弹窗上的日历小窗(再点则关)。
+    CalendarToggle,
     /// 详情弹窗的「处理」:后端执行已由面板 spawn,产品只需要知道发生了。
     ProcessNow,
     /// 把详情弹窗里当前文件交给预览面板打开,带行号定位。
@@ -194,13 +196,13 @@ impl TodoPanel {
                 self.update_with_alive(Message::DetailClose, session_alive);
                 return vec![TodoEffect::SendToAgent { todo_id: id }];
             }
-            // 弹窗里的菜单入口由产品建原生菜单弹出。日历由宿主用原生日期控件
-            // 弹出,不到这里;真走到了就忽略(与 Dozer `todo_ui.rs` 同口径)。
+            // 弹窗里的菜单入口由产品建原生菜单弹出;日历由产品开一个盖在弹窗
+            // 上的日历窗口(与 Dozer `todo_detail_overlay` 同口径)。
             Message::DetailMenuToggle(menu) => {
                 return match menu {
                     DetailMenu::Status => vec![TodoEffect::DetailStatusMenu],
                     DetailMenu::Category => vec![TodoEffect::DetailCategoryMenu],
-                    DetailMenu::Calendar => Vec::new(),
+                    DetailMenu::Calendar => vec![TodoEffect::CalendarToggle],
                 };
             }
             Message::TextInputMenuOpen(_)
@@ -540,7 +542,7 @@ pub(crate) mod tests {
         next_id: i64,
     }
 
-    struct FakeTodo {
+    pub(crate) struct FakeTodo {
         data: Mutex<FakeData>,
         fail: Mutex<Option<ServiceErrorKind>>,
         list_calls: AtomicUsize,
@@ -571,6 +573,15 @@ pub(crate) mod tests {
 
         fn record(&self, call: impl Into<String>) {
             self.mutations.lock().unwrap().push(call.into());
+        }
+
+        /// 跨模块的产品层测试读不到私有字段,用这个方法断言写入调用。
+        pub(crate) fn mutation_recorded(&self, needle: &str) -> bool {
+            self.mutations
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|m| m.contains(needle))
         }
 
         fn error(&self) -> Option<ServiceError> {
@@ -912,7 +923,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn drain(p: &mut TodoPanel, rt: &tokio::runtime::Runtime) {
+    pub(crate) fn drain(p: &mut TodoPanel, rt: &tokio::runtime::Runtime) {
         // 让 spawn 的任务先跑完再取结果。
         rt.block_on(async { tokio::task::yield_now().await });
         drain_messages(p);
@@ -941,10 +952,18 @@ pub(crate) mod tests {
 
     /// 项目 7、列表就绪、详情弹窗已打开(idx 0,整组)的面板。
     pub(crate) fn detail_panel(items: Vec<TodoInfo>) -> (TodoPanel, tokio::runtime::Runtime) {
+        let (p, rt, _fake) = detail_panel_with_fake(items);
+        (p, rt)
+    }
+
+    /// 同 [`detail_panel`],但把服务替身也交出来,供断言落库调用。
+    pub(crate) fn detail_panel_with_fake(
+        items: Vec<TodoInfo>,
+    ) -> (TodoPanel, tokio::runtime::Runtime, Arc<FakeTodo>) {
         let group: Vec<i64> = items.iter().map(|t| t.id).collect();
         let fake = Arc::new(FakeTodo::new());
         fake.seed(7, items);
-        let (mut p, rt) = panel_with_backend(fake, FakeBackend::new(Vec::new()));
+        let (mut p, rt) = panel_with_backend(fake.clone(), FakeBackend::new(Vec::new()));
         p.set_project(Some(7));
         p.activate(None);
         drain(&mut p, &rt);
@@ -954,7 +973,7 @@ pub(crate) mod tests {
             p.state(7).is_some_and(|s| s.detail_popup_open()),
             "夹具:详情弹窗必须已打开"
         );
-        (p, rt)
+        (p, rt, fake)
     }
 
     /// 走正常消息路径把详情弹窗切到文件视图(`DetailFileLoaded` 要 seq 配对)。

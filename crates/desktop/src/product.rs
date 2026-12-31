@@ -257,6 +257,15 @@ pub enum Msg {
     /// 模态窗口里的光标位置:弹窗的菜单(状态 / 分类)用它做锚点。
     /// 主窗口的 `last_cursor` 收不到次窗口事件,单独存一份(带窗口 id,过期窗口的位置会被丢弃)。
     ModalCursor(window::Id, iced::Point),
+    /// 计划日期日历窗口:创建完成 / 绑定结果 / 第一帧已画 / 显示结果(同模态窗口一套流程)。
+    CalendarCreated(window::Id),
+    CalendarBound(window::Id, Result<(), String>),
+    CalendarFirstFrame(window::Id),
+    CalendarPresented(window::Id, Result<bool, String>),
+    /// 日历内部的消息(切月 / 选日期)。
+    TodoCalendar(crate::adapters::todo_date_picker::CalMsg),
+    /// 点日历窗口空白处:关日历。
+    TodoCalendarClose,
     Exit,
 }
 
@@ -296,6 +305,8 @@ pub struct ProductShell {
     settings: crate::settings::State,
     /// 模态对话框的独立窗口(见 `modal_window`)。
     modal: modal_window::ModalWindow,
+    /// 任务详情弹窗的计划日期日历窗口(挂在弹窗窗口上,见 `modal_window`)。
+    calendar: modal_window::CalendarWindow,
     settings_button_hovered: bool,
     home_button_hovered: bool,
     /// 「用量」面板适配(共享 `dozer-panel-usage` 库 + 注入的真实用量服务)。
@@ -511,6 +522,7 @@ impl ProductShell {
             apps,
             settings: crate::settings::State::new(),
             modal: modal_window::ModalWindow::default(),
+            calendar: modal_window::CalendarWindow::default(),
             settings_button_hovered: false,
             home_button_hovered: false,
             usage,
@@ -722,6 +734,8 @@ impl ProductShell {
             self.settings_overlay_view()
         } else if self.is_modal_window(id) {
             self.modal_window_view(id)
+        } else if self.is_calendar_window(id) {
+            self.calendar_window_view(id)
         } else if self.window.is_some_and(|main| main != id) {
             iced::widget::Space::new()
                 .width(Length::Fill)
@@ -1199,6 +1213,15 @@ impl Product<Msg> for ProductShell {
             Msg::ModalPresented(id, result) => self.on_modal_presented(id, result),
             Msg::ModalCursor(id, position) => {
                 self.modal_cursor = Some((id, position));
+                Task::none()
+            }
+            Msg::CalendarCreated(id) => self.on_calendar_created(id),
+            Msg::CalendarBound(id, result) => self.on_calendar_bound(id, result),
+            Msg::CalendarFirstFrame(id) => self.on_calendar_first_frame(id),
+            Msg::CalendarPresented(id, result) => self.on_calendar_presented(id, result),
+            Msg::TodoCalendar(msg) => self.on_todo_calendar(msg),
+            Msg::TodoCalendarClose => {
+                self.calendar.state = None;
                 Task::none()
             }
             Msg::Settings(msg) => self.update_settings(msg),

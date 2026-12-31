@@ -1,6 +1,9 @@
 // 任务详情弹窗的产品层测试(与 Dozer 弹窗行为对齐):弹窗是独立模态窗口、
-// 优先级低于确认框;Esc 分层关闭;点遮罩不关弹窗、草稿不丢。
-use crate::adapters::todo::tests::{detail_panel, show_detail_file, todo_item};
+// 优先级低于确认框;Esc 分层关闭;点遮罩不关弹窗、草稿不丢;计划日期日历
+// 开在弹窗之上,Esc 先关日历,弹窗关了日历跟着关。
+use crate::adapters::todo::tests::{
+    detail_panel_with_fake, drain, show_detail_file, todo_item, FakeTodo,
+};
 
 use super::super::modal_window::ModalKind;
 
@@ -9,8 +12,15 @@ fn host(shell: &mut ProductShell, msg: Msg) -> Task<Msg> {
 }
 
 /// 项目 7、详情弹窗已打开的产品壳;对账一次后弹窗窗口应已被想要。
-fn todo_shell(tag: &str) -> (ProductShell, tokio::runtime::Runtime) {
-    let (panel, rt) = detail_panel(vec![todo_item(1, 7, "第一条任务")]);
+/// 服务替身一起交出来,供断言落库调用。
+fn todo_shell(
+    tag: &str,
+) -> (
+    ProductShell,
+    tokio::runtime::Runtime,
+    std::sync::Arc<FakeTodo>,
+) {
+    let (panel, rt, fake) = detail_panel_with_fake(vec![todo_item(1, 7, "第一条任务")]);
     let mut shell = fresh(tag);
     shell.projects.seed_for_test(info(7));
     shell.todo = panel;
@@ -23,14 +33,25 @@ fn todo_shell(tag: &str) -> (ProductShell, tokio::runtime::Runtime) {
         Some(ModalKind::TodoDetail(7)),
         "夹具:详情弹窗该想要一个窗口"
     );
-    (shell, rt)
+    (shell, rt, fake)
+}
+
+/// 点弹窗里的日期按钮:产品要一个盖在弹窗上的日历窗口。
+fn open_calendar(shell: &mut ProductShell) {
+    let _ = host(
+        shell,
+        Msg::Todo(dozer_panel_todo::Message::DetailMenuToggle(
+            dozer_panel_todo::DetailMenu::Calendar,
+        )),
+    );
+    assert!(shell.calendar_wanted(), "夹具:点日期按钮后日历该被想要");
 }
 
 /// 详情弹窗优先级最低:确认框(以关闭 Agent 会话为例)弹出来时盖在它上面,
 /// 取消确认框后详情弹窗回到台前。
 #[test]
 fn the_task_popup_yields_to_confirm_dialogs() {
-    let (mut shell, rt) = todo_shell("todo-popup-yields");
+    let (mut shell, rt, _fake) = todo_shell("todo-popup-yields");
     let _ = host(
         &mut shell,
         Msg::Shell(ShellMsg::PanelPress {
@@ -79,7 +100,7 @@ fn the_task_popup_yields_to_confirm_dialogs() {
 /// Esc 分层:先取消删除确认,再关文件视图,最后才关弹窗(与 Dozer 一致)。
 #[test]
 fn escape_closes_the_delete_confirm_then_the_file_view_then_the_popup() {
-    let (mut shell, _rt) = todo_shell("todo-popup-escape");
+    let (mut shell, _rt, _fake) = todo_shell("todo-popup-escape");
     show_detail_file(
         &mut shell.todo,
         7,
@@ -129,7 +150,7 @@ fn escape_closes_the_delete_confirm_then_the_file_view_then_the_popup() {
 /// 点遮罩不关弹窗(Dozer 的遮罩没有 on_press):有草稿时草稿不丢。
 #[test]
 fn clicking_the_backdrop_keeps_a_draft() {
-    let (mut shell, _rt) = todo_shell("todo-popup-backdrop");
+    let (mut shell, _rt, _fake) = todo_shell("todo-popup-backdrop");
     let _ = host(
         &mut shell,
         Msg::Todo(dozer_panel_todo::Message::DetailReplyInput(
@@ -148,4 +169,56 @@ fn clicking_the_backdrop_keeps_a_draft() {
         Some("写了一半的回复".to_owned()),
         "草稿还在"
     );
+}
+
+/// 选日期:日历关闭,`DetailSetDate` 以 `set_todo_plan_date` 落到服务。
+#[test]
+fn picking_a_date_sets_the_plan_date_and_closes_the_calendar() {
+    use crate::adapters::todo_date_picker::CalMsg;
+    let (mut shell, rt, fake) = todo_shell("todo-calendar-pick");
+    open_calendar(&mut shell);
+    let _ = host(
+        &mut shell,
+        Msg::TodoCalendar(CalMsg::Pick("2026-12-25".into())),
+    );
+    assert!(!shell.calendar_wanted(), "选完日期日历该关闭");
+    drain(&mut shell.todo, &rt);
+    assert!(
+        fake.mutation_recorded("plan:1:Some(\"2026-12-25\")"),
+        "DetailSetDate 该以 set_todo_plan_date 落到服务"
+    );
+    assert_eq!(
+        shell.desired_modal(),
+        Some(ModalKind::TodoDetail(7)),
+        "选日期不动弹窗"
+    );
+}
+
+/// Esc 先关日历,弹窗不动(与 Dozer `handle_key_input` 一致)。
+#[test]
+fn escape_closes_the_calendar_before_the_popup() {
+    let (mut shell, _rt, _fake) = todo_shell("todo-calendar-escape");
+    open_calendar(&mut shell);
+    let cal_id = shell
+        .calendar
+        .slot
+        .id()
+        .expect("夹具:对账后日历窗口该已开槽");
+    let _ = host(&mut shell, Msg::SettingsEscape(cal_id));
+    assert!(!shell.calendar_wanted(), "Esc 先关日历");
+    assert_eq!(
+        shell.desired_modal(),
+        Some(ModalKind::TodoDetail(7)),
+        "日历关了弹窗不动"
+    );
+}
+
+/// 弹窗关闭时日历一起关,不留孤儿窗口。
+#[test]
+fn closing_the_popup_closes_the_calendar() {
+    let (mut shell, _rt, _fake) = todo_shell("todo-calendar-cascade");
+    open_calendar(&mut shell);
+    let _ = host(&mut shell, Msg::Todo(dozer_panel_todo::Message::DetailClose));
+    assert!(!shell.calendar_wanted(), "弹窗关了日历要一起关");
+    assert_eq!(shell.desired_modal(), None, "弹窗本身也关掉");
 }

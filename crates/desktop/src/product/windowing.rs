@@ -588,6 +588,9 @@ impl ProductShell {
                 ))));
             }
             task
+        } else if self.is_calendar_window(id) {
+            // 计划日期日历窗口真的销毁了。
+            self.on_calendar_closed(id)
         } else {
             // 模态对话框窗口真的销毁了。
             self.on_modal_closed(id)

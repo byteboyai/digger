@@ -70,6 +70,16 @@ pub(super) struct ModalWindow {
     pub(super) first_frame_early: bool,
 }
 
+/// 计划日期日历窗口的产品状态:`state` 为 Some 表示"想要开着日历",
+/// 窗口存在与否由 `sync_calendar_window` 对账(机制同 `ModalWindow`)。
+#[derive(Debug, Default)]
+pub(super) struct CalendarWindow {
+    pub(super) slot: Slot,
+    pub(super) state: Option<crate::adapters::todo_date_picker::CalendarState>,
+    /// 同 `ModalWindow::first_frame_early`。
+    pub(super) first_frame_early: bool,
+}
+
 /// 这个平台能不能用独立弹窗窗口(目前只有 macOS);不能就退回画在主窗口里的旧办法。
 pub(super) fn enabled() -> bool {
     bytehost_desktop::dialog::supported()
@@ -96,6 +106,8 @@ fn window_settings() -> window::Settings {
 pub(super) struct FirstFrame {
     pub(super) id: window::Id,
     pub(super) expected: Size,
+    /// true 时发日历窗口的第一帧消息(默认发弹窗窗口的)。
+    pub(super) calendar: bool,
 }
 
 impl iced_widget::canvas::Program<Msg> for FirstFrame {
@@ -117,9 +129,11 @@ impl iced_widget::canvas::Program<Msg> for FirstFrame {
             && (bounds.height - self.expected.height).abs() <= 0.5
         {
             *sent = true;
-            Some(iced_widget::canvas::Action::publish(Msg::ModalFirstFrame(
-                self.id,
-            )))
+            Some(iced_widget::canvas::Action::publish(if self.calendar {
+                Msg::CalendarFirstFrame(self.id)
+            } else {
+                Msg::ModalFirstFrame(self.id)
+            }))
         } else {
             None
         }
@@ -328,6 +342,7 @@ impl ProductShell {
                 iced_widget::canvas::Canvas::new(FirstFrame {
                     id,
                     expected: Size::new(width, height),
+                    calendar: false,
                 })
                 .width(Length::Fill)
                 .height(Length::Fill)
@@ -358,7 +373,11 @@ impl ProductShell {
                 window::close(id)
             }
         };
-        Task::batch([window, self.sync_todo_detail_native()])
+        Task::batch([
+            window,
+            self.sync_todo_detail_native(),
+            self.sync_calendar_window(),
+        ])
     }
 
     /// 任务详情弹窗的正文 webview 跟着弹窗窗口对账:窗口真的建好且当前种类是详情弹窗
@@ -421,6 +440,286 @@ impl ProductShell {
             .detail_native
             .sync(id, true, rect, payload)
             .map(Msg::NativeTodoDetail)
+    }
+
+    // —— 计划日期日历窗口:挂在弹窗窗口上、盖满弹窗整面(子窗口天然压在网页之上)——
+
+    /// 现在是否"想要开着"日历。
+    pub(super) fn calendar_wanted(&self) -> bool {
+        self.calendar.state.is_some()
+    }
+
+    /// 这个窗口是不是日历窗口。
+    pub(super) fn is_calendar_window(&self, id: window::Id) -> bool {
+        self.calendar.slot.id() == Some(id)
+    }
+
+    /// 点弹窗里的日期按钮:开着就关,没开就按当前任务的计划日期打开。
+    /// 对应 Dozer `todo_detail_overlay::toggle_date_picker`。
+    pub(super) fn toggle_todo_calendar(&mut self) {
+        if self.calendar.state.is_some() {
+            self.calendar.state = None;
+            return;
+        }
+        let selected = self
+            .todo
+            .current_project()
+            .and_then(|pid| self.todo.state(pid))
+            .and_then(|state| {
+                state
+                    .detail_open_idx()
+                    .and_then(|i| state.items().get(i))
+                    .and_then(|item| item.plan_date.clone())
+            });
+        self.calendar.state = Some(crate::adapters::todo_date_picker::CalendarState::new(
+            selected.as_deref(),
+            crate::settings::language::code(),
+        ));
+    }
+
+    /// 日历左上角相对弹窗窗口客户区的坐标:锚在卡片右上日期按钮下方
+    /// (公式与 Dozer `toggle_date_picker` 一致)。
+    fn calendar_anchor(&self) -> (f32, f32) {
+        let (win_w, win_h) = self.shell.window();
+        let (card_w, card_h) = self.todo_detail_card_size();
+        let offset = bytehost_desktop::centered_card_offset(
+            wry::dpi::LogicalSize::new(win_w, win_h),
+            wry::dpi::LogicalSize::new(card_w, card_h),
+        );
+        let (cal_w, cal_h) = crate::adapters::todo_date_picker::CALENDAR_LOGICAL_SIZE;
+        // 贴在卡片右上日期按钮下方:靠卡片右缘、顶部行下。
+        let x = offset.x + card_w - dozer_panel_todo::detail_web::CARD_PAD - cal_w;
+        let y = (offset.y
+            + dozer_panel_todo::detail_web::CARD_PAD
+            + dozer_panel_todo::detail_web::chrome_row_h()
+            + dozer_panel_todo::detail_web::CARD_GAP)
+            .min((win_h - cal_h).max(0.0));
+        (x.max(0.0), y.max(0.0))
+    }
+
+    /// 日历窗口对账:弹窗还在台前且想要日历才开窗,不想要了就关。
+    /// 在 `sync_modal_window` 尾部顺带执行(每条消息之后都会走到)。
+    fn sync_calendar_window(&mut self) -> Task<Msg> {
+        // 弹窗关了、被确认框盖住、平台不支持子窗口或应用正在退出:日历一起关,不留孤儿窗口。
+        if !matches!(self.desired_modal(), Some(ModalKind::TodoDetail(_))) {
+            self.calendar.state = None;
+        }
+        match (self.calendar_wanted(), self.calendar.slot) {
+            (true, Slot::None) => {
+                let (id, open) = window::open(window_settings());
+                // 视图可能先于 `Created` 被要求:先占位。
+                self.calendar.slot = Slot::Opening(id);
+                self.calendar.first_frame_early = false;
+                open.map(move |_| Msg::CalendarCreated(id))
+            }
+            (false, Slot::Opening(id) | Slot::Bound(id) | Slot::Shown(id)) => {
+                self.calendar.slot = Slot::Closing(id);
+                window::close(id)
+            }
+            _ => Task::none(),
+        }
+    }
+
+    /// 日历窗口创建完成:对齐并挂到**弹窗窗口**上,盖满弹窗整面(流程同 `on_modal_created`)。
+    pub(super) fn on_calendar_created(&mut self, id: window::Id) -> Task<Msg> {
+        if self.calendar.slot != Slot::Opening(id) {
+            // 迟到的创建结果:只销毁它自己,不能覆盖当前槽位。
+            return window::close(id);
+        }
+        let parent = match self.modal.slot {
+            Slot::Bound(pid) | Slot::Shown(pid) => pid,
+            _ => {
+                // 弹窗窗口还没就绪(或已在关闭):日历没东西可盖。
+                self.calendar.slot = Slot::Closing(id);
+                return window::close(id);
+            }
+        };
+        if !self.calendar_wanted() {
+            self.calendar.slot = Slot::Closing(id);
+            return window::close(id);
+        }
+        window::size(parent).then(move |size| {
+            window::run(id, crate::settings::presentation::prepare_hidden).then(move |result| {
+                if let Err(error) = result {
+                    return Task::done(Msg::CalendarBound(id, Err(error)));
+                }
+                window::resize(id, size).chain(
+                    bytehost_desktop::dialog::attach_child(parent, id).then(move |result| {
+                        match result {
+                            Err(error) => {
+                                Task::done(Msg::CalendarBound(id, Err(error.to_string())))
+                            }
+                            Ok(()) => {
+                                window::run(id, crate::settings::presentation::check_prepared)
+                                    .map(move |result| Msg::CalendarBound(id, result))
+                            }
+                        }
+                    }),
+                )
+            })
+        })
+    }
+
+    /// 绑定结果。成功:等第一帧;失败:关掉日历(弹窗不受影响)。
+    pub(super) fn on_calendar_bound(
+        &mut self,
+        id: window::Id,
+        result: Result<(), String>,
+    ) -> Task<Msg> {
+        if self.calendar.slot != Slot::Opening(id) {
+            return Task::none();
+        }
+        match result {
+            Ok(()) => {
+                self.calendar.slot = Slot::Bound(id);
+                if std::mem::take(&mut self.calendar.first_frame_early) {
+                    return self.on_calendar_first_frame(id);
+                }
+                Task::none()
+            }
+            Err(error) => {
+                eprintln!("digger: 日历窗口绑定失败: {error}"); // cli-output
+                self.calendar.slot = Slot::Closing(id);
+                self.calendar.state = None;
+                window::close(id)
+            }
+        }
+    }
+
+    /// 第一帧画好了:显示日历窗口。
+    pub(super) fn on_calendar_first_frame(&mut self, id: window::Id) -> Task<Msg> {
+        if self.calendar.slot == Slot::Opening(id) {
+            // 探针比绑定结果先到:记下来,`on_calendar_bound` 成功后补做。
+            self.calendar.first_frame_early = true;
+            return Task::none();
+        }
+        if self.calendar.slot != Slot::Bound(id) {
+            return Task::none();
+        }
+        window::run(id, crate::settings::presentation::reveal)
+            .map(move |result| Msg::CalendarPresented(id, result))
+    }
+
+    pub(super) fn on_calendar_presented(
+        &mut self,
+        id: window::Id,
+        result: Result<bool, String>,
+    ) -> Task<Msg> {
+        if self.calendar.slot != Slot::Bound(id) {
+            return Task::none();
+        }
+        match result {
+            Ok(true) => {
+                self.calendar.slot = Slot::Shown(id);
+                window::gain_focus(id)
+            }
+            Ok(false) => Task::none(),
+            Err(error) => {
+                eprintln!("digger: 日历窗口显示失败: {error}"); // cli-output
+                self.calendar.slot = Slot::Closing(id);
+                self.calendar.state = None;
+                window::close(id)
+            }
+        }
+    }
+
+    /// iced 确认日历窗口销毁了:清槽位、把焦点还给弹窗窗口(没有就还主窗口),再对账。
+    pub(super) fn on_calendar_closed(&mut self, id: window::Id) -> Task<Msg> {
+        if self.calendar.slot.id() != Some(id) {
+            return Task::none();
+        }
+        self.calendar.slot = Slot::None;
+        let focus = self
+            .modal
+            .slot
+            .id()
+            .or(self.window)
+            .map(window::gain_focus)
+            .unwrap_or_else(Task::none);
+        Task::batch([focus, self.sync_calendar_window()])
+    }
+
+    /// 日历里的消息:切月改状态;选日期关日历,并把 `DetailSetDate` 派给面板
+    /// (与 Dozer `handle_calendar_input` 一致)。
+    pub(super) fn on_todo_calendar(
+        &mut self,
+        msg: crate::adapters::todo_date_picker::CalMsg,
+    ) -> Task<Msg> {
+        use crate::adapters::todo_date_picker::CalMsg;
+        match msg {
+            CalMsg::Prev => {
+                if let Some(state) = &mut self.calendar.state {
+                    state.prev();
+                }
+                Task::none()
+            }
+            CalMsg::Next => {
+                if let Some(state) = &mut self.calendar.state {
+                    state.next();
+                }
+                Task::none()
+            }
+            CalMsg::Pick(date) => {
+                self.calendar.state = None;
+                self.on_todo(dozer_panel_todo::Message::DetailSetDate(date))
+            }
+        }
+    }
+
+    /// 日历窗口里画的内容:整面按下区(点空白关日历)+ 锚点处的日历卡片。
+    /// 窗口透明、盖满弹窗,日历画在锚点坐标处(子窗口在网页之上,不用停放页面)。
+    pub(super) fn calendar_window_view(&self, id: window::Id) -> Element<'_, Msg> {
+        let (width, height) = self.shell.window();
+        let content: Element<'_, Msg> = match &self.calendar.state {
+            Some(state) => {
+                let (x, y) = self.calendar_anchor();
+                let (cal_w, cal_h) = crate::adapters::todo_date_picker::CALENDAR_LOGICAL_SIZE;
+                let backdrop: Element<'_, Msg> = iced_widget::mouse_area(
+                    container(iced_widget::Space::new())
+                        .width(Length::Fill)
+                        .height(Length::Fill),
+                )
+                .on_press(Msg::TodoCalendarClose)
+                .into();
+                let card: Element<'_, Msg> = container(
+                    crate::adapters::todo_date_picker::view(state).map(Msg::TodoCalendar),
+                )
+                .width(Length::Fixed(cal_w))
+                .height(Length::Fixed(cal_h))
+                .into();
+                // 卡片按锚点坐标摆在窗口里;按钮会捕获按下,不会穿透到遮罩。
+                let positioned: Element<'_, Msg> = container(card)
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .padding(iced::Padding {
+                        top: y,
+                        left: x,
+                        right: 0.0,
+                        bottom: 0.0,
+                    })
+                    .into();
+                iced_widget::stack![backdrop, positioned].into()
+            }
+            None => iced_widget::Space::new()
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into(),
+        };
+        // 只有还没显示出来的时候才需要第一帧探针。
+        match self.calendar.slot {
+            Slot::Opening(slot_id) | Slot::Bound(slot_id) if slot_id == id => iced::widget::stack![
+                content,
+                iced_widget::canvas::Canvas::new(FirstFrame {
+                    id,
+                    expected: Size::new(width, height),
+                    calendar: true,
+                })
+                .width(Length::Fill)
+                .height(Length::Fill)
+            ]
+            .into(),
+            _ => content,
+        }
     }
 
     /// 窗口创建完成:先全透明、对齐到父窗口客户区、挂成子窗口,再等第一帧。
@@ -542,8 +841,15 @@ impl ProductShell {
         }
     }
 
-    /// Esc:取消当前弹窗。
+    /// Esc:先关日历(与 Dozer 的 Esc 分层一致),否则取消当前弹窗。
     pub(super) fn on_modal_escape(&mut self, id: window::Id) -> Task<Msg> {
+        if self.is_calendar_window(id)
+            || (self.calendar_wanted() && self.modal.slot.id() == Some(id))
+        {
+            // 只清"想要开着";窗口销毁由消息尾部的对账负责。
+            self.calendar.state = None;
+            return Task::none();
+        }
         if self.modal.slot.id() != Some(id) {
             return Task::none();
         }

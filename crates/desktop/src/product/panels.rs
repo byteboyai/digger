@@ -506,6 +506,11 @@ impl ProductShell {
             TodoEffect::SendToAgent { todo_id } => self.send_todo_to_agent(todo_id),
             TodoEffect::DetailStatusMenu => self.todo_detail_status_menu(),
             TodoEffect::DetailCategoryMenu => self.todo_detail_category_menu(),
+            TodoEffect::CalendarToggle => {
+                // 日历窗口的开/关由消息尾部的 `sync_calendar_window` 对账落地。
+                self.toggle_todo_calendar();
+                Task::none()
+            }
             // 「处理」:后端执行已由面板适配器 spawn(带幂等键),产品侧无事可做。
             TodoEffect::ProcessNow => Task::none(),
             TodoEffect::OpenInPreview { path, line } => {
